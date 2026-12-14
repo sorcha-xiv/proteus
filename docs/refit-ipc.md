@@ -1,0 +1,53 @@
+# Body refit IPC
+
+Another plugin can ask Proteus to refit one garment onto one body size and get the refitted model back. Proteus writes
+nothing for it: no mod, no option, no setting. The caller decides where the model goes, for example a mod of its own
+installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs`; the refit is
+`Proteus/Services/SingleRefit.cs`.
+
+| Label | Kind | Arguments | Returns |
+|---|---|---|---|
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 0)` |
+| `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
+| `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
+| `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
+
+A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit.
+
+## Calls
+
+`ListSizes` reads a body mod's manifest on the caller's thread and lists its sizes for the slot (`_top`, `_dwn`, `_glv`,
+`_sho`) and the model race code (`0201` for a Midlander woman). A size's `Rel` is what a request names. It returns an
+empty list when the folder is not a readable mod.
+
+`Start` checks the request on the caller's thread and queues it. It answers job `0` and the reason when it refuses: bad
+JSON, Proteus switched off, a missing file, or 8 refits already waiting. Jobs run one at a time, off the framework
+thread, for seconds to minutes each.
+
+`Result` gives a job's state: `queued`, `running`, `done`, `failed` or `unknown`. A `done` job carries the model; a
+`failed` one carries the reason. Either is handed over once, then forgotten. Proteus remembers the last 16 finished jobs;
+past that the oldest is dropped and reads as `unknown`. Poll every frame or every few frames; each call is a dictionary
+lookup.
+
+## Request
+
+The request is a JSON object; property names are case-insensitive.
+
+- `garment`: full path of the `.mdl` to refit, as the game draws it (Penumbra's resolved path for the player).
+- `slot`, `race`: as for `ListSizes`.
+- `sourceBody`: full path of the body mod folder the garment was made on.
+- `sourceSize`: the `Rel` of the size it was made on, or null to read it off the garment's own body mesh, as the Studio
+  does. A reading below a guess is refused.
+- `sourceSelected`: the source body mod's ticked options (`{ "group": ["option"] }`), or null for its defaults.
+- `targetBody`: full path of the body mod folder to refit onto; the same folder as `sourceBody` refits between its sizes.
+- `targetSize`: the `Rel` of the size to refit onto.
+- `targetSelected`: the target body mod's ticked options, or null for its defaults.
+
+## What the refit does
+
+It follows the headless CLI's single-size path (`Proteus.Refit` without `--legs`, `--chest-*` or hands), starting from
+the Studio's default "keep shape" pieces. It does not yet bring along the legs or hands, a legs garment's chest, or the
+racial bake, so the garment and the target body must be for the same race. A refit that brings in the new body's
+underwear is refused, because that material has to be saved into a mod beside the model.
+
+Content made this way is covered by Part 1, section B of the Proteus Licence, like everything else Proteus makes.
