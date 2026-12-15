@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 8)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 10)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -17,8 +17,8 @@ A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels
 also rises whenever the models a refit makes change, without any change to the calls (1.4: a top's hem that cannot
 tell shapes of one size apart still brings the hips; 1.5: skin pressed under the cloth it comes through; 1.6: shoes and
 gloves refitted by their legs and arms; 1.7: skin pressed by the cloth faces' rims too, in rounds; 1.8: nipples pressed however proud; 1.9: skin just through a
-layer pressed too, small faces included), so a caller that keeps refitted models can record the version that made each
-and refit one an older Proteus made.
+layer pressed too, small faces included). Version 1.10 preserves paired torso options. A caller that keeps refitted
+models can record the version that made each and refit one an older Proteus made.
 
 ## Calls
 
@@ -91,6 +91,14 @@ included, is pressed the same way, as under a stocking drawn 0.4 mm over the ski
 through in spots too fine for the main press. Through a face with no edge over 15 mm it reads no deeper than 2 mm,
 since deeper is another surface. Pressing it can uncover cloth sunk under the skin, which the main press then presses;
 the fine pass is kept only when skin past 0.5 mm shows no deeper, through no more faces, than before it. The message says how deep it went.
+
+From 1.10 a top can keep two overlapping torso meshes when one switch shows the full torso and another shows
+a cut torso alongside the cloth that covers its opening. The refit reshapes both meshes instead of filling the opening
+with the target body's skin. It measures nipple clearance with the cloth on and presses each torso only against
+the cloth worn with it. Each round checks large and small faces together. It also checks shared details that can
+sink at least 1 mm into a skin triangle without any skin vertex crossing the cloth. The covering cup is excluded
+from this reverse check because it spans the cutout. Each torso keeps its best result over at most 12 rounds.
+The caller does not have to tell Proteus which of those options is selected.
 
 A shoe or glove (1.6) keeps its foot or hand exactly as made, and only the leg or arm it reaches is refitted, as the
 Studio's Body size tool does: a stocking or boot shaft follows the new legs, a sleeve or glove cuff the new arms. Its

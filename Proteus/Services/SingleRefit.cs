@@ -141,20 +141,22 @@ internal static partial class SingleRefit
         }
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
+        // A skin swap would fill the author's cutout and discard the switch that restores the full torso.
+        var torso = slot == "_top" ? BodyRetarget.SwitchedTorso(garment) : null;
         BodyRetarget.Planned PlanAt(float nippleMargin)
-            => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: true,
-                                 acrossBodies: acrossBodies, cutHidden: true, keepShape: keepShape, log: log,
-                                 nippleMargin: nippleMargin);
+            => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: torso is null,
+                                 acrossBodies: acrossBodies, clearBody: torso != null, cutHidden: true,
+                                 keepShape: keepShape, log: log, nippleMargin: nippleMargin);
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
 
         // Coarse cloth can still show a nipple the margin flattened: once, flatten it by what still shows and a little more.
         string nipples = string.Empty;
-        float through = NippleThrough(planned);
+        float through = NippleThrough(planned, torso);
         if (through > NippleRetryFloor)
         {
             cancel.ThrowIfCancellationRequested();
             var again = PlanAt(BodyRetarget.RefitIpcNippleMargin + through + NippleRetryExtra);
-            float after = NippleThrough(again);
+            float after = NippleThrough(again, torso);
             log?.Invoke($"refit nipple retry: {through * 1000:0.0} mm through -> {after * 1000:0.0} mm");
             if (after < through)
             {
@@ -167,13 +169,14 @@ internal static partial class SingleRefit
             else
                 nipples = $" Skin showed {through * 1000:0.0} mm through the cloth over the nipples.";
         }
-        return Delivered(planned, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}", log);
+        return Delivered(planned, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}", log, torso);
     }
 
     /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its skin pressed
     /// under any cloth it still comes through (<see cref="SkinPress"/>), and <paramref name="refitted"/> said with how
     /// far.</summary>
-    private static Outcome Delivered(BodyRetarget.Planned planned, string refitted, Action<string>? log)
+    private static Outcome Delivered(BodyRetarget.Planned planned, string refitted, Action<string>? log,
+                                     BodyRetarget.TorsoVariants? torso = null)
     {
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
         // would draw it with a material the game cannot find.
@@ -183,7 +186,7 @@ internal static partial class SingleRefit
 
         var model = planned.Model;
         string pressed = string.Empty;
-        if (SkinPress.Press(model, log, planned.Report.NippleTips) is { } press)
+        if (SkinPress.Press(model, log, planned.Report.NippleTips, torso) is { } press)
         {
             model = press.Model;
             pressed = $" Skin pressed under the cloth it came through, up to {press.Deepest * 1000:0.0} mm" +
@@ -204,12 +207,12 @@ internal static partial class SingleRefit
 
     /// <summary>The deepest the refitted model's own skin comes through its cloth (<see cref="FacePoke"/>) near a
     /// nipple the refit smoothed; 0 when none was smoothed or nothing shows.</summary>
-    internal static float NippleThrough(BodyRetarget.Planned planned)
+    private static float NippleThrough(BodyRetarget.Planned planned, BodyRetarget.TorsoVariants? torso)
     {
         if (planned.Report.NippleTips is not { Count: > 0 } tips || ModelPartReader.Read(planned.Model) is not { } model)
             return 0f;
         float deepest = 0f;
-        foreach (var poke in FacePoke.Find(model))
+        foreach (var poke in FacePoke.Find(BodyRetarget.Without(model, torso?.Bare)))
             if (poke.Depth > deepest && tips.Any(t => System.Numerics.Vector3.Distance(t, poke.Centre) <= NippleReach))
                 deepest = poke.Depth;
         return deepest;
