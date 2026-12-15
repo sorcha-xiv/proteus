@@ -84,13 +84,13 @@ public sealed class RefitIpcProviderTests : IDisposable
     private static SingleRefit.Outcome Refitted(SingleRefit.Request _, CancellationToken __) => new([9, 9], "Refitted.");
 
     [Fact]
-    public void Registers_its_five_labels_in_order_and_version_one_three()
+    public void Registers_its_five_labels_in_order_and_its_version()
     {
         var g = new Gates();
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 4), g.VersionFunc!());
+        Assert.Equal((1, 5), g.VersionFunc!());
     }
 
     [Fact]
