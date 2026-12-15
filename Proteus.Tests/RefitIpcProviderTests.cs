@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 3), g.VersionFunc!());
+        Assert.Equal((1, 4), g.VersionFunc!());
     }
 
     [Fact]
