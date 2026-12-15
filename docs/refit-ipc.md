@@ -65,7 +65,9 @@ The request is a JSON object; property names are case-insensitive.
 It follows the headless CLI's single-size path (`Proteus.Refit` with `--legs-to` when `targetLegs` is given, without
 `--chest-*` or hands), starting from the Studio's default "keep shape" pieces. A top's skirt, belts and straps hang over
 the hips, so a top refitted onto a body with wider hips needs `targetLegs`; without it they stay inside the new hips.
-When the hips cannot be read, the top is refitted with the chest alone and the message says so. Where the new body's
+When the hips cannot be read, the top is refitted with the chest alone and the message says so; a hem that cannot tell
+sizes apart which score within 0.25 mm of each other (shapes of one size, such as Rue+'s Watermelon Crushers A, B and C)
+takes the closest, which moves it alike. Where the new body's
 covered nipples stand prouder than the old body's, they are smoothed 2 mm past that difference, which the CLI and the
 Studio do not do: coarse cloth over the tip is otherwise left with the nipple through it. When skin still shows more
 than 0.5 mm through the cloth within 30 mm of a smoothed tip, the refit runs once more with the nipples flattened by
