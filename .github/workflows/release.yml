@@ -143,7 +143,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only Solona's repository has the token and the plugins repo to notify; a fork's release is listed elsewhere.
       - name: Notify plugins repo
+        if: github.repository == 'solona-m/proteus'
         shell: pwsh
         env:
           PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
