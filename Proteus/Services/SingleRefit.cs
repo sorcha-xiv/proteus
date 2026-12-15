@@ -211,7 +211,8 @@ internal static class SingleRefit
         }
         if (legsFrom == null && options.Count > 0)
         {
-            (legsFrom, how) = MadeOn(garment, garmentBytes, options, src, hem: RefitCore.HemReading(request.Slot, "_dwn"));
+            (legsFrom, how) = MadeOn(garment, garmentBytes, options, src, hem: RefitCore.HemReading(request.Slot, "_dwn"),
+                                     takeTie: true);
             how = $"hem, {how}";
         }
         if (legsFrom == null) return $" The hips stayed as they were ({how}).";
@@ -232,9 +233,13 @@ internal static class SingleRefit
     /// confidence; null below a guess, the least the CLI accepts: refitting from the wrong size moves every point by the
     /// difference between two bodies the garment never sat on. An Ambiguous reading is settled by
     /// <paramref name="hint"/> (see <see cref="Request.SourceHint"/>) when one of the sizes it cannot tell apart carries
-    /// that size word: "[Pocky] Laced in Leather", made for Rue+ M, sits 3.13 mm off Rue+ Medium and 3.26 mm off Large.</summary>
+    /// that size word: "[Pocky] Laced in Leather", made for Rue+ M, sits 3.13 mm off Rue+ Medium and 3.26 mm off Large.
+    /// With <paramref name="takeTie"/> (a top's hem, for its hips), the closest of an Ambiguous reading is taken when every
+    /// size it cannot tell apart scores within <see cref="HipsTieSpread"/> of it: shapes of one size, which move the hem
+    /// alike, where hips left as they were sink it into wider ones.</summary>
     private static (BodyOption? Option, string Reading) MadeOn(ModelParts model, byte[] bytes, IReadOnlyList<BodyOption> options,
-                                                               BodySizeCatalog catalog, bool hem, string? hint = null)
+                                                               BodySizeCatalog catalog, bool hem, string? hint = null,
+                                                               bool takeTie = false)
     {
         var bones = new HashSet<string>(SecondSkinWriter.Parse(bytes).BoneNames, StringComparer.Ordinal);
         var ranking = BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem);
@@ -248,10 +253,20 @@ internal static class SingleRefit
         {
             // One name per answer: twins, one mesh rigged two ways, score alike.
             var tied = BodySizeMatch.Tied(ranking).GroupBy(s => MathF.Round(s.Rms * 1e5f)).Select(g => g.First().Option.Label).Take(3).ToList();
+            if (takeTie && ranking.Best is { } closest && BodySizeMatch.Tied(ranking).All(s => s.Rms - closest.Rms <= HipsTieSpread))
+                return (closest.Option, $"Ambiguous, the closest of {string.Join(" or ", tied)}");
             if (tied.Count > 1) return (null, $"Ambiguous: {string.Join(" or ", tied)}");
         }
         return (null, ranking.Confidence.ToString());
     }
+
+    /// <summary>
+    /// How far apart (0.25 mm) the sizes a top's hem cannot tell apart may score for the closest to be taken for its hips.
+    /// "[Pocky] Laced in Leather"'s hem tucks 5.67 mm into Rue+'s Watermelon Crushers A and B and 5.70 mm into C, legs
+    /// that differ only at the crotch: left out, the dress went up to 9.5 mm into RueXB+'s hips, and from B or C alike,
+    /// 0.4 mm. Two sizes of hips sit millimetres apart at a hem.
+    /// </summary>
+    internal const float HipsTieSpread = 0.00025f;
 
     private static readonly Regex SizeToken = new(
         @"(?<![\p{L}\p{N}])(extra[ -]?small|extra[ -]?large|xxs|xs|xxl|xl|s|m|l|small|medium|large)(?![\p{L}\p{N}])",
