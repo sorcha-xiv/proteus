@@ -79,12 +79,14 @@ internal static class FacePoke
                 .Select(s => s with { Normal = Vector3.Normalize(s.Normal) })
                 .ToList();
 
-    /// <summary>A model's cloth faces: every drawn part but skin, piercings and the body's own extras.</summary>
+    /// <summary>Each drawn cloth submesh once, excluding skin, piercings and the body's own extras.</summary>
+    internal static bool IsCloth(ModelPart part)
+        => part.Island < 0 && !SecondSkinWriter.IsBodySkinMaterial(part.Material)
+           && !BodyRetarget.IsBodyAdornmentMaterial(part.Material) && !BodyRetarget.IsBodyExtraMaterial(part.Material);
+
     internal static IEnumerable<Face> ClothOf(ModelParts model)
     {
-        foreach (var part in model.Parts.Where(p => p.Island < 0 && !SecondSkinWriter.IsBodySkinMaterial(p.Material)
-                                                    && !BodyRetarget.IsBodyAdornmentMaterial(p.Material)
-                                                    && !BodyRetarget.IsBodyExtraMaterial(p.Material)))
+        foreach (var part in model.Parts.Where(IsCloth))
             for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
                 yield return new Face(part.Label, At(model.Positions, part.Triangles[t]),
                                       At(model.Positions, part.Triangles[t + 1]), At(model.Positions, part.Triangles[t + 2]));
