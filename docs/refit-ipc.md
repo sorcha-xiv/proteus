@@ -7,13 +7,16 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 3)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 4)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
 | `Proteus.Refit.Cancel` (1.2) | Func | `int job` | `bool` |
 
-A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit.
+A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit. The minor
+also rises whenever the models a refit makes change, without any change to the calls (1.4: a top's hem that cannot
+tell shapes of one size apart still brings the hips), so a caller that keeps refitted models can record the version
+that made each and refit one an older Proteus made.
 
 ## Calls
 
