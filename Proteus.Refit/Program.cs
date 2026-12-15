@@ -997,79 +997,20 @@ internal static class Program
     }
 
     /// <summary>
-    /// How far the skin pokes through the MIDDLE of big cloth triangles (an edge over 15 mm): per such triangle, the
-    /// furthest a skin vertex of the given models that projects inside it lies on the cloth's outer side of its plane.
-    /// <c>--measure --face-poke --garment g.mdl --bodies a.mdl;b.mdl</c>.
+    /// How far the skin pokes through the MIDDLE of big cloth triangles (an edge over 15 mm), as
+    /// <see cref="FacePoke"/> reads it: the garment's cloth against the skin of the given models (the garment itself
+    /// for what it draws). <c>--measure --face-poke --garment g.mdl --bodies a.mdl;b.mdl</c>.
     /// </summary>
     private static int MeasureFacePoke(Dictionary<string, string> opts)
     {
         var garment = ModelPartReader.Read(File.ReadAllBytes(Required(opts, "garment"))) ?? throw new UsageException("unreadable");
-        static System.Numerics.Vector3 P(ModelParts m, int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
-        var skin = new List<System.Numerics.Vector3>();
+        var skin = new List<FacePoke.SkinPoint>();
         foreach (string path in Required(opts, "bodies").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var body = ModelPartReader.Read(File.ReadAllBytes(path)) ?? throw new UsageException($"{path} unreadable");
-            foreach (int v in body.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material))
-                                        .SelectMany(p => p.Triangles).Distinct())
-                skin.Add(P(body, v));
+            skin.AddRange(FacePoke.SkinOf(body));
         }
-        const float Cell = 0.01f;
-        (int, int, int) Key(System.Numerics.Vector3 p) => ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell), (int)MathF.Floor(p.Z / Cell));
-        var grid = new Dictionary<(int, int, int), List<int>>();
-        for (int i = 0; i < skin.Count; i++)
-        {
-            var k = Key(skin[i]);
-            if (!grid.TryGetValue(k, out var b)) grid[k] = b = [];
-            b.Add(i);
-        }
-
-        var pokes = new List<(float Depth, float Y)>();
-        foreach (var part in garment.Parts.Where(p => p.Island < 0 && !SecondSkinWriter.IsBodySkinMaterial(p.Material)))
-            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
-            {
-                var a = P(garment, part.Triangles[t]);
-                var b = P(garment, part.Triangles[t + 1]);
-                var c = P(garment, part.Triangles[t + 2]);
-                float longest = MathF.Max(System.Numerics.Vector3.Distance(a, b), MathF.Max(System.Numerics.Vector3.Distance(b, c), System.Numerics.Vector3.Distance(c, a)));
-                if (longest <= 0.015f) continue;
-                var n = System.Numerics.Vector3.Cross(b - a, c - a);
-                if (n.LengthSquared() < 1e-14f) continue;
-                n = System.Numerics.Vector3.Normalize(n);
-                var centre = (a + b + c) / 3f;
-
-                // Candidates near the triangle; the cloth's outer side is the side away from the nearest skin point.
-                var lo = System.Numerics.Vector3.Min(a, System.Numerics.Vector3.Min(b, c)) - new System.Numerics.Vector3(0.01f);
-                var hi = System.Numerics.Vector3.Max(a, System.Numerics.Vector3.Max(b, c)) + new System.Numerics.Vector3(0.01f);
-                var (x0, y0, z0) = Key(lo);
-                var (x1, y1, z1) = Key(hi);
-                var near = new List<System.Numerics.Vector3>();
-                for (int x = x0; x <= x1; x++)
-                for (int y = y0; y <= y1; y++)
-                for (int z = z0; z <= z1; z++)
-                    if (grid.TryGetValue((x, y, z), out var bucket))
-                        foreach (int i in bucket) near.Add(skin[i]);
-                if (near.Count == 0) continue;
-                var closest = near.MinBy(s => System.Numerics.Vector3.DistanceSquared(s, centre));
-                if (System.Numerics.Vector3.Dot(centre - closest, n) < 0f) n = -n;
-
-                float worst = 0f;
-                foreach (var s in near)
-                {
-                    float h = System.Numerics.Vector3.Dot(s - a, n);
-                    if (h <= worst || h > 0.01f) continue;
-                    // Inside the triangle when projected onto its plane.
-                    var q = s - n * h;
-                    var v0 = b - a; var v1 = c - a; var v2 = q - a;
-                    float d00 = System.Numerics.Vector3.Dot(v0, v0), d01 = System.Numerics.Vector3.Dot(v0, v1), d11 = System.Numerics.Vector3.Dot(v1, v1);
-                    float d20 = System.Numerics.Vector3.Dot(v2, v0), d21 = System.Numerics.Vector3.Dot(v2, v1);
-                    float den = d00 * d11 - d01 * d01;
-                    if (MathF.Abs(den) < 1e-20f) continue;
-                    float bv = (d11 * d20 - d01 * d21) / den, bw = (d00 * d21 - d01 * d20) / den;
-                    if (bv < 0.05f || bw < 0.05f || bv + bw > 0.95f) continue;
-                    worst = h;
-                }
-                if (worst > 0f) pokes.Add((worst, centre.Y));
-            }
+        var pokes = FacePoke.Find(FacePoke.ClothOf(garment), skin).Select(p => (p.Depth, p.Centre.Y)).ToList();
         pokes.Sort((p, q) => p.Depth.CompareTo(q.Depth));
         Console.WriteLine($"big cloth triangles with skin through their middle: {pokes.Count}" +
                           (pokes.Count > 0 ? $"\tmedian {pokes[pokes.Count / 2].Depth * 1000f:0.0} mm\tp90 {pokes[(int)(pokes.Count * 0.9f)].Depth * 1000f:0.0} mm\tmax {pokes[^1].Depth * 1000f:0.0} mm" : ""));
