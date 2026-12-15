@@ -163,6 +163,31 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The refit IPC's margin (<see cref="BodyRetarget.RefitIpcNippleMargin"/>): a side smoothed at all asks for
+    /// its excess plus the margin and its tip comes down by that (85-115%); a pair with nothing past the floor is still
+    /// left alone.</summary>
+    [Fact]
+    public void The_margin_takes_more_off_a_smoothed_side_only()
+    {
+        const float margin = 0.001f;
+        var garment = ModelPartReader.Read(Garment(0.002f, 0.002f, BothCups))!;
+        var pair = Pair(Body(0.002f, 0.002f), Body(Nipple, Nipple));
+        var plain = new List<string>();
+        var more = new List<string>();
+        BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, plain.Add);
+        var smoothed = BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, more.Add, margin: margin)[0];
+        foreach (bool left in new[] { true, false })
+        {
+            Assert.InRange(Excess(more, left) - Excess(plain, left), margin - 0.0001f, margin + 0.0001f);
+            Assert.InRange(TipShare(pair.Target, smoothed.Target, more, left), 0.85f, 1.15f);
+        }
+
+        var same = Pair(Body(Nipple, Nipple, piercing: true), Body(Nipple, Nipple));
+        var nippled = ModelPartReader.Read(Garment(Nipple, Nipple, BothCups))!;
+        Assert.Equal(same, BodyRetarget.SmoothCoveredNipples(nippled, [same], out int moved, margin: margin)[0]);
+        Assert.Equal(0, moved);
+    }
+
     /// <summary>[AC-refit-nipple-smooth-4] [EDGE-refit-nipple-smooth-4] Cloth over the right breast only: the left keeps
     /// the new body's exact shape, the right is smoothed, and both are located and framed as with both covered.</summary>
     [Fact]
