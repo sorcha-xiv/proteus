@@ -78,13 +78,35 @@ public sealed class RefitIpcProviderTests : IDisposable
     private static SingleRefit.Outcome Refitted(SingleRefit.Request _) => new([9, 9], "Refitted.");
 
     [Fact]
-    public void Registers_its_four_labels_in_order_and_version_one_zero()
+    public void Registers_its_four_labels_in_order_and_version_one_one()
     {
         var g = new Gates();
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 0), g.VersionFunc!());
+        Assert.Equal((1, 1), g.VersionFunc!());
+    }
+
+    [Fact]
+    public void A_request_carries_a_tops_legs_and_a_1_0_request_has_none()
+    {
+        var g = new Gates();
+        var pending = new List<Action>();
+        var seen = new List<SingleRefit.Request>();
+        _ = Provider(g, r => { seen.Add(r); return Refitted(r); }, pending);
+
+        Assert.True(g.StartFunc!(RequestJson()).Item1 > 0);
+        var withLegs = JsonSerializer.Serialize(new
+        {
+            garment, slot = "_top", race = "0201", sourceBody = source, targetBody = target, targetSize = "chest/small.mdl",
+            targetLegs = "legs/a.mdl", outfitLegs = garment,
+        });
+        Assert.True(g.StartFunc!(withLegs).Item1 > 0);
+        pending.ForEach(work => work());
+
+        Assert.Null(seen[0].TargetLegs);
+        Assert.Null(seen[0].OutfitLegs);
+        Assert.Equal(("legs/a.mdl", garment), (seen[1].TargetLegs, seen[1].OutfitLegs));
     }
 
     [Fact]
@@ -215,5 +237,17 @@ public sealed class RefitIpcProviderTests : IDisposable
         var request = new SingleRefit.Request(garment, slot, race, source, null, null, target, "chest/small.mdl", null);
         Assert.NotNull(SingleRefit.Refusal(request));
         Assert.Null(SingleRefit.Refusal(request with { Slot = "_top", Race = "0201" }));
+    }
+
+    [Fact]
+    public void Refusal_takes_legs_for_a_top_only_and_outfit_legs_only_with_them()
+    {
+        var top = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, "chest/small.mdl", null);
+        Assert.Null(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl" }));
+        Assert.Null(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl", OutfitLegs = garment }));
+        Assert.NotNull(SingleRefit.Refusal(top with { Slot = "_dwn", TargetLegs = "legs/a.mdl" }));
+        Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "" }));
+        Assert.NotNull(SingleRefit.Refusal(top with { OutfitLegs = garment }));
+        Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl", OutfitLegs = Path.Combine(root, "missing.mdl") }));
     }
 }
