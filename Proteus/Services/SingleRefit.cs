@@ -15,18 +15,21 @@ namespace Proteus.Services;
 /// It follows the headless CLI's single-size path (<c>Proteus.Refit</c>'s <c>Run</c>) and starts from the "keep shape"
 /// pieces the Studio and the automatic refit start with (<see cref="RefitCore.DefaultKeepShape"/>). A top asked for its
 /// legs takes the hips along as the CLI's <c>--legs-to</c> does: a dress's skirt, belts and straps hang over the hips, and
-/// a chest pair alone leaves them where the old hips were, inside wider ones. Not taken along yet: the hands pair, a legs
+/// a chest pair alone leaves them where the old hips were, inside wider ones. A shoe or glove keeps its foot or hand and
+/// is refitted by the leg or arm it reaches (<c>SingleRefit.Ends.cs</c>). Not taken along yet: the hands pair, a legs
 /// garment's chest, and the racial bake (<c>RefitCore.Finish</c>), so the garment and the target body must be for the
 /// same race. Last, the garment's own skin is pressed under any cloth it still comes through (<see cref="SkinPress"/>).
 /// </summary>
-internal static class SingleRefit
+internal static partial class SingleRefit
 {
     /// <summary>What to refit. Paths are absolute; sizes are <see cref="BodyOption.Rel"/> as <see cref="Sizes"/> lists them.</summary>
     /// <param name="Garment">The model file to refit, as the game draws it (Penumbra's resolved path for the player).</param>
     /// <param name="Slot">The garment's slot: <c>_top</c>, <c>_dwn</c>, <c>_glv</c> or <c>_sho</c>.</param>
     /// <param name="Race">The wearer's model race code, <c>0201</c> for a Midlander woman.</param>
     /// <param name="SourceBody">The folder of the body mod the garment was made on.</param>
-    /// <param name="SourceSize">The size it was made on; null reads it off the garment's own body mesh, as the Studio does.</param>
+    /// <param name="SourceSize">The size it was made on; null reads it off the garment's own body mesh, as the Studio does.
+    /// A shoe's and a glove's sizes, this one and <paramref name="TargetSize"/>, are its leg's or arm's: a <c>_dwn</c> size
+    /// for a shoe, a <c>_top</c> size for a glove.</param>
     /// <param name="SourceSelected">The source body mod's ticked options, as Penumbra reports them; null reads its defaults.</param>
     /// <param name="TargetBody">The folder of the body mod to refit onto (the same folder refits between its sizes).</param>
     /// <param name="TargetSize">The size to refit onto.</param>
@@ -96,6 +99,8 @@ internal static class SingleRefit
         var garmentBytes = File.ReadAllBytes(request.Garment);
         if (ModelPartReader.Read(garmentBytes) is not { } garment)
             return new Outcome(null, "The garment could not be read as a model.");
+        if (AutoRefitDecisions.LimbOf(slot) is { } limb)
+            return RunEnds(request, limb, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel);
 
         if (Find(dst, slot, request.TargetSize, request.TargetSelected) is not { } to)
             return new Outcome(null, $"The target body has no {slot} size \"{request.TargetSize}\".");
@@ -162,6 +167,14 @@ internal static class SingleRefit
             else
                 nipples = $" Skin showed {through * 1000:0.0} mm through the cloth over the nipples.";
         }
+        return Delivered(planned, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}", log);
+    }
+
+    /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its skin pressed
+    /// under any cloth it still comes through (<see cref="SkinPress"/>), and <paramref name="refitted"/> said with how
+    /// far.</summary>
+    private static Outcome Delivered(BodyRetarget.Planned planned, string refitted, Action<string>? log)
+    {
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
         // would draw it with a material the game cannot find.
         if (planned.Materials is { Count: > 0 })
@@ -176,7 +189,7 @@ internal static class SingleRefit
             pressed = $" Skin pressed under the cloth it came through, up to {press.Deepest * 1000:0.0} mm" +
                       (press.Left > SkinPress.Floor ? $"; {press.Left * 1000:0.0} mm still shows." : ".");
         }
-        return new Outcome(model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}{pressed}");
+        return new Outcome(model, refitted + pressed);
     }
 
     /// <summary>How far a nipple may still show through the cloth before the refit flattens it again (0.5 mm, the
@@ -250,7 +263,14 @@ internal static class SingleRefit
                                                                bool takeTie = false)
     {
         var bones = new HashSet<string>(SecondSkinWriter.Parse(bytes).BoneNames, StringComparer.Ordinal);
-        var ranking = BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem);
+        return Settle(BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem), hint, takeTie);
+    }
+
+    /// <summary>A ranking's size and how it was read, by <see cref="MadeOn"/>'s rules; null below a guess, or with no
+    /// ranking at all.</summary>
+    private static (BodyOption? Option, string Reading) Settle(BodySizeMatch.Ranking? ranking, string? hint, bool takeTie)
+    {
+        if (ranking == null) return (null, "nothing to read");
         bool readable = ranking.Confidence is not (BodySizeMatch.Confidence.NoBodyMesh or BodySizeMatch.Confidence.TooLittle
                                                    or BodySizeMatch.Confidence.Ambiguous);
         if (readable && ranking.Best is { } best) return (best.Option, ranking.Confidence.ToString());
@@ -269,7 +289,8 @@ internal static class SingleRefit
     }
 
     /// <summary>
-    /// How far apart (0.25 mm) the sizes a top's hem cannot tell apart may score for the closest to be taken for its hips.
+    /// How far apart (0.25 mm) the sizes a top's hem cannot tell apart may score for the closest to be taken for its hips;
+    /// a shoe's legs and a glove's arms too, which often part only above the knee or not at all.
     /// "[Pocky] Laced in Leather"'s hem tucks 5.67 mm into Rue+'s Watermelon Crushers A and B and 5.70 mm into C, legs
     /// that differ only at the crotch: left out, the dress went up to 9.5 mm into RueXB+'s hips, and from B or C alike,
     /// 0.4 mm. Two sizes of hips sit millimetres apart at a hem.
