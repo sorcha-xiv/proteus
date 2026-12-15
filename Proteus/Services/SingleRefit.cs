@@ -183,7 +183,7 @@ internal static partial class SingleRefit
 
         var model = planned.Model;
         string pressed = string.Empty;
-        if (SkinPress.Press(model, log) is { } press)
+        if (SkinPress.Press(model, log, planned.Report.NippleTips) is { } press)
         {
             model = press.Model;
             pressed = $" Skin pressed under the cloth it came through, up to {press.Deepest * 1000:0.0} mm" +
