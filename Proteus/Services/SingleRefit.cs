@@ -10,9 +10,11 @@ namespace Proteus.Services;
 /// where the model goes, so nothing here writes a file or reads Penumbra's state; the caller names every file.
 /// <para/>
 /// It follows the headless CLI's single-size path (<c>Proteus.Refit</c>'s <c>Run</c>) and starts from the "keep shape"
-/// pieces the Studio and the automatic refit start with (<see cref="RefitCore.DefaultKeepShape"/>). Not taken along yet:
-/// the legs and hands pairs, a legs garment's chest, and the racial bake (<c>RefitCore.Finish</c>), so the garment and the
-/// target body must be for the same race.
+/// pieces the Studio and the automatic refit start with (<see cref="RefitCore.DefaultKeepShape"/>). A top asked for its
+/// legs takes the hips along as the CLI's <c>--legs-to</c> does: a dress's skirt, belts and straps hang over the hips, and
+/// a chest pair alone leaves them where the old hips were, inside wider ones. Not taken along yet: the hands pair, a legs
+/// garment's chest, and the racial bake (<c>RefitCore.Finish</c>), so the garment and the target body must be for the
+/// same race.
 /// </summary>
 internal static class SingleRefit
 {
@@ -26,9 +28,14 @@ internal static class SingleRefit
     /// <param name="TargetBody">The folder of the body mod to refit onto (the same folder refits between its sizes).</param>
     /// <param name="TargetSize">The size to refit onto.</param>
     /// <param name="TargetSelected">The target body mod's ticked options; null reads its defaults.</param>
+    /// <param name="TargetLegs">A top only: the legs size of the target body its hem moves onto; null leaves the hips out.</param>
+    /// <param name="OutfitLegs">With <paramref name="TargetLegs"/>: the legs model worn with the top (the same outfit's
+    /// <c>_dwn</c>, as the game draws it). The hips the top was made on are read off that model's own body mesh, which
+    /// tells them far better than the top's hem; null reads the hem.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
-                                   Dictionary<string, List<string>>? TargetSelected);
+                                   Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
+                                   string? OutfitLegs = null);
 
     /// <summary>The refitted model, or null and why not. A refit's message names the sizes it went from and onto.</summary>
     internal sealed record Outcome(byte[]? Model, string Message);
@@ -48,6 +55,12 @@ internal static class SingleRefit
             return "The garment must be the full path of an existing .mdl file.";
         if (!IsFullPath(r.SourceBody) || !Directory.Exists(r.SourceBody)) return "The source body must be the full path of a mod folder.";
         if (!IsFullPath(r.TargetBody) || !Directory.Exists(r.TargetBody)) return "The target body must be the full path of a mod folder.";
+        if (r.TargetLegs != null && r.Slot != "_top") return "Target legs are for a _top garment only.";
+        if (r.TargetLegs is { Length: 0 } || (r.TargetLegs is null && r.OutfitLegs != null))
+            return "Outfit legs need target legs, and target legs, when given, must not be empty.";
+        if (r.OutfitLegs != null && (!IsFullPath(r.OutfitLegs) || !r.OutfitLegs.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
+                                     || !File.Exists(r.OutfitLegs)))
+            return "The outfit legs must be the full path of an existing .mdl file.";
         return null;
     }
 
@@ -84,16 +97,11 @@ internal static class SingleRefit
         }
         else
         {
-            var bones = new HashSet<string>(SecondSkinWriter.Parse(garmentBytes).BoneNames, StringComparer.Ordinal);
-            var ranking = BodySizeMatch.Rank(garment, src.For(slot, request.Race), src.PathOf, bones);
-            // A guess is the least the CLI accepts: refitting from the wrong size moves every point by the difference
-            // between two bodies the garment never sat on.
-            if (ranking.Best is not { } best
-                || ranking.Confidence is BodySizeMatch.Confidence.NoBodyMesh or BodySizeMatch.Confidence.TooLittle
-                                      or BodySizeMatch.Confidence.Ambiguous)
+            var (best, reading) = MadeOn(garment, garmentBytes, src.For(slot, request.Race), src, hem: false);
+            if (best == null)
                 return new Outcome(null, $"Could not tell which {slot} size of the source body the garment was made on " +
-                                         $"({ranking.Confidence}); name it.");
-            (from, how) = (best.Option, ranking.Confidence.ToString());
+                                         $"({reading}); name it.");
+            (from, how) = (best, reading);
         }
 
         var sourceMask = RefitCore.MaskOf(src.ModRoot, src, slot, request.SourceSelected, race);
@@ -101,9 +109,18 @@ internal static class SingleRefit
         if (BodyRetarget.BuildPair(slot, src.PathOf(from), dst.PathOf(to), slot, male, sourceMask,
                                    targetMask?.Onto(to), uvRemap, out var pair) is { } pairRefusal)
             return new Outcome(null, pairRefusal);
+        List<BodyRetarget.SlotPair> pairs = [pair];
+
+        string hips = string.Empty;
+        if (request.TargetLegs is { } legsRel)
+        {
+            if (Find(dst, "_dwn", legsRel, request.TargetSelected) is not { } legsTo)
+                return new Outcome(null, $"The target body has no _dwn size \"{legsRel}\".");
+            hips = Hips(request, src, dst, garment, garmentBytes, legsTo, male, race, uvRemap, pairs);
+        }
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
-        var planned = BodyRetarget.Plan(garment, garmentBytes, [pair], slot, pushOut: true, replaceSkin: true,
+        var planned = BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: true,
                                         acrossBodies: acrossBodies, cutHidden: true, keepShape: keepShape, log: log);
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
         // would draw it with a material the game cannot find.
@@ -111,7 +128,54 @@ internal static class SingleRefit
             return new Outcome(null, "This refit brings in the new body's underwear, whose material has to be saved into " +
                                      "the mod beside the model; refit it in the Studio.");
 
-        return new Outcome(planned.Model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.");
+        return new Outcome(planned.Model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}");
+    }
+
+    /// <summary>Adds the legs pair for a top's hem to <paramref name="pairs"/> and says what it did, as the outcome's
+    /// message ends. A hem whose hips cannot be read is refitted with the chest alone, as the CLI does.</summary>
+    private static string Hips(Request request, BodySizeCatalog src, BodySizeCatalog dst, ModelParts garment, byte[] garmentBytes,
+                               BodyOption legsTo, bool male, ushort? race, UVRemapService? uvRemap,
+                               List<BodyRetarget.SlotPair> pairs)
+    {
+        var options = src.For("_dwn", request.Race);
+        BodyOption? legsFrom = null;
+        string how = "the source body has no legs sizes";
+        if (options.Count > 0 && request.OutfitLegs is { } outfitLegs
+            && File.ReadAllBytes(outfitLegs) is var legsBytes && ModelPartReader.Read(legsBytes) is { } legs)
+        {
+            (legsFrom, how) = MadeOn(legs, legsBytes, options, src, hem: false);
+            how = $"outfit legs, {how}";
+        }
+        if (legsFrom == null && options.Count > 0)
+        {
+            (legsFrom, how) = MadeOn(garment, garmentBytes, options, src, hem: RefitCore.HemReading(request.Slot, "_dwn"));
+            how = $"hem, {how}";
+        }
+        if (legsFrom == null) return $" The hips stayed as they were ({how}).";
+
+        string fromPath = src.PathOf(legsFrom), toPath = dst.PathOf(legsTo);
+        if (string.Equals(Path.GetFullPath(fromPath), Path.GetFullPath(toPath), StringComparison.OrdinalIgnoreCase))
+            return $" The hem already sits on {legsTo.FullLabel}.";
+        if (BodyRetarget.BuildPair("_dwn", fromPath, toPath, "_dwn", male,
+                                   RefitCore.MaskOf(src.ModRoot, src, "_dwn", request.SourceSelected, race),
+                                   RefitCore.MaskOf(dst.ModRoot, dst, "_dwn", request.TargetSelected, race)?.Onto(legsTo),
+                                   uvRemap, out var legsPair) is { } refusal)
+            return $" The hips stayed as they were: {refusal}";
+        pairs.Add(legsPair);
+        return $" Hips from {legsFrom.FullLabel} ({how}) onto {legsTo.FullLabel}.";
+    }
+
+    /// <summary>The size a model was made on, read off its own body mesh as the Studio does, with the reading's
+    /// confidence; null below a guess, the least the CLI accepts: refitting from the wrong size moves every point by the
+    /// difference between two bodies the garment never sat on.</summary>
+    private static (BodyOption? Option, string Reading) MadeOn(ModelParts model, byte[] bytes, IReadOnlyList<BodyOption> options,
+                                                               BodySizeCatalog catalog, bool hem)
+    {
+        var bones = new HashSet<string>(SecondSkinWriter.Parse(bytes).BoneNames, StringComparer.Ordinal);
+        var ranking = BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem);
+        bool readable = ranking.Confidence is not (BodySizeMatch.Confidence.NoBodyMesh or BodySizeMatch.Confidence.TooLittle
+                                                   or BodySizeMatch.Confidence.Ambiguous);
+        return (readable && ranking.Best is { } best ? best.Option : null, ranking.Confidence.ToString());
     }
 
     private static BodyOption? Find(BodySizeCatalog catalog, string slot, string rel,
