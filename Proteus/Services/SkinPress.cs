@@ -38,22 +38,35 @@ internal static class SkinPress
     /// any face (<see cref="FacePoke"/>) once pressed.</summary>
     internal sealed record Pressed(byte[] Model, int Moved, float Deepest, float Left);
 
-    /// <summary>Presses at most (3): skin pressed in behind one face can still stand through the next, or past
-    /// <see cref="FacePoke.Reach"/> it was not read, as on a stocking band 10 mm into the thigh.</summary>
-    internal const int Rounds = 3;
+    /// <summary>Presses at most (4): skin pressed in behind one face can still stand through the next, or past
+    /// <see cref="FacePoke.Reach"/> it was not read, as on a stocking band 10 mm into the thigh; a Puffy nipple 19 mm
+    /// through "[alee] Sloppy Fiend" takes four.</summary>
+    internal const int Rounds = 4;
 
     /// <summary>The model with its skin pressed under every face it comes through by <see cref="Floor"/> or more, again
-    /// while some still does and each round leaves less showing, up to <see cref="Rounds"/> times; null when nothing
-    /// comes through that far, or the press cannot be written or leaves no less showing.</summary>
-    internal static Pressed? Press(byte[] model, Action<string>? log = null)
+    /// while some still does, up to <see cref="Rounds"/> times, keeping the round that leaves least showing; null when
+    /// nothing comes through that far, or the press cannot be written or leaves no less showing. A round may show more
+    /// for the next to press: cloth the refit sank wholly under the skin is not read (<see cref="FacePoke.Buried"/>) until
+    /// the skin over it moves in. Near <paramref name="nipples"/>,
+    /// the tips the refit located, skin is read deeper (<see cref="FacePoke.NippleDepth"/>): the refit's smoothing leaves
+    /// RueXB+ Puffy's nipples as proud as they are, 15-19 mm through a top made for Rue+ ("[alee] Sloppy Fiend",
+    /// "Midnight Empress"), past what the press read elsewhere.</summary>
+    internal static Pressed? Press(byte[] model, Action<string>? log = null, IReadOnlyList<Vector3>? nipples = null)
     {
         Pressed? done = null;
-        for (int round = 0; round < Rounds && (done is null || done.Left >= Floor); round++)
+        float first = 0f;
+        var current = model;
+        for (int round = 0; round < Rounds; round++)
         {
-            if (Once(done?.Model ?? model, log) is not { } next) break;
-            done = next;
+            var (next, before) = Once(current, log, nipples);
+            if (round == 0) first = before;
+            if (next is null) break;
+            if (done is null || next.Left < done.Left) done = next;
+            if (next.Left < Floor) break;
+            current = next.Model;
         }
-        if (done is null || ModelPartReader.Read(model) is not { } from || ModelPartReader.Read(done.Model) is not { } to
+        if (done is null || done.Left >= first) return null;
+        if (ModelPartReader.Read(model) is not { } from || ModelPartReader.Read(done.Model) is not { } to
             || from.Positions.Length != to.Positions.Length)
             return done;
         int moved = 0;
@@ -69,15 +82,16 @@ internal static class SkinPress
         return done with { Moved = moved, Deepest = deepest };
     }
 
-    /// <summary>One round of <see cref="Press"/>; null when it leaves no less showing.</summary>
-    private static Pressed? Once(byte[] model, Action<string>? log)
+    /// <summary>One round of <see cref="Press"/>, whatever it leaves showing, and how far skin came through before it;
+    /// null when nothing is pressed or written.</summary>
+    private static (Pressed? Pressed, float Before) Once(byte[] model, Action<string>? log, IReadOnlyList<Vector3>? nipples)
     {
-        if (ModelPartReader.Read(model) is not { } parts) return null;
+        if (ModelPartReader.Read(model) is not { } parts) return (null, 0f);
         int vc = parts.Positions.Length / 3;
         var skin = FacePoke.SkinOf(parts);
         float before = 0f;
         var press = new Vector3[vc];
-        foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin, whole: true))
+        foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin, whole: true, nipples))
         {
             float deepest = through.Points.Max(p => p.Depth);
             before = MathF.Max(before, deepest);
@@ -89,7 +103,7 @@ internal static class SkinPress
                 if (v >= 0 && v < vc && want.LengthSquared() > press[v].LengthSquared()) press[v] = want;
             }
         }
-        if (press.All(p => p == Vector3.Zero)) return null;
+        if (press.All(p => p == Vector3.Zero)) return (null, before);
 
         var (groups, pinned, rim) = Welds(parts);
         int held = pinned.Count(v => press[v] != Vector3.Zero);
@@ -121,7 +135,7 @@ internal static class SkinPress
             worst = MathF.Max(worst, press[v].Length());
             moved++;
         }
-        if (moved == 0) return null;
+        if (moved == 0) return (null, before);
 
         byte[] written;
         try
@@ -131,14 +145,13 @@ internal static class SkinPress
         catch (ModelAttributeWriter.ModelEditException ex)
         {
             log?.Invoke($"skin press: left as it was — {ex.Message}");
-            return null;
+            return (null, before);
         }
-        float left = ModelPartReader.Read(written) is { } after
-            ? FacePoke.Find(after, whole: true).Select(p => p.Depth).DefaultIfEmpty(0f).Max()
-            : float.MaxValue;
+        if (ModelPartReader.Read(written) is not { } after) return (null, before);
+        float left = FacePoke.Find(after, whole: true, nipples).Select(p => p.Depth).DefaultIfEmpty(0f).Max();
         log?.Invoke($"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> "
                   + $"{left * 1000:0.0} mm");
-        return left < before ? new Pressed(written, moved, worst, left) : null;
+        return (new Pressed(written, moved, worst, left), before);
     }
 
     /// <summary>Each skin vertex's group of skin vertices at its place, the skin vertices at a cloth vertex's place, and
