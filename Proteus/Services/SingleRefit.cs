@@ -121,7 +121,8 @@ internal static class SingleRefit
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
         var planned = BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: true,
-                                        acrossBodies: acrossBodies, cutHidden: true, keepShape: keepShape, log: log);
+                                        acrossBodies: acrossBodies, cutHidden: true, keepShape: keepShape, log: log,
+                                        nippleMargin: BodyRetarget.RefitIpcNippleMargin);
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
         // would draw it with a material the game cannot find.
         if (planned.Materials is { Count: > 0 })

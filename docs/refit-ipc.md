@@ -53,7 +53,9 @@ The request is a JSON object; property names are case-insensitive.
 It follows the headless CLI's single-size path (`Proteus.Refit` with `--legs-to` when `targetLegs` is given, without
 `--chest-*` or hands), starting from the Studio's default "keep shape" pieces. A top's skirt, belts and straps hang over
 the hips, so a top refitted onto a body with wider hips needs `targetLegs`; without it they stay inside the new hips.
-When the hips cannot be read, the top is refitted with the chest alone and the message says so. It does not yet bring
+When the hips cannot be read, the top is refitted with the chest alone and the message says so. Where the new body's
+covered nipples stand prouder than the old body's, they are smoothed 2 mm past that difference, which the CLI and the
+Studio do not do: coarse cloth over the tip is otherwise left with the nipple through it. It does not yet bring
 along the hands, a legs garment's chest, or the racial bake, so the garment and the target body must be for the same
 race. A refit that brings in the new body's underwear is refused, because that material has to be saved into a mod
 beside the model.
