@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 5)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 6)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -15,14 +15,16 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit. The minor
 also rises whenever the models a refit makes change, without any change to the calls (1.4: a top's hem that cannot
-tell shapes of one size apart still brings the hips; 1.5: skin pressed under the cloth it comes through), so a caller
-that keeps refitted models can record the version that made each and refit one an older Proteus made.
+tell shapes of one size apart still brings the hips; 1.5: skin pressed under the cloth it comes through; 1.6: shoes and
+gloves refitted by their legs and arms), so a caller that keeps refitted models can record the version that made each
+and refit one an older Proteus made.
 
 ## Calls
 
 `ListSizes` reads a body mod's manifest on the caller's thread and lists its sizes for the slot (`_top`, `_dwn`, `_glv`,
 `_sho`) and the model race code (`0201` for a Midlander woman). A size's `Rel` is what a request names. It returns an
-empty list when the folder is not a readable mod.
+empty list when the folder is not a readable mod. A shoe or glove request (1.6) names the sizes of the leg or arm it
+reaches, so list `_dwn` for a shoe and `_top` for a glove; `_sho` and `_glv` list a body's feet and hands.
 
 `Start` checks the request on the caller's thread and queues it. It answers job `0` and the reason when it refuses: bad
 JSON, Proteus switched off, a missing file, or 8 refits already waiting. Jobs run one at a time, off the framework
@@ -47,7 +49,7 @@ The request is a JSON object; property names are case-insensitive.
 - `slot`, `race`: as for `ListSizes`.
 - `sourceBody`: full path of the body mod folder the garment was made on.
 - `sourceSize`: the `Rel` of the size it was made on, or null to read it off the garment's own body mesh, as the Studio
-  does. A reading below a guess is refused.
+  does. A reading below a guess is refused. For a shoe or glove (1.6), a `_dwn` or `_top` size, as `targetSize`.
 - `sourceHint` (1.3, with no `sourceSize`): one size word the garment's mod names for it (`M`, `Medium`, `XL`), as the
   caller read it off the mod's options, name or description ("Rue+ M"). It is used only when the body mesh reading
   cannot tell its best size from another: of the sizes it cannot tell apart, the best ranked whose name carries that
@@ -55,7 +57,7 @@ The request is a JSON object; property names are case-insensitive.
   before. An older Proteus ignores it.
 - `sourceSelected`: the source body mod's ticked options (`{ "group": ["option"] }`), or null for its defaults.
 - `targetBody`: full path of the body mod folder to refit onto; the same folder as `sourceBody` refits between its sizes.
-- `targetSize`: the `Rel` of the size to refit onto.
+- `targetSize`: the `Rel` of the size to refit onto: for a shoe a `_dwn` size, for a glove a `_top` size (1.6).
 - `targetSelected`: the target body mod's ticked options, or null for its defaults.
 - `targetLegs` (1.1, `_top` only): the `Rel` of the target body's `_dwn` size the top's hem moves onto, or null to leave
   the hips out as 1.0 did.
@@ -78,7 +80,18 @@ that depth and 1 mm more, keeps whichever shows less, and the message says so; t
 Last (1.5), wherever the garment's own skin still comes through a cloth face by 0.5 mm or more, that skin is pressed
 in behind the face, as an author presses a thigh under a stocking band: the new body's skin goes in without the presses
 the author gave the old one. Only skin moves, inward; skin joined to cloth stays, and skin on the open rim where another
-model carries on moves only under the face it came through. The message says how deep it went. It does not yet bring
+model carries on moves only under the face it came through. The message says how deep it went.
+
+A shoe or glove (1.6) keeps its foot or hand exactly as made, and only the leg or arm it reaches is refitted, as the
+Studio's Body size tool does: a stocking or boot shaft follows the new legs, a sleeve or glove cuff the new arms. Its
+own skin is moved with it and drawn like the new body's, never swapped for the new body's skin, which ends where the
+body's arm or leg ends and pulled a glove's wrist 10 mm off its kept hand. Its
+size is read off the leg's or arm's skin, else off how its cloth sits on the source body's legs or arms; sizes that
+differ only where it does not reach (legs parting above the knee, a body's arms alike at every chest size) take the
+closest, as a top's hem does. A piece that reaches no leg or arm (a plain shoe) is refused: it keeps its own shape and
+there is nothing to refit. The skin press runs on it too.
+
+It does not yet bring
 along the hands, a legs garment's chest, or the racial bake, so the garment and the target body must be for the same
 race. A refit that brings in the new body's underwear is refused, because that material has to be saved into a mod
 beside the model.
