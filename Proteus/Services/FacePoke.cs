@@ -13,8 +13,13 @@ namespace Proteus.Services;
 /// A face's outer side is read off the skin around it: the side its nearby skin's normals point to, each weighted by
 /// how near it is. Only skin facing that way counts as through. Taking the outer side as the side away from the single
 /// nearest skin point, as the first measure did, flipped wherever that point was a wall of a cleft or the far side of a
-/// trim: on ten Rue+ mods refitted onto RueXB+ it read the cleavage, crotch and buttocks as 7-10 mm through (TASTE,
-/// Mentally Unstable's legs at L, 43 faces), where this reads none.
+/// trim: on ten Rue+ mods refitted onto RueXB+ it read the cleavage, crotch and buttocks as 7-10 mm through (TASTE's
+/// top 2 faces, Mentally Unstable's legs at L 43), where this reads none on TASTE and one face in Mentally Unstable's
+/// crotch.
+/// <para/>
+/// A face whose corners all lie more than <see cref="Buried"/> under the skin is cloth the skin is drawn over, a lining
+/// or a hem turned up into the thigh as its author tucked it, and is left out: Rising Star's trouser hems sit 5-6.5 mm
+/// inside the thigh as made and read 6-7 mm through when counted.
 /// <para/>
 /// It does not see layers: skin through a lining under a shell counts, though the shell hides it in game.
 /// </summary>
@@ -29,6 +34,10 @@ internal static class FacePoke
     /// <summary>How closely a skin point's normal must agree with the face's way out to count (cos ~73°): a cleft's walls
     /// face sideways, the far side of a body faces away.</summary>
     internal const float Facing = 0.3f;
+
+    /// <summary>How far under the skin all three corners of a face must lie for the face to be taken as under it (1 mm):
+    /// cloth laid on the skin, a hair through it, still counts.</summary>
+    internal const float Buried = 0.001f;
 
     /// <summary>Within this barycentric share of an edge a skin point is at the face's rim, not its middle.</summary>
     private const float Inset = 0.05f;
@@ -105,6 +114,7 @@ internal static class FacePoke
             float side = Vector3.Dot(around, n);
             if (MathF.Abs(side) < 1e-9f) continue;
             if (side < 0f) n = -n;
+            if (Under(a, near, skin) && Under(b, near, skin) && Under(c, near, skin)) continue;
 
             float deepest = 0f;
             foreach (int i in near)
@@ -119,6 +129,20 @@ internal static class FacePoke
             if (deepest > 0f) pokes.Add(new Poke(part, centre, deepest));
         }
         return pokes;
+    }
+
+    /// <summary>Whether <paramref name="p"/> lies more than <see cref="Buried"/> under the nearest of the skin points
+    /// <paramref name="near"/>, along its normal.</summary>
+    private static bool Under(Vector3 p, List<int> near, IReadOnlyList<SkinPoint> skin)
+    {
+        int best = -1;
+        float bestSq = float.MaxValue;
+        foreach (int i in near)
+        {
+            float d = Vector3.DistanceSquared(skin[i].At, p);
+            if (d < bestSq) (bestSq, best) = (d, i);
+        }
+        return best >= 0 && Vector3.Dot(p - skin[best].At, skin[best].Normal) < -Buried;
     }
 
     /// <summary>Whether <paramref name="q"/>, in the face's plane, lies inside it clear of its rims.</summary>
