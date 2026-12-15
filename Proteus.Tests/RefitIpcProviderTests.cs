@@ -84,13 +84,13 @@ public sealed class RefitIpcProviderTests : IDisposable
     private static SingleRefit.Outcome Refitted(SingleRefit.Request _, CancellationToken __) => new([9, 9], "Refitted.");
 
     [Fact]
-    public void Registers_its_five_labels_in_order_and_version_one_two()
+    public void Registers_its_five_labels_in_order_and_version_one_three()
     {
         var g = new Gates();
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 2), g.VersionFunc!());
+        Assert.Equal((1, 3), g.VersionFunc!());
     }
 
     [Fact]
@@ -343,5 +343,23 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "" }));
         Assert.NotNull(SingleRefit.Refusal(top with { OutfitLegs = garment }));
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl", OutfitLegs = Path.Combine(root, "missing.mdl") }));
+    }
+
+    /// <summary>1.3's source hint is one size word: "M", "Medium" and "extra large" read as the size a label carries;
+    /// anything more is refused rather than guessed at.</summary>
+    [Fact]
+    public void A_source_hint_is_one_size_word()
+    {
+        var top = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, "chest/small.mdl", null);
+        foreach (string hint in new[] { "M", " medium ", "XL", "Extra Large", "xs" })
+            Assert.Null(SingleRefit.Refusal(top with { SourceHint = hint }));
+        foreach (string hint in new[] { "", "Rue+ M", "Medium Large", "Buff", "MM" })
+            Assert.NotNull(SingleRefit.Refusal(top with { SourceHint = hint }));
+
+        Assert.Equal("m", SingleRefit.SizeWord("Medium"));
+        Assert.Equal("xl", SingleRefit.SizeWord("extra-large"));
+        Assert.Contains("m", SingleRefit.SizeWords("None · Yiggle - Buff - Medium"));
+        Assert.DoesNotContain("s", SingleRefit.SizeWords("None · Yiggle - Medium"));
+        Assert.Equal(["l"], SingleRefit.SizeWords("Disabled · L"));
     }
 }
