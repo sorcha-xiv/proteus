@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace Proteus.Services;
 
@@ -68,10 +69,14 @@ internal static class SingleRefit
     internal static IReadOnlyList<BodyOption> Sizes(string bodyFolder, string slot, string race)
         => BodySizeCatalog.Read(bodyFolder).For(slot, race);
 
-    /// <summary>The refit. Seconds to minutes of work: never on the framework thread.</summary>
-    internal static Outcome Run(Request request, UVRemapService? uvRemap, Action<string>? log = null)
+    /// <summary>The refit. Seconds to minutes of work: never on the framework thread. <paramref name="cancel"/> is read
+    /// between its stages (source size, body pairs, hips, plan), as the automatic refit reads its token, and throws
+    /// <see cref="OperationCanceledException"/>; a plan already under way runs to its end.</summary>
+    internal static Outcome Run(Request request, UVRemapService? uvRemap, Action<string>? log = null,
+                                CancellationToken cancel = default)
     {
         if (Refusal(request) is { } refusal) return new Outcome(null, refusal);
+        cancel.ThrowIfCancellationRequested();
 
         string slot = request.Slot;
         bool male = BodySizeCatalog.IsMaleRace(request.Race);
@@ -103,6 +108,7 @@ internal static class SingleRefit
                                          $"({reading}); name it.");
             (from, how) = (best, reading);
         }
+        cancel.ThrowIfCancellationRequested();
 
         var sourceMask = RefitCore.MaskOf(src.ModRoot, src, slot, request.SourceSelected, race);
         var targetMask = RefitCore.MaskOf(dst.ModRoot, dst, slot, request.TargetSelected, race);
@@ -110,6 +116,7 @@ internal static class SingleRefit
                                    targetMask?.Onto(to), uvRemap, out var pair) is { } pairRefusal)
             return new Outcome(null, pairRefusal);
         List<BodyRetarget.SlotPair> pairs = [pair];
+        cancel.ThrowIfCancellationRequested();
 
         string hips = string.Empty;
         if (request.TargetLegs is { } legsRel)
@@ -117,6 +124,7 @@ internal static class SingleRefit
             if (Find(dst, "_dwn", legsRel, request.TargetSelected) is not { } legsTo)
                 return new Outcome(null, $"The target body has no _dwn size \"{legsRel}\".");
             hips = Hips(request, src, dst, garment, garmentBytes, legsTo, male, race, uvRemap, pairs);
+            cancel.ThrowIfCancellationRequested();
         }
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
