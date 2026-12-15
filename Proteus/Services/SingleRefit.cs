@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace Proteus.Services;
@@ -34,10 +35,14 @@ internal static class SingleRefit
     /// <param name="OutfitLegs">With <paramref name="TargetLegs"/>: the legs model worn with the top (the same outfit's
     /// <c>_dwn</c>, as the game draws it). The hips the top was made on are read off that model's own body mesh, which
     /// tells them far better than the top's hem; null reads the hem.</param>
+    /// <param name="SourceHint">With no <paramref name="SourceSize"/>: the size the garment's mod names for it, as a size
+    /// word (<c>M</c>, <c>Medium</c>, <c>XL</c>), read by the caller off its options, name or description ("Rue+ M").
+    /// Used only when the body mesh cannot tell its best size from another, to pick among those it cannot tell apart; a
+    /// clear reading wins over it, and a hint none of them carries changes nothing.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
                                    Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
-                                   string? OutfitLegs = null);
+                                   string? OutfitLegs = null, string? SourceHint = null);
 
     /// <summary>The refitted model, or null and why not. A refit's message names the sizes it went from and onto.</summary>
     internal sealed record Outcome(byte[]? Model, string Message);
@@ -53,6 +58,8 @@ internal static class SingleRefit
         if (r.Race is not { Length: 4 } || RefitCore.RaceNumber(r.Race) == null) return "Race must be a model race code such as 0201.";
         if (string.IsNullOrWhiteSpace(r.TargetSize)) return "A target size is required.";
         if (r.SourceSize is { Length: 0 }) return "A source size, when given, must not be empty.";
+        if (r.SourceHint != null && SizeWord(r.SourceHint) == null)
+            return "A source hint, when given, must be one size word such as M, Medium or XL.";
         if (!IsFullPath(r.Garment) || !r.Garment.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || !File.Exists(r.Garment))
             return "The garment must be the full path of an existing .mdl file.";
         if (!IsFullPath(r.SourceBody) || !Directory.Exists(r.SourceBody)) return "The source body must be the full path of a mod folder.";
@@ -103,7 +110,7 @@ internal static class SingleRefit
         }
         else
         {
-            var (best, reading) = MadeOn(garment, garmentBytes, src.For(slot, request.Race), src, hem: false);
+            var (best, reading) = MadeOn(garment, garmentBytes, src.For(slot, request.Race), src, hem: false, request.SourceHint);
             if (best == null)
                 return new Outcome(null, $"Could not tell which {slot} size of the source body the garment was made on " +
                                          $"({reading}); name it.");
@@ -223,16 +230,52 @@ internal static class SingleRefit
 
     /// <summary>The size a model was made on, read off its own body mesh as the Studio does, with the reading's
     /// confidence; null below a guess, the least the CLI accepts: refitting from the wrong size moves every point by the
-    /// difference between two bodies the garment never sat on.</summary>
+    /// difference between two bodies the garment never sat on. An Ambiguous reading is settled by
+    /// <paramref name="hint"/> (see <see cref="Request.SourceHint"/>) when one of the sizes it cannot tell apart carries
+    /// that size word: "[Pocky] Laced in Leather", made for Rue+ M, sits 3.13 mm off Rue+ Medium and 3.26 mm off Large.</summary>
     private static (BodyOption? Option, string Reading) MadeOn(ModelParts model, byte[] bytes, IReadOnlyList<BodyOption> options,
-                                                               BodySizeCatalog catalog, bool hem)
+                                                               BodySizeCatalog catalog, bool hem, string? hint = null)
     {
         var bones = new HashSet<string>(SecondSkinWriter.Parse(bytes).BoneNames, StringComparer.Ordinal);
         var ranking = BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem);
         bool readable = ranking.Confidence is not (BodySizeMatch.Confidence.NoBodyMesh or BodySizeMatch.Confidence.TooLittle
                                                    or BodySizeMatch.Confidence.Ambiguous);
-        return (readable && ranking.Best is { } best ? best.Option : null, ranking.Confidence.ToString());
+        if (readable && ranking.Best is { } best) return (best.Option, ranking.Confidence.ToString());
+        if (ranking.Confidence == BodySizeMatch.Confidence.Ambiguous && hint != null && SizeWord(hint) is { } word
+            && BodySizeMatch.Tied(ranking).FirstOrDefault(s => SizeWords(s.Option.Label).Contains(word)) is { Option: { } hinted })
+            return (hinted, $"Ambiguous, settled by the mod's \"{hint.Trim()}\"");
+        if (ranking.Confidence == BodySizeMatch.Confidence.Ambiguous)
+        {
+            // One name per answer: twins, one mesh rigged two ways, score alike.
+            var tied = BodySizeMatch.Tied(ranking).GroupBy(s => MathF.Round(s.Rms * 1e5f)).Select(g => g.First().Option.Label).Take(3).ToList();
+            if (tied.Count > 1) return (null, $"Ambiguous: {string.Join(" or ", tied)}");
+        }
+        return (null, ranking.Confidence.ToString());
     }
+
+    private static readonly Regex SizeToken = new(
+        @"(?<![\p{L}\p{N}])(extra[ -]?small|extra[ -]?large|xxs|xs|xxl|xl|s|m|l|small|medium|large)(?![\p{L}\p{N}])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>A hint's size, as <c>xs</c>, <c>s</c>, <c>m</c>, <c>l</c>, <c>xl</c> and so on, when it is one size word
+    /// and nothing else; else null.</summary>
+    internal static string? SizeWord(string hint)
+        => SizeToken.Match(hint.Trim()) is { Success: true } m && m.Length == hint.Trim().Length ? Canonical(m.Value) : null;
+
+    /// <summary>The size words a size's label carries, canonical ("None · Yiggle - Medium" carries <c>m</c>).</summary>
+    internal static HashSet<string> SizeWords(string label)
+        => SizeToken.Matches(label).Select(m => Canonical(m.Value)).ToHashSet(StringComparer.Ordinal);
+
+    private static string Canonical(string word)
+        => word.ToLowerInvariant().Replace(" ", "").Replace("-", "") switch
+        {
+            "small" => "s",
+            "medium" => "m",
+            "large" => "l",
+            "extrasmall" => "xs",
+            "extralarge" => "xl",
+            var w => w,
+        };
 
     private static BodyOption? Find(BodySizeCatalog catalog, string slot, string rel,
                                     IReadOnlyDictionary<string, List<string>>? selected)

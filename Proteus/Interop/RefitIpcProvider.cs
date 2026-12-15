@@ -102,8 +102,8 @@ public sealed class RefitIpcProvider : IDisposable
     }
 
     /// <summary>1.1 added a top's legs (<see cref="SingleRefit.Request.TargetLegs"/>, <see cref="SingleRefit.Request.OutfitLegs"/>);
-    /// 1.2 added Cancel.</summary>
-    private static (int, int) ApiVersion() => (1, 2);
+    /// 1.2 added Cancel; 1.3 a source size hint (<see cref="SingleRefit.Request.SourceHint"/>).</summary>
+    private static (int, int) ApiVersion() => (1, 3);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
