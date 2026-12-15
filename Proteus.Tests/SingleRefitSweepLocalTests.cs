@@ -19,10 +19,11 @@ namespace Proteus.Tests;
 /// <item>the outfit's other refitted models: legs skin through the top's cloth, the top's skin through the legs' cloth,
 /// the legs' skin through the shoes' cloth.</item>
 /// </list>
-/// It reports and asserts nothing: a QA read before trying the fits in game. It does not see textures (lace, alpha),
+/// Midnight Empress also checks both torso choices. These measurements cannot see textures (lace, alpha),
 /// poses, physics, or the attributes that hide one model's skin under another's.
 /// </summary>
 [Trait("Speed", "Slow")]
+[Trait("Suite", "Diagnostic")]
 public class SingleRefitSweepLocalTests(ITestOutputHelper output)
 {
     private const string Rue = LocalData.Mods + ":Rue+";
@@ -38,125 +39,150 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
 
     private sealed record Outfit(string Name, string Mod, string[] Tops, string[] Legs, string? Shoes = null, string? Gloves = null);
 
-    private static readonly Outfit[] Outfits =
-    [
-        new("Hellbound", Hellbound,
+    [LocalDataFact(Hellbound, Rue, RueXb)]
+    public void Hellbound_onto_RueXB()
+        => Sweep(new("Hellbound", Hellbound,
             ["top size/rue large/chara/equipment/e6114/model/c0201e6114_top.mdl",
              "top size/rue medium/chara/equipment/e6114/model/c0201e6114_top.mdl"],
             ["skirt size/rue wc/chara/equipment/e6114/model/c0201e6114_dwn.mdl"],
-            Shoes: "shoes/chara/equipment/e6114/model/c0201e6114_sho.mdl"),
-        new("Sloppy Fiend", Fiend,
+            Shoes: "shoes/chara/equipment/e6114/model/c0201e6114_sho.mdl"));
+
+    [LocalDataFact(Fiend, Rue, RueXb)]
+    public void Sloppy_Fiend_onto_RueXB()
+        => Sweep(new("Sloppy Fiend", Fiend,
             ["top/rue l/chara/equipment/e6120/model/c0201e6120_top.mdl",
              "top/rue m/chara/equipment/e6120/model/c0201e6120_top.mdl",
              "top/rue s/chara/equipment/e6120/model/c0201e6120_top.mdl"],
             ["bottoms/rue wc/chara/equipment/e6120/model/c0201e6120_dwn.mdl"],
-            Gloves: "install/gloves/chara/equipment/e0351/model/c0201e0351_glv.mdl"),
-        new("Industrial Shift", Shift,
+            Gloves: "install/gloves/chara/equipment/e0351/model/c0201e0351_glv.mdl"));
+
+    [LocalDataFact(Shift, Rue, RueXb)]
+    public void Industrial_Shift_onto_RueXB()
+        => Sweep(new("Industrial Shift", Shift,
             ["top size/rue large/chara/equipment/e6165/model/c0201e6165_top.mdl",
              "top size/rue medium - buff/chara/equipment/e6165/model/c0201e6165_top.mdl",
              "top size/rue small/chara/equipment/e6165/model/c0201e6165_top.mdl"],
             ["shorts model/rue watermelon crushers/chara/equipment/e6153/model/c0201e6153_dwn.mdl",
              "shorts model/rue skull crushers/chara/equipment/e6153/model/c0201e6153_dwn.mdl"],
-            Shoes: "boots/chara/equipment/e6096/model/c0201e6096_sho.mdl"),
-        new("Midnight Empress", Empress,
+            Shoes: "boots/chara/equipment/e6096/model/c0201e6096_sho.mdl"));
+
+    [LocalDataFact(Empress, Rue, RueXb)]
+    public void Midnight_Empress_onto_RueXB()
+        => Sweep(new("Midnight Empress", Empress,
             ["top size/rue+ l/chara/equipment/e6108/model/c0201e6108_top.mdl",
              "top size/rue+ m/chara/equipment/e6108/model/c0201e6108_top.mdl",
              "top size/rue+ s/chara/equipment/e6108/model/c0201e6108_top.mdl"],
             ["bottom size/rue wc/chara/equipment/e6010/model/c0201e6010_dwn.mdl",
-             "bottom size/rue sc/chara/equipment/e6010/model/c0201e6010_dwn.mdl"]),
-        new("Corvette", Corvette,
+             "bottom size/rue sc/chara/equipment/e6010/model/c0201e6010_dwn.mdl"]));
+
+    [LocalDataFact(Corvette, Rue, RueXb)]
+    public void Corvette_onto_RueXB()
+        => Sweep(new("Corvette", Corvette,
             ["top/rue large/chara/equipment/e6162/model/c0201e6162_top.mdl",
              "top/rue medium/chara/equipment/e6162/model/c0201e6162_top.mdl",
              "top/rue small/chara/equipment/e6162/model/c0201e6162_top.mdl"],
             ["bottoms/skirt rue wc/chara/equipment/e6162/model/c0201e6162_dwn.mdl",
              "bottoms/skirt rue sc/chara/equipment/e6162/model/c0201e6162_dwn.mdl",
-             "panties/rue wc/chara/equipment/e6161/model/c0201e6161_dwn.mdl"]),
-    ];
+             "panties/rue wc/chara/equipment/e6161/model/c0201e6161_dwn.mdl"]));
 
     private static readonly string[] Chests = ["Small", "Puffy", "Puffy+Buff"];
 
-    [LocalDataFact(Hellbound, Fiend, Shift, Empress, Corvette, Rue, RueXb)]
-    [Trait("Suite", "Diagnostic")]
-    public void Five_Rue_outfits_onto_RueXB()
+    private void Sweep(Outfit outfit)
     {
-        string target = LocalData.Path(RueXb), source = LocalData.Path(Rue);
+        string target = LocalData.Path(RueXb), source = LocalData.Path(Rue), root = LocalData.Path(outfit.Mod);
         var tops = SingleRefit.Sizes(target, "_top", "0201");
+        var chests = Chests.Select(chest => tops.First(o => o.FullLabel.EndsWith(" " + chest))).ToList();
         var legs = SingleRefit.Sizes(target, "_dwn", "0201").Where(o => o.FullLabel.Split('·').Last().Trim().StartsWith("Gen ")).ToList();
-        output.WriteLine($"RueXB+ tops: {string.Join(", ", tops.Select(o => o.FullLabel))}");
-        output.WriteLine($"RueXB+ legs: {string.Join(", ", legs.Select(o => o.FullLabel))}");
         var genA = legs.First(o => o.FullLabel.EndsWith("Gen A"));
+        string? outfitLegs = outfit.Legs.Length > 0 ? Path.Combine(root, outfit.Legs[0]) : null;
+        output.WriteLine($"######## {outfit.Name}");
 
-        foreach (var outfit in Outfits)
+        // Report legs first so every top and shoe can be compared with the same parsed Gen A models.
+        IEnumerable<(string Rel, string Slot, BodyOption Size)> Jobs()
         {
-            string root = LocalData.Path(outfit.Mod);
-            string Full(string rel) => Path.Combine(root, rel);
-            output.WriteLine("");
-            output.WriteLine($"######## {outfit.Name}");
-
-            // Legs first: every legs size, and the Gen A ones kept for the tops and shoes.
-            var legsOnGenA = new List<(string Option, byte[] Model, byte[] Author)>();
             foreach (string rel in outfit.Legs)
-                foreach (var size in legs)
-                {
-                    var made = Refit(outfit, rel, "_dwn", size.Rel, size.FullLabel, source, target);
-                    if (made is { } m && size.Rel == genA.Rel) legsOnGenA.Add((Option(rel), m, File.ReadAllBytes(Full(rel))));
-                }
-            string? outfitLegs = outfit.Legs.Length > 0 ? Full(outfit.Legs[0]) : null;
-
+                foreach (var size in legs) yield return (rel, "_dwn", size);
             foreach (string rel in outfit.Tops)
-                foreach (string chest in Chests)
-                {
-                    var size = tops.First(o => o.FullLabel.EndsWith(" " + chest));
-                    var made = Refit(outfit, rel, "_top", size.Rel, size.FullLabel, source, target, genA.Rel, outfitLegs);
-                    if (made is null) continue;
-                    var authorTop = File.ReadAllBytes(Full(rel));
-                    foreach (var (option, legsModel, authorLegs) in legsOnGenA)
-                    {
-                        Across($"   legs ({option}) skin through the top's cloth", made, legsModel, authorTop, authorLegs);
-                        Across($"   top skin through the legs' ({option}) cloth", legsModel, made, authorLegs, authorTop);
-                    }
-                }
-
-            if (outfit.Shoes is { } shoes)
-            {
-                var made = Refit(outfit, shoes, "_sho", genA.Rel, genA.FullLabel, source, target);
-                if (made is not null)
-                    foreach (var (option, legsModel, authorLegs) in legsOnGenA)
-                        Across($"   legs ({option}) skin through the shoes' cloth", made, legsModel, File.ReadAllBytes(Full(shoes)), authorLegs);
-            }
+                foreach (var size in chests) yield return (rel, "_top", size);
+            if (outfit.Shoes is { } shoes) yield return (shoes, "_sho", genA);
             if (outfit.Gloves is { } gloves)
-                foreach (string chest in Chests)
+                foreach (var size in chests) yield return (gloves, "_glv", size);
+        }
+
+        // Bound simultaneous model builds. Only the reader below writes test output or keeps models across rows.
+        var rows = Jobs().AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(job =>
+        {
+            var (rel, slot, size) = job;
+            var seams = new List<string>();
+            var request = new SingleRefit.Request(Path.Combine(root, rel), slot, "0201", source, null, null, target, size.Rel, null,
+                                                 TargetLegs: slot == "_top" ? genA.Rel : null,
+                                                 OutfitLegs: slot == "_top" ? outfitLegs : null, SourceHint: Hint(rel));
+            var result = SingleRefit.Run(request, null, line => { if (line.Contains("seam stretched")) seams.Add(line); });
+            return (job, result, seams);
+        });
+
+        var legsOnGenA = new List<(string Option, ModelParts Model, ModelParts Author)>();
+        var originals = new Dictionary<string, ModelParts>();
+        foreach (var ((rel, slot, size), result, seams) in rows)
+        {
+            output.WriteLine($"## {slot} {Option(rel)} -> {size.FullLabel.Split('·').Last().Trim()}");
+            output.WriteLine($"   {result.Message}");
+            foreach (string seam in seams) output.WriteLine($"   {seam.Trim()}");
+            bool switched = outfit.Mod == Empress && slot == "_top";
+            if (switched) Assert.NotNull(result.Model);
+            if (result.Model is not { } bytes) continue;
+
+            var model = Read(bytes);
+            if (!originals.TryGetValue(rel, out var author))
+                originals[rel] = author = Read(File.ReadAllBytes(Path.Combine(root, rel)));
+            if (slot == "_dwn" && size.Rel == genA.Rel) legsOnGenA.Add((Option(rel), model, author));
+            void Compare(ModelParts piece, ModelParts original)
+            {
+                Report(piece, original);
+                if (slot is not ("_top" or "_sho")) return;
+                foreach (var (option, leg, originalLeg) in legsOnGenA)
                 {
-                    var size = tops.First(o => o.FullLabel.EndsWith(" " + chest));
-                    Refit(outfit, gloves, "_glv", size.Rel, size.FullLabel, source, target);
+                    string name = slot == "_top" ? "top" : "shoes";
+                    Across($"   legs ({option}) skin through the {name}'s cloth", piece, leg, original, originalLeg);
+                    if (slot == "_top")
+                        Across($"   top skin through the legs' ({option}) cloth", leg, piece, originalLeg, original);
                 }
+            }
+
+            if (switched)
+            {
+                // "Hide bra" flips bits C and D together. Drawing both torsos counts bare skin through an absent cup.
+                CheckTorso(1015, "Bra");
+                CheckTorso(1015 ^ 12, "Hide bra");
+            }
+            else Compare(model, author);
+
+            void CheckTorso(ushort mask, string option)
+            {
+                ModelParts Draw(ModelParts m) => BodyRetarget.Without(m, BodyRetarget.UndrawnVariants(m.AttributeNames, "_top", mask));
+                var drawn = Draw(model);
+                var original = Draw(author);
+                output.WriteLine($"   {option}");
+                Compare(drawn, original);
+                Assert.Equal(FacePoke.SkinOf(original).Count, FacePoke.SkinOf(drawn).Count);
+                var depth = FacePoke.Find(drawn, whole: true, small: true).Select(p => p.Depth).DefaultIfEmpty().Max();
+                output.WriteLine($"   including small faces: {depth * 1000:0.000} mm");
+                Assert.True(depth < SkinPress.FineFloor, $"{option}: {depth * 1000} mm through");
+
+                // The cup spans a cutout, so its nearest skin can be on the opposite rim. Check shared trim only.
+                var shared = BodyRetarget.Without(drawn, new HashSet<string> { "atr_tv_c" });
+                Assert.Equal("none", Under(drawn, shared));
+            }
         }
     }
 
-    private static string Option(string rel) => rel[..Math.Max(0, rel.IndexOf("/chara/", StringComparison.Ordinal))];
-
-    /// <summary>One refit, reported with its clipping beside the author's; the refitted model, or null when refused.</summary>
-    private byte[]? Refit(Outfit outfit, string rel, string slot, string targetSize, string targetLabel, string source, string target,
-                          string? targetLegs = null, string? outfitLegs = null)
+    private void Report(ModelParts after, ModelParts made)
     {
-        string garment = Path.Combine(LocalData.Path(outfit.Mod), rel);
-        var seams = new List<string>();
-        var outcome = SingleRefit.Run(new SingleRefit.Request(garment, slot, "0201", source, null, null, target, targetSize, null,
-                                                              TargetLegs: targetLegs, OutfitLegs: outfitLegs,
-                                                              SourceHint: Hint(rel)),
-                                      null, line => { if (line.Contains("seam stretched")) seams.Add(line); });
-        string sizeName = targetLabel.Split('·').Last().Trim();
-        output.WriteLine($"## {slot} {Option(rel)} -> {sizeName}");
-        output.WriteLine($"   {outcome.Message}");
-        foreach (string seam in seams) output.WriteLine($"   {seam.Trim()}");
-        if (outcome.Model is not { } model) return null;
-
-        var after = Read(model);
-        var made = Read(File.ReadAllBytes(garment));
         output.WriteLine($"   skin through cloth: {Through(after)}   [author on Rue+: {Through(made)}]");
         output.WriteLine($"   cloth under its skin: {Under(after)}   [author on Rue+: {Under(made)}]");
-        return model;
     }
+
+    private static string Option(string rel) => rel[..Math.Max(0, rel.IndexOf("/chara/", StringComparison.Ordinal))];
 
     /// <summary>The size word after "rue" in an option's folder, as Sorcha's hint reads a mod's own size name; none when
     /// no size word follows ("rue wc").</summary>
@@ -168,12 +194,10 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
 
     private static ModelParts Read(byte[] model) => ModelPartReader.Read(model) ?? throw new InvalidDataException("unreadable model");
 
-    private void Across(string what, byte[] clothModel, byte[] skinModel, byte[] authorCloth, byte[] authorSkin)
+    private void Across(string what, ModelParts cloth, ModelParts skin, ModelParts authorCloth, ModelParts authorSkin)
     {
-        var cloth = Read(clothModel);
-        var skin = Read(skinModel);
         var pokes = FacePoke.Find(FacePoke.ClothOf(cloth), FacePoke.SkinOf(skin), whole: true);
-        var author = FacePoke.Find(FacePoke.ClothOf(Read(authorCloth)), FacePoke.SkinOf(Read(authorSkin)), whole: true);
+        var author = FacePoke.Find(FacePoke.ClothOf(authorCloth), FacePoke.SkinOf(authorSkin), whole: true);
         if (pokes.All(p => p.Depth < Shows) && author.All(p => p.Depth < Shows)) return;
         output.WriteLine($"{what}: {Summary(pokes)}   [author on Rue+: {Summary(author)}]");
     }
@@ -190,39 +214,17 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
         return $"{shown.Count} faces, max {shown.Max(p => p.Depth) * 1000:0.0} mm: {string.Join("; ", spots)}";
     }
 
-    /// <summary>Cloth vertices more than <see cref="UnderSkin"/> under the nearest skin point within 10 mm, along its normal.</summary>
-    private static string Under(ModelParts model)
+    /// <summary>Cloth vertices more than <see cref="UnderSkin"/> under the nearest skin triangle within 10 mm, along its normal.</summary>
+    private static string Under(ModelParts model, ModelParts? clothModel = null)
     {
-        var skin = FacePoke.SkinOf(model);
-        var grid = new Dictionary<(int, int, int), List<int>>();
-        for (int i = 0; i < skin.Count; i++)
-        {
-            var key = Cell(skin[i].At);
-            if (!grid.TryGetValue(key, out var bucket)) grid[key] = bucket = [];
-            bucket.Add(i);
-        }
+        var skin = new BodySurface(model, BodySurface.CellFor(BodyRetarget.MeanEdgeOf(model)));
         var under = new List<(Vector3 At, float Depth)>();
-        var cloth = model.Parts.Where(p => p.Island < 0 && !SecondSkinWriter.IsBodySkinMaterial(p.Material)
-                                           && !BodyRetarget.IsBodyAdornmentMaterial(p.Material)
-                                           && !BodyRetarget.IsBodyExtraMaterial(p.Material))
-                         .SelectMany(p => p.Triangles).Distinct();
+        var cloth = (clothModel ?? model).Parts.Where(FacePoke.IsCloth).SelectMany(p => p.Triangles).Distinct();
         foreach (int v in cloth)
         {
             var p = new Vector3(model.Positions[v * 3], model.Positions[v * 3 + 1], model.Positions[v * 3 + 2]);
-            var (x, y, z) = Cell(p);
-            int best = -1;
-            float bestSq = 0.01f * 0.01f;
-            for (int dx = -1; dx <= 1; dx++)
-            for (int dy = -1; dy <= 1; dy++)
-            for (int dz = -1; dz <= 1; dz++)
-                if (grid.TryGetValue((x + dx, y + dy, z + dz), out var bucket))
-                    foreach (int i in bucket)
-                    {
-                        float d = Vector3.DistanceSquared(skin[i].At, p);
-                        if (d < bestSq) (bestSq, best) = (d, i);
-                    }
-            if (best < 0) continue;
-            float depth = -Vector3.Dot(p - skin[best].At, skin[best].Normal);
+            if (!skin.Nearest(p, 0.01f, out var hit)) continue;
+            float depth = Vector3.Dot(hit.Point - p, hit.Normal);
             if (depth > UnderSkin) under.Add((p, depth));
         }
         if (under.Count == 0) return "none";
@@ -230,9 +232,6 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
                          .Select(g => $"{g.Key} {g.Max(u => u.Depth) * 1000:0.0} mm ({g.Count()})");
         return $"{under.Count} vertices, max {under.Max(u => u.Depth) * 1000:0.0} mm: {string.Join("; ", spots)}";
     }
-
-    private static (int, int, int) Cell(Vector3 p)
-        => ((int)MathF.Floor(p.X / 0.01f), (int)MathF.Floor(p.Y / 0.01f), (int)MathF.Floor(p.Z / 0.01f));
 
     /// <summary>A rough body region for a point on a standing Midlander-height female: by height, side and front or back.</summary>
     private static string Where(Vector3 p)

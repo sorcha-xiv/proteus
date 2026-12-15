@@ -62,6 +62,74 @@ public class SkinPressTests
     public void Skin_sewn_to_cloth_stays()
         => Assert.Null(SkinPress.Press(Garment(bump: 0.004f, sewn: true)));
 
+    [Fact]
+    public void Cup_presses_only_its_own_torso_even_where_the_copies_coincide()
+    {
+        var bytes = SwitchedTop();
+        var before = ModelPartReader.Read(bytes)!;
+        var torso = BodyRetarget.SwitchedTorso(before);
+        Assert.NotNull(torso);
+        Assert.Contains("atr_tv_d", torso.Bare);
+        Assert.Contains("atr_tv_c", torso.Covered);
+
+        var pressed = SkinPress.Press(bytes, torso: torso);
+        Assert.NotNull(pressed);
+        var after = ModelPartReader.Read(pressed.Model)!;
+        Assert.Empty(FacePoke.Find(BodyRetarget.Without(after, torso.Bare), whole: true));
+        Assert.Equal(FacePoke.SkinOf(BodyRetarget.Without(before, torso.Covered)),
+                     FacePoke.SkinOf(BodyRetarget.Without(after, torso.Covered)));
+    }
+
+    [Fact]
+    public void A_shared_detail_inside_a_skin_triangle_clears_both_torsos_without_moving_the_detail()
+    {
+        // No skin vertex projects onto this tiny face. Only the reverse check can see it.
+        Vector3[] plane = [new(-Step, -Step, 0), new(Step, -Step, 0), new(0, Step, 0)];
+        var cut = Mesh(SyntheticChest.Skin, plane, []);
+        var full = Mesh(SyntheticChest.Skin, [.. plane, new(0, -2 * Step, 0)], []);
+        var cup = Mesh(Cloth, [.. plane.Select(p => p + Vector3.UnitZ * Lift)], []);
+        var detail = Mesh(Cloth, [new(-Lift, 0, -0.003f), new(Lift, 0, -0.003f), new(0, Lift, -0.003f)], [0, 1, 2]);
+        var bytes = SyntheticModel.BuildSurface(["atr_tv_c", "atr_tv_d"],
+            cut with { Submeshes = [(1u, [0, 1, 2])] },
+            full with { Submeshes = [(2u, [0, 1, 2, 0, 3, 1])] },
+            cup with { Submeshes = [(1u, [0, 1, 2])] }, detail);
+        var before = ModelPartReader.Read(bytes)!;
+        var torso = BodyRetarget.SwitchedTorso(before);
+        Assert.NotNull(torso);
+        Assert.Empty(FacePoke.Find(before, whole: true, small: true));
+
+        var pressed = SkinPress.Press(bytes, torso: torso);
+        Assert.NotNull(pressed);
+        var after = ModelPartReader.Read(pressed.Model)!;
+        Assert.Equal(FacePoke.ClothOf(before), FacePoke.ClothOf(after));
+        foreach (var off in new[] { torso.Bare, torso.Covered })
+        {
+            var skin = FacePoke.SkinOf(BodyRetarget.Without(after, off));
+            Assert.Equal(3, skin.Count(p => p.At.Z < -0.003f));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0f)] // No cloth switch.
+    [InlineData(3, 0f)] // Cloth requires both switches.
+    [InlineData(1, 0.1f)] // Unrelated skin pieces.
+    [InlineData(2, 0f)] // Cloth is paired with the larger skin.
+    public void Independent_switches_do_not_prevent_a_skin_swap(int clothMask, float offset)
+        => Assert.Null(BodyRetarget.SwitchedTorso(ModelPartReader.Read(SwitchedTop((uint)clothMask, offset))!));
+
+    private static byte[] SwitchedTop(uint clothMask = 1, float offset = 0f)
+    {
+        Vector3[] points = [new(-Step, -Step, 0), new(Step, -Step, 0), new(0, Step, 0), new(0, 0, 0.004f)];
+        int[] triangles = [0, 1, 3, 1, 2, 3, 2, 0, 3];
+        var cut = Mesh(SyntheticChest.Skin, points, []);
+        var full = Mesh(SyntheticChest.Skin, [.. points.Select(p => p + Vector3.UnitX * offset), new(0, -2 * Step, 0)], []);
+        var cup = Mesh(Cloth, [new(-0.03f, -0.025f, Lift), new(0.03f, -0.025f, Lift), new(0, 0.035f, Lift)], []);
+        return SyntheticModel.BuildSurface(["atr_tv_c", "atr_tv_d"],
+            cut with { Submeshes = [(1u, triangles)] },
+            full with { Submeshes = [(2u, [.. triangles, 0, 4, 1])] },
+            cup with { Submeshes = [(clothMask, [0, 1, 2])] });
+    }
+
     /// <param name="sewn">A second, small cloth face has a corner on the raised vertex: a hem sewn to the skin there.</param>
     private static byte[] Garment(float bump, bool sewn = false)
     {

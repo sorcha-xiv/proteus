@@ -86,6 +86,41 @@ internal static partial class BodyRetarget
             => names.Where(n => AtrSwitched.Contains(n) && !hidden.Contains(n)).ToHashSet(StringComparer.Ordinal);
     }
 
+    internal sealed record TorsoVariants(IReadOnlySet<string> Bare, IReadOnlySet<string> Covered);
+
+    /// <summary>A top can switch between a cut torso worn with a cup and a full torso worn without it.
+    /// Only infer that pairing for two overlapping copies with separate switches, one shared by cloth.
+    /// A sleeve and a torso on independent switches must still take the normal skin swap.</summary>
+    internal static TorsoVariants? SwitchedTorso(ModelParts top)
+    {
+        var parts = top.Parts.Where(p => p.Island < 0 && p.AuthorSwitched).ToList();
+        var skin = parts.Where(p => SecondSkinWriter.IsBodySkinMaterial(p.Material)).ToList();
+        if (skin.Count < 2) return null;
+
+        var tags = UndrawnVariants(top.AttributeNames, "_top", 0);
+        var switches = top.AttributeNames.Take(32).Select((name, i) => (Name: name, Bit: 1u << i))
+            .Where(t => tags.Contains(t.Name) && skin.Any(p => (p.AttributeMask & t.Bit) != 0)).ToList();
+        if (switches.Count != 2) return null;
+        uint cloth = 0;
+        foreach (var p in parts)
+            if (FacePoke.IsCloth(p)) cloth |= p.AttributeMask;
+
+        var (bare, covered) = (switches[0], switches[1]);
+        if ((bare.Bit & cloth) != 0) (bare, covered) = (covered, bare);
+        if ((bare.Bit & cloth) != 0 || (covered.Bit & cloth) == 0) return null;
+
+        uint both = bare.Bit | covered.Bit;
+        if (skin.Any(p => (p.AttributeMask & both) == both)) return null;
+        HashSet<System.Numerics.Vector3> Points(uint bit)
+            => skin.Where(p => (p.AttributeMask & both) == bit).SelectMany(p => p.Triangles)
+                   .Select(v => At(top, v)).ToHashSet();
+
+        var cut = Points(covered.Bit);
+        var full = Points(bare.Bit);
+        if (cut.Count == 0 || cut.Count >= full.Count || cut.Count(full.Contains) * 2 <= cut.Count) return null;
+        return new TorsoVariants(new HashSet<string> { bare.Name }, new HashSet<string> { covered.Name });
+    }
+
     /// <summary>The model with every part tagged with a <paramref name="hidden"/> attribute taken out.</summary>
     internal static ModelParts Without(ModelParts model, IReadOnlySet<string>? hidden)
     {
