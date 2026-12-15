@@ -93,7 +93,8 @@ public sealed class RefitIpcProvider : IDisposable
         result.RegisterFunc(Result);
     }
 
-    private static (int, int) ApiVersion() => (1, 0);
+    /// <summary>1.1 added a top's legs (<see cref="SingleRefit.Request.TargetLegs"/>, <see cref="SingleRefit.Request.OutfitLegs"/>).</summary>
+    private static (int, int) ApiVersion() => (1, 1);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
