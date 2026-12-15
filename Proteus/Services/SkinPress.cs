@@ -13,6 +13,9 @@ namespace Proteus.Services;
 /// into the old skin cuts across the new one between its corners. "[HS] Cultist - Not Safe For Work" onto RueXB+: the
 /// thigh stood 8-10 mm through the stocking band's middles on Gen A, and the nipples 4.8 mm through the bra on Puffy. It
 /// reads each face up to its rims (<see cref="FacePoke.Through"/>): by the band's rims the thigh still stood 6.6 mm through.
+/// A fine pass follows (<see cref="FineFloor"/>): "Cultist - Confession" draws its stockings as a copy of the leg skin
+/// 0.4 mm over it, and the new skin rose 0.05-0.5 mm through it in spots across the thigh, below the press's floor and
+/// often through faces too small to read.
 /// <para/>
 /// Only skin moves, and only inward, behind the face it came through: nothing that was clear comes through, and the cloth
 /// stays where the refit put it. A skin vertex that shares its place with a cloth vertex (a hem sewn to the skin) stays,
@@ -22,8 +25,14 @@ namespace Proteus.Services;
 /// </summary>
 internal static class SkinPress
 {
-    /// <summary>A face whose skin comes through by less than this (0.5 mm) is left as it is: authors leave as much.</summary>
+    /// <summary>A face whose skin comes through by less than this (0.5 mm) is left to the fine pass.</summary>
     internal const float Floor = BodyRetarget.ExcessFloor;
+
+    /// <summary>The fine pass presses skin through by this (0.05 mm) up to <see cref="FacePoke.SmallReach"/>, through any
+    /// face, small ones too: on a layer drawn flush with the skin any more shows in game, as on "Cultist - Confession"'s
+    /// stockings onto RueXB+. It runs after the main press, apart: run with it, the shallow presses around RueXB+ Puffy's
+    /// nipples left them 6.1 mm through that outfit's dress instead of 0.4 mm.</summary>
+    internal const float FineFloor = 5e-5f;
 
     /// <summary>How far behind the face a pressed point ends (0.5 mm).</summary>
     internal const float Margin = 5e-4f;
@@ -44,8 +53,10 @@ internal static class SkinPress
     internal const int Rounds = 4;
 
     /// <summary>The model with its skin pressed under every face it comes through by <see cref="Floor"/> or more, again
-    /// while some still does, up to <see cref="Rounds"/> times, keeping the round that leaves least showing; null when
-    /// nothing comes through that far, or the press cannot be written or leaves no less showing. A round may show more
+    /// while some still does, up to <see cref="Rounds"/> times, keeping the round that leaves least showing; then the fine
+    /// pass the same way, kept only when it leaves no more showing past <see cref="Floor"/>. Null when nothing comes
+    /// through, or the press cannot be written or leaves no less showing. Left is how far skin still comes through as the
+    /// main press reads it. A round may show more
     /// for the next to press: cloth the refit sank wholly under the skin is not read (<see cref="FacePoke.Buried"/>) until
     /// the skin over it moves in. Near <paramref name="nipples"/>,
     /// the tips the refit located, skin is read deeper (<see cref="FacePoke.NippleDepth"/>): the refit's smoothing leaves
@@ -53,19 +64,23 @@ internal static class SkinPress
     /// "Midnight Empress"), past what the press read elsewhere.</summary>
     internal static Pressed? Press(byte[] model, Action<string>? log = null, IReadOnlyList<Vector3>? nipples = null)
     {
-        Pressed? done = null;
-        float first = 0f;
-        var current = model;
-        for (int round = 0; round < Rounds; round++)
+        var main = InRounds(model, fine: false, log, nipples);
+        var start = main?.Model ?? model;
+        var before = Shown(ModelPartReader.Read(start), nipples);
+        var done = main;
+        if (InRounds(start, fine: true, log, nipples) is { } fine)
         {
-            var (next, before) = Once(current, log, nipples);
-            if (round == 0) first = before;
-            if (next is null) break;
-            if (done is null || next.Left < done.Left) done = next;
-            if (next.Left < Floor) break;
-            current = next.Model;
+            // Skin pressed in shallowly can uncover cloth sunk under it, which the main press then reads: it presses again.
+            var finished = fine;
+            var after = Shown(ModelPartReader.Read(fine.Model), nipples);
+            if (!NoWorse(after, before) && InRounds(fine.Model, fine: false, log, nipples) is { } again)
+                (finished, after) = (again, Shown(ModelPartReader.Read(again.Model), nipples));
+            if (NoWorse(after, before))
+                done = finished with { Left = after.Deepest };
+            else
+                log?.Invoke($"skin press: fine pass left out, it left {after.Faces} faces showing, up to {after.Deepest * 1000:0.0} mm");
         }
-        if (done is null || done.Left >= first) return null;
+        if (done is null) return null;
         if (ModelPartReader.Read(model) is not { } from || ModelPartReader.Read(done.Model) is not { } to
             || from.Positions.Length != to.Positions.Length)
             return done;
@@ -82,21 +97,65 @@ internal static class SkinPress
         return done with { Moved = moved, Deepest = deepest };
     }
 
-    /// <summary>One round of <see cref="Press"/>, whatever it leaves showing, and how far skin came through before it;
-    /// null when nothing is pressed or written.</summary>
-    private static (Pressed? Pressed, float Before) Once(byte[] model, Action<string>? log, IReadOnlyList<Vector3>? nipples)
+    /// <summary>The main press (<paramref name="fine"/> false) or the fine pass in rounds, keeping the round that leaves
+    /// least showing as that pass reads it; null when it presses nothing or leaves no less showing.</summary>
+    private static Pressed? InRounds(byte[] model, bool fine, Action<string>? log, IReadOnlyList<Vector3>? nipples)
+    {
+        Pressed? done = null;
+        float first = 0f;
+        var current = model;
+        for (int round = 0; round < Rounds; round++)
+        {
+            var (next, before) = Once(current, fine, log, nipples);
+            if (round == 0) first = before;
+            if (next is null) break;
+            if (done is null || next.Left < done.Left) done = next;
+            if (next.Left < (fine ? FineFloor : Floor)) break;
+            current = next.Model;
+        }
+        return done is null || done.Left >= first ? null : done;
+    }
+
+    /// <summary>How far skin comes through past <see cref="Floor"/>, as the main press reads it: the deepest, and through
+    /// how many faces.</summary>
+    private static (float Deepest, int Faces) Shown(ModelParts? parts, IReadOnlyList<Vector3>? nipples)
+    {
+        if (parts is null) return (0f, 0);
+        var deep = FacePoke.Find(parts, whole: true, nipples).Where(p => p.Depth >= Floor).ToList();
+        return (deep.Select(p => p.Depth).DefaultIfEmpty(0f).Max(), deep.Count);
+    }
+
+    /// <summary>Whether the fine pass leaves skin no deeper through, and through no more faces, past <see cref="Floor"/>:
+    /// on "Midnight Empress" onto RueXB+ Puffy, whose cloth sits inside the breast, it doubled the faces at the same
+    /// depth.</summary>
+    private static bool NoWorse((float Deepest, int Faces) after, (float Deepest, int Faces) before)
+        => after.Deepest <= before.Deepest + 1e-5f && after.Faces <= before.Faces;
+
+    /// <summary>The deepest skin comes through the model's cloth as a pass reads it: the main press every face over
+    /// <see cref="FacePoke.MinEdge"/>, the fine pass every face but only up to <see cref="FacePoke.SmallReach"/>.</summary>
+    private static float Showing(ModelParts? parts, bool fine, IReadOnlyList<Vector3>? nipples)
+        => parts is null ? 0f
+            : FacePoke.Find(parts, whole: true, nipples, small: fine).Select(p => p.Depth)
+                      .Where(d => !fine || d <= FacePoke.SmallReach).DefaultIfEmpty(0f).Max();
+
+    /// <summary>One round of a pass, whatever it leaves showing as that pass reads it, and how far skin came through
+    /// before it; null when nothing is pressed or written.</summary>
+    private static (Pressed? Pressed, float Before) Once(byte[] model, bool fine, Action<string>? log,
+                                                         IReadOnlyList<Vector3>? nipples)
     {
         if (ModelPartReader.Read(model) is not { } parts) return (null, 0f);
         int vc = parts.Positions.Length / 3;
         var skin = FacePoke.SkinOf(parts);
         float before = 0f;
         var press = new Vector3[vc];
-        foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin, whole: true, nipples))
+        foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin, whole: true, nipples, small: fine))
         {
-            float deepest = through.Points.Max(p => p.Depth);
+            IReadOnlyList<(int Skin, float Depth)> points = fine ? [.. through.Points.Where(p => p.Depth <= FacePoke.SmallReach)] : through.Points;
+            if (points.Count == 0) continue;
+            float deepest = points.Max(p => p.Depth);
             before = MathF.Max(before, deepest);
-            if (deepest < Floor) continue;
-            foreach (var (i, depth) in through.Points)
+            if (deepest < (fine ? FineFloor : Floor)) continue;
+            foreach (var (i, depth) in points)
             {
                 var want = -through.Out * (depth + Margin);
                 int v = skin[i].Vertex;
@@ -148,9 +207,10 @@ internal static class SkinPress
             return (null, before);
         }
         if (ModelPartReader.Read(written) is not { } after) return (null, before);
-        float left = FacePoke.Find(after, whole: true, nipples).Select(p => p.Depth).DefaultIfEmpty(0f).Max();
-        log?.Invoke($"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> "
-                  + $"{left * 1000:0.0} mm");
+        float left = Showing(after, fine, nipples);
+        log?.Invoke(fine
+            ? $"skin press (fine): {moved} skin vertices in by up to {worst * 1000:0.00} mm; skin through {before * 1000:0.00} -> {left * 1000:0.00} mm"
+            : $"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> {left * 1000:0.0} mm");
         return (new Pressed(written, moved, worst, left), before);
     }
 
