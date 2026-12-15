@@ -13,8 +13,9 @@ namespace Proteus.Tests;
 /// The refit IPC (<see cref="SingleRefit"/>) on "[HS] Cultist - Not Safe For Work", as Sorcha asks for it: the "Large Rue"
 /// top with its bra and the "Watermelon Rue" bottoms with their thigh-high stockings, made on Rue+ Large and Watermelon
 /// Crushers A, onto RueXB+ with Gen A legs. The new skin went in without the author's press under the stocking band, and
-/// stood 8-10 mm through the band's middles; onto Puffy the nipples stood 4.8 mm through the bra. Both are pressed back
-/// under the cloth now (<see cref="SkinPress"/>). Its shoes with stockings, and "[HS] Cultist - Rising Star"'s gloves, go
+/// stood 8-10 mm through the band's middles and 5.6-6.6 mm by its faces' rims; onto Puffy the nipples stood 4.8 mm through
+/// the bra. Both are pressed back under the cloth now (<see cref="SkinPress"/>), and the check reads each face up to its
+/// rims. Its shoes with stockings, and "[HS] Cultist - Rising Star"'s gloves, go
 /// by their legs and arms with their feet and hands kept (<c>SingleRefit.Ends.cs</c>): the ankle and wrist seams stretch
 /// no more than <see cref="SeamAtMost"/>, where the new body's skin swapped in stretched the wrist by 10.6 mm.
 /// </summary>
@@ -42,7 +43,7 @@ public class SingleRefitCultistLocalTests(ITestOutputHelper output)
                                                               target, genA.Rel, null), null, output.WriteLine);
         Report("_dwn onto Gen A", bottoms);
 
-        foreach (string chest in new[] { "Small", "Puffy" })
+        foreach (string chest in new[] { "Small", "Puffy", "Puffy+Buff" })
         {
             var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
             var top = SingleRefit.Run(new SingleRefit.Request(Model("top - patrician's coatee/large rue", "_top"), "_top", "0201",
@@ -90,7 +91,7 @@ public class SingleRefitCultistLocalTests(ITestOutputHelper output)
     {
         output.WriteLine($"## {what}: {outcome.Message}");
         Assert.NotNull(outcome.Model);
-        var pokes = FacePoke.Find(ModelPartReader.Read(outcome.Model!)!).OrderByDescending(p => p.Depth).ToList();
+        var pokes = FacePoke.Find(ModelPartReader.Read(outcome.Model!)!, whole: true).OrderByDescending(p => p.Depth).ToList();
         output.WriteLine($"faces with skin through: {pokes.Count}, deepest {(pokes.Count == 0 ? 0 : pokes[0].Depth) * 1000:0.0} mm");
         foreach (var p in pokes.Where(p => p.Depth > SkinPress.Floor).Take(20))
             output.WriteLine($"  {p.Depth * 1000:0.0} mm  {p.Part}  at ({p.Centre.X:0.000}, {p.Centre.Y:0.000}, {p.Centre.Z:0.000})");
