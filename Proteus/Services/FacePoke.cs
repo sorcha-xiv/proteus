@@ -8,7 +8,8 @@ namespace Proteus.Services;
 /// <summary>
 /// Skin through the MIDDLE of big cloth faces: a face whose corners all stand clear can still have the skin come up
 /// between them, which no per-vertex measure sees. <c>Proteus.Refit --measure --face-poke</c> prints it, and the refit IPC
-/// reads it over the nipples (see <see cref="SingleRefit"/>).
+/// reads it over the nipples (see <see cref="SingleRefit"/>) and presses the skin it finds under the cloth (see
+/// <see cref="SkinPress"/>).
 /// <para/>
 /// A face's outer side is read off the skin around it: the side its nearby skin's normals point to, each weighted by
 /// how near it is. Only skin facing that way counts as through. Taking the outer side as the side away from the single
@@ -44,7 +45,8 @@ internal static class FacePoke
 
     private const float Cell = 0.01f;
 
-    internal readonly record struct SkinPoint(Vector3 At, Vector3 Normal);
+    /// <param name="Vertex">The model vertex it was read from; -1 for a point that is not one.</param>
+    internal readonly record struct SkinPoint(Vector3 At, Vector3 Normal, int Vertex = -1);
 
     internal readonly record struct Face(string Part, Vector3 A, Vector3 B, Vector3 C);
 
@@ -52,11 +54,15 @@ internal static class FacePoke
     /// it (metres).</summary>
     internal readonly record struct Poke(string Part, Vector3 Centre, float Depth);
 
+    /// <summary>A face the skin comes through, with its way out (unit) and every skin point through it: its index in the
+    /// skin list and how far through it stands (metres).</summary>
+    internal sealed record FaceThrough(Face Face, Vector3 Out, IReadOnlyList<(int Skin, float Depth)> Points);
+
     /// <summary>The body-skin vertices a model draws, with their unit normals; vertices with no normal are left out.</summary>
     internal static List<SkinPoint> SkinOf(ModelParts model)
         => model.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material))
                 .SelectMany(p => p.Triangles).Distinct()
-                .Select(v => new SkinPoint(At(model.Positions, v), At(model.Normals, v)))
+                .Select(v => new SkinPoint(At(model.Positions, v), At(model.Normals, v), v))
                 .Where(s => s.Normal.LengthSquared() > 1e-12f)
                 .Select(s => s with { Normal = Vector3.Normalize(s.Normal) })
                 .ToList();
@@ -78,6 +84,12 @@ internal static class FacePoke
     /// <summary>Every face of <paramref name="faces"/> with an edge over <see cref="MinEdge"/> that a skin point facing its
     /// way out comes through, between its rims, by up to <see cref="Reach"/>.</summary>
     internal static List<Poke> Find(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin)
+        => Through(faces, skin)
+           .Select(f => new Poke(f.Face.Part, (f.Face.A + f.Face.B + f.Face.C) / 3f, f.Points.Max(p => p.Depth)))
+           .ToList();
+
+    /// <summary>The faces <see cref="Find"/> reads as poked, each with every skin point through it.</summary>
+    internal static IEnumerable<FaceThrough> Through(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin)
     {
         var grid = new Dictionary<(int, int, int), List<int>>();
         for (int i = 0; i < skin.Count; i++)
@@ -87,10 +99,10 @@ internal static class FacePoke
             bucket.Add(i);
         }
 
-        var pokes = new List<Poke>();
         var near = new List<int>();
-        foreach (var (part, a, b, c) in faces)
+        foreach (var face in faces)
         {
+            var (_, a, b, c) = face;
             float longest = MathF.Max(Vector3.Distance(a, b), MathF.Max(Vector3.Distance(b, c), Vector3.Distance(c, a)));
             if (longest <= MinEdge) continue;
             var n = Vector3.Cross(b - a, c - a);
@@ -116,19 +128,18 @@ internal static class FacePoke
             if (side < 0f) n = -n;
             if (Under(a, near, skin) && Under(b, near, skin) && Under(c, near, skin)) continue;
 
-            float deepest = 0f;
+            List<(int, float)>? through = null;
             foreach (int i in near)
             {
-                var (s, sn) = skin[i];
+                var (s, sn, _) = skin[i];
                 if (Vector3.Dot(sn, n) < Facing) continue;
                 float h = Vector3.Dot(s - a, n);
-                if (h <= deepest || h > Reach) continue;
+                if (h <= 0f || h > Reach) continue;
                 if (!Inside(a, b, c, s - n * h)) continue;
-                deepest = h;
+                (through ??= []).Add((i, h));
             }
-            if (deepest > 0f) pokes.Add(new Poke(part, centre, deepest));
+            if (through != null) yield return new FaceThrough(face, n, through);
         }
-        return pokes;
     }
 
     /// <summary>Whether <paramref name="p"/> lies more than <see cref="Buried"/> under the nearest of the skin points

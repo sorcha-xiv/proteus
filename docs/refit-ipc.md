@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 4)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 5)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -15,8 +15,8 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit. The minor
 also rises whenever the models a refit makes change, without any change to the calls (1.4: a top's hem that cannot
-tell shapes of one size apart still brings the hips), so a caller that keeps refitted models can record the version
-that made each and refit one an older Proteus made.
+tell shapes of one size apart still brings the hips; 1.5: skin pressed under the cloth it comes through), so a caller
+that keeps refitted models can record the version that made each and refit one an older Proteus made.
 
 ## Calls
 
@@ -75,7 +75,10 @@ covered nipples stand prouder than the old body's, they are smoothed 2 mm past t
 Studio do not do: coarse cloth over the tip is otherwise left with the nipple through it. When skin still shows more
 than 0.5 mm through the cloth within 30 mm of a smoothed tip, the refit runs once more with the nipples flattened by
 that depth and 1 mm more, keeps whichever shows less, and the message says so; that second run doubles the job's time.
-It does not yet bring
+Last (1.5), wherever the garment's own skin still comes through a cloth face by 0.5 mm or more, that skin is pressed
+in behind the face, as an author presses a thigh under a stocking band: the new body's skin goes in without the presses
+the author gave the old one. Only skin moves, inward; skin joined to cloth stays, and skin on the open rim where another
+model carries on moves only under the face it came through. The message says how deep it went. It does not yet bring
 along the hands, a legs garment's chest, or the racial bake, so the garment and the target body must be for the same
 race. A refit that brings in the new body's underwear is refused, because that material has to be saved into a mod
 beside the model.
