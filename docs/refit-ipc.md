@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 2)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 3)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -45,6 +45,11 @@ The request is a JSON object; property names are case-insensitive.
 - `sourceBody`: full path of the body mod folder the garment was made on.
 - `sourceSize`: the `Rel` of the size it was made on, or null to read it off the garment's own body mesh, as the Studio
   does. A reading below a guess is refused.
+- `sourceHint` (1.3, with no `sourceSize`): one size word the garment's mod names for it (`M`, `Medium`, `XL`), as the
+  caller read it off the mod's options, name or description ("Rue+ M"). It is used only when the body mesh reading
+  cannot tell its best size from another: of the sizes it cannot tell apart, the best ranked whose name carries that
+  word is taken, and the message says so. A clear reading wins over it; a hint none of them carries is refused as
+  before. An older Proteus ignores it.
 - `sourceSelected`: the source body mod's ticked options (`{ "group": ["option"] }`), or null for its defaults.
 - `targetBody`: full path of the body mod folder to refit onto; the same folder as `sourceBody` refits between its sizes.
 - `targetSize`: the `Rel` of the size to refit onto.
