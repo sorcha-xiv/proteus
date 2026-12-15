@@ -116,4 +116,18 @@ public class FacePokeTests
 
         Assert.Empty(FacePoke.Find([small], skin));
     }
+
+    [Fact]
+    public void Small_faces_read_as_small_count_only_shallow_skin()
+    {
+        var small = new FacePoke.Face("1.0", new(-0.005f, -0.004f, 0f), new(0.005f, -0.004f, 0f), new(0f, 0.006f, 0f));
+        var shallow = SkinUnder();
+        shallow.Add(new(new(0f, 0f, 0.0003f), Vector3.UnitZ));
+        Assert.Equal(0.0003f, Assert.Single(FacePoke.Find([small], shallow, small: true)).Depth, 5);
+
+        // Deeper than SmallReach through so small a face is another surface, such as an open rim beside it.
+        var deep = SkinUnder();
+        deep.Add(new(new(0f, 0f, 0.005f), Vector3.UnitZ));
+        Assert.Empty(FacePoke.Find([small], deep, small: true));
+    }
 }

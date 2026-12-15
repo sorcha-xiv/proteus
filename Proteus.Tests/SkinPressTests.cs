@@ -43,8 +43,20 @@ public class SkinPressTests
     }
 
     [Fact]
-    public void Skin_through_by_less_than_the_floor_is_left()
-        => Assert.Null(SkinPress.Press(Garment(bump: Lift + SkinPress.Floor * 0.6f)));
+    public void Skin_through_by_less_than_the_fine_floor_is_left()
+        => Assert.Null(SkinPress.Press(Garment(bump: Lift + SkinPress.FineFloor * 0.6f)));
+
+    [Fact]
+    public void Skin_just_through_goes_behind_in_the_fine_pass()
+    {
+        // 0.3 mm through, under the main press's floor: a stocking drawn flush with the skin shows it.
+        var pressed = SkinPress.Press(Garment(bump: Lift + 0.0003f));
+
+        Assert.NotNull(pressed);
+        var after = ModelPartReader.Read(pressed!.Model)!;
+        Assert.Empty(FacePoke.Find(after, small: true));
+        Assert.True(Z(after, Middle) < Lift - SkinPress.Margin + 1e-5f);
+    }
 
     [Fact]
     public void Skin_sewn_to_cloth_stays()
