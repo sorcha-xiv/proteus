@@ -26,8 +26,15 @@ namespace Proteus.Services;
 /// </summary>
 internal static class FacePoke
 {
-    /// <summary>Faces with no edge longer than this (15 mm) are left out: skin cannot rise far between corners so near.</summary>
+    /// <summary>Faces with no edge longer than this (15 mm) are left out: skin cannot rise far between corners so near.
+    /// Read as <c>small</c> (<see cref="Through"/>), they count only up to <see cref="SmallReach"/>.</summary>
     internal const float MinEdge = 0.015f;
+
+    /// <summary>The deepest a skin point is read through a face with no edge over <see cref="MinEdge"/> (2 mm). Skin barely
+    /// through a fine mesh is real: a stocking drawn 0.4 mm over the skin shows any skin risen past it. Deeper than its own
+    /// size it is another surface: a 7 mm sliver at a glove's wrist read the arm's open rim 9.8 mm through, and 5 mm faces
+    /// of "Cultist - Confession"'s crotch cover read a skin point 7.4 mm off, as made and refitted alike.</summary>
+    internal const float SmallReach = 0.002f;
 
     /// <summary>The deepest a skin point is read through a face (10 mm); past it, it is taken for another surface.</summary>
     internal const float Reach = 0.01f;
@@ -84,16 +91,17 @@ internal static class FacePoke
     }
 
     /// <summary>A model's own skin through its own cloth: what it draws. <paramref name="whole"/> reads each face up to its
-    /// rims, as <see cref="SkinPress"/> does.</summary>
-    internal static List<Poke> Find(ModelParts model, bool whole = false, IReadOnlyList<Vector3>? nipples = null)
-        => Find(ClothOf(model), SkinOf(model), whole, nipples);
+    /// rims and <paramref name="small"/> small faces too, as <see cref="SkinPress"/> does.</summary>
+    internal static List<Poke> Find(ModelParts model, bool whole = false, IReadOnlyList<Vector3>? nipples = null,
+                                    bool small = false)
+        => Find(ClothOf(model), SkinOf(model), whole, nipples, small);
 
     /// <summary>Every face of <paramref name="faces"/> with an edge over <see cref="MinEdge"/> that a skin point facing its
     /// way out comes through, between its rims, by up to <see cref="Reach"/>. <paramref name="whole"/> reads up to the
-    /// rims.</summary>
+    /// rims; <paramref name="small"/> reads smaller faces too, up to <see cref="SmallReach"/>.</summary>
     internal static List<Poke> Find(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false,
-                                    IReadOnlyList<Vector3>? nipples = null)
-        => Through(faces, skin, whole, nipples)
+                                    IReadOnlyList<Vector3>? nipples = null, bool small = false)
+        => Through(faces, skin, whole, nipples, small)
            .Select(f => new Poke(f.Face.Part, (f.Face.A + f.Face.B + f.Face.C) / 3f, f.Points.Max(p => p.Depth)))
            .ToList();
 
@@ -106,8 +114,10 @@ internal static class FacePoke
     /// <param name="nipples">Nipple tips the refit located: a face within <see cref="SingleRefit.NippleReach"/> of one reads
     /// skin up to <see cref="NippleDepth"/> through, not <see cref="Reach"/>. Only there: elsewhere a surface that deep
     /// is another one.</param>
+    /// <param name="small">Read faces with no edge over <see cref="MinEdge"/> too, up to <see cref="SmallReach"/>: what is
+    /// pressed must include skin just risen through a finely meshed layer.</param>
     internal static IEnumerable<FaceThrough> Through(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false,
-                                                     IReadOnlyList<Vector3>? nipples = null)
+                                                     IReadOnlyList<Vector3>? nipples = null, bool small = false)
     {
         float inset = whole ? 0f : Inset;
         var grid = new Dictionary<(int, int, int), List<int>>();
@@ -123,13 +133,13 @@ internal static class FacePoke
         {
             var (_, a, b, c) = face;
             float longest = MathF.Max(Vector3.Distance(a, b), MathF.Max(Vector3.Distance(b, c), Vector3.Distance(c, a)));
-            if (longest <= MinEdge) continue;
+            if (longest <= MinEdge && !small) continue;
             var n = Vector3.Cross(b - a, c - a);
             if (n.LengthSquared() < 1e-14f) continue;
             n = Vector3.Normalize(n);
             var centre = (a + b + c) / 3f;
-            float reach = nipples != null && nipples.Any(t => Vector3.Distance(t, centre) <= SingleRefit.NippleReach)
-                ? NippleDepth
+            float reach = longest <= MinEdge ? SmallReach
+                : nipples != null && nipples.Any(t => Vector3.Distance(t, centre) <= SingleRefit.NippleReach) ? NippleDepth
                 : Reach;
 
             near.Clear();
