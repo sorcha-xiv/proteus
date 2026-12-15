@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 7)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 8)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -16,7 +16,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit. The minor
 also rises whenever the models a refit makes change, without any change to the calls (1.4: a top's hem that cannot
 tell shapes of one size apart still brings the hips; 1.5: skin pressed under the cloth it comes through; 1.6: shoes and
-gloves refitted by their legs and arms; 1.7: skin pressed by the cloth faces' rims too, in rounds), so a caller that keeps refitted models can record the version that made each
+gloves refitted by their legs and arms; 1.7: skin pressed by the cloth faces' rims too, in rounds; 1.8: nipples pressed however proud), so a caller that keeps refitted models can record the version that made each
 and refit one an older Proteus made.
 
 ## Calls
@@ -82,8 +82,10 @@ in behind the face, as an author presses a thigh under a stocking band: the new 
 the author gave the old one. Only skin moves, inward; skin joined to cloth stays, and skin on the open rim where another
 model carries on moves only under the face it came through. From 1.7 skin by a face's rim counts as much as skin through
 its middle, as under a stocking band of narrow faces or by a bra's seam over a nipple, and the press runs again, up to
-three times, while skin still shows and each round shows less: skin pressed in behind one face can still stand through
-the next. The message says how deep it went.
+four times while skin still shows, keeping the round that shows least: skin pressed in behind one face can still stand
+through the next. From 1.8 skin within 30 mm of a nipple the refit located is read up to 25 mm through, not 10: the
+refit's nipple smoothing leaves RueXB+ Puffy's nipples (18 mm proud) as they are, and they stood 15-19 mm through tops
+made for Rue+. The message says how deep it went.
 
 A shoe or glove (1.6) keeps its foot or hand exactly as made, and only the leg or arm it reaches is refitted, as the
 Studio's Body size tool does: a stocking or boot shaft follows the new legs, a sleeve or glove cuff the new arms. Its
