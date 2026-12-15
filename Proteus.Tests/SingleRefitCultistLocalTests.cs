@@ -1,0 +1,63 @@
+using System.IO;
+using System.Linq;
+using Proteus.Services;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Proteus.Tests;
+
+/// <summary>
+/// The refit IPC (<see cref="SingleRefit"/>) on "[HS] Cultist - Not Safe For Work", as Sorcha asks for it: the "Large Rue"
+/// top with its bra and the "Watermelon Rue" bottoms with their thigh-high stockings, made on Rue+ Large and Watermelon
+/// Crushers A, onto RueXB+ with Gen A legs. The new skin went in without the author's press under the stocking band, and
+/// stood 8-10 mm through the band's middles; onto Puffy the nipples stood 4.8 mm through the bra. Both are pressed back
+/// under the cloth now (<see cref="SkinPress"/>).
+/// </summary>
+[Trait("Speed", "Slow")]
+public class SingleRefitCultistLocalTests(ITestOutputHelper output)
+{
+    private const string Cultist = LocalData.Mods + ":[HS] Cultist - Not Safe For Work (Default)";
+    private const string Rue = LocalData.Mods + ":Rue+";
+    private const string RueXb = LocalData.Mods + ":RUEXB+";
+    private const string Files = "files/p1";
+
+    private static string Model(string option, string slot)
+        => Path.Combine(LocalData.Path(Cultist), Files, option, $"chara/equipment/e0038/model/c0201e0038{slot}.mdl");
+
+    [LocalDataFact(Cultist, Rue, RueXb)]
+    [Trait("Suite", "Diagnostic")]
+    public void Legs_and_tops_onto_RueXB()
+    {
+        string target = LocalData.Path(RueXb);
+        var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
+        string legs = Model("legs - patrician's bottoms/watermelon rue", "_dwn");
+
+        var bottoms = SingleRefit.Run(new SingleRefit.Request(legs, "_dwn", "0201", LocalData.Path(Rue), null, null,
+                                                              target, genA.Rel, null), null, output.WriteLine);
+        Report("_dwn onto Gen A", bottoms);
+
+        foreach (string chest in new[] { "Small", "Puffy" })
+        {
+            var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
+            var top = SingleRefit.Run(new SingleRefit.Request(Model("top - patrician's coatee/large rue", "_top"), "_top", "0201",
+                                                              LocalData.Path(Rue), null, null, target, size.Rel, null,
+                                                              TargetLegs: genA.Rel, OutfitLegs: legs), null, output.WriteLine);
+            Report($"_top onto {chest}", top);
+        }
+    }
+
+    private const float ThroughAtMost = 0.001f;
+
+    private void Report(string what, SingleRefit.Outcome outcome)
+    {
+        output.WriteLine($"## {what}: {outcome.Message}");
+        Assert.NotNull(outcome.Model);
+        var pokes = FacePoke.Find(ModelPartReader.Read(outcome.Model!)!).OrderByDescending(p => p.Depth).ToList();
+        output.WriteLine($"faces with skin through: {pokes.Count}, deepest {(pokes.Count == 0 ? 0 : pokes[0].Depth) * 1000:0.0} mm");
+        foreach (var p in pokes.Where(p => p.Depth > SkinPress.Floor).Take(20))
+            output.WriteLine($"  {p.Depth * 1000:0.0} mm  {p.Part}  at ({p.Centre.X:0.000}, {p.Centre.Y:0.000}, {p.Centre.Z:0.000})");
+        // The skin's rim stays where it is, so the waist under the skirt's band keeps 0.8 mm: the author's own skirt on
+        // Rue+ has 1.0 mm there.
+        Assert.DoesNotContain(pokes, p => p.Depth > ThroughAtMost);
+    }
+}

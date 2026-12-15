@@ -103,9 +103,10 @@ public sealed class RefitIpcProvider : IDisposable
 
     /// <summary>1.1 added a top's legs (<see cref="SingleRefit.Request.TargetLegs"/>, <see cref="SingleRefit.Request.OutfitLegs"/>);
     /// 1.2 added Cancel; 1.3 a source size hint (<see cref="SingleRefit.Request.SourceHint"/>); 1.4 changed only what a
-    /// refit makes (a hem tie brings the hips, <see cref="SingleRefit.HipsTieSpread"/>). The minor rises with every change
-    /// to the models a refit makes, so a caller can tell a model an older Proteus made and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 4);
+    /// refit makes (a hem tie brings the hips, <see cref="SingleRefit.HipsTieSpread"/>), and 1.5 too (skin pressed under
+    /// the cloth it comes through, <see cref="SkinPress"/>). The minor rises with every change to the models a refit
+    /// makes, so a caller can tell a model an older Proteus made and refit it.</summary>
+    private static (int, int) ApiVersion() => (1, 5);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
