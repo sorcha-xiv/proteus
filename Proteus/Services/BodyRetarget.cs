@@ -318,6 +318,8 @@ internal static partial class BodyRetarget
     /// <param name="SeamBandNear">Points of that band ending within <see cref="Clearance"/> of the body.</param>
     /// <param name="SeamDropped">Why the hold was let go (it folded triangles or buried cloth); null when it was not.</param>
     /// <param name="SeamKept">The hold stands: at least one seam place held and not let go. What a refit's record keeps.</param>
+    /// <param name="NippleTips">The tip of each covered nipple <see cref="SmoothCoveredNipples"/> smoothed, where the new
+    /// body had it before; null when none was.</param>
     internal sealed record Report(
         int Nodes, int Snapped, int Transferred, int Missed, int Pushed,
         float WorstMove, float WorstPush, int UnmappedSpares, bool HasOtherLods, int Held = 0, int Laid = 0,
@@ -327,7 +329,7 @@ internal static partial class BodyRetarget
         int OpenEdgeFitted = 0, int SmallclothesFallback = 0, int SourceSmallclothes = 0, int ShapeFallbacks = 0,
         int SeamPinnedNodes = 0, int SeamPinnedVertices = 0, int SeamSkipped = 0, int SeamBandHeld = 0,
         int SeamBandNear = 0, string? SeamDropped = null, bool SeamKept = false, int LooseRefused = 0,
-        int WholeUnlanded = 0)
+        int WholeUnlanded = 0, IReadOnlyList<Vector3>? NippleTips = null)
     {
         /// <summary>Share of moved nodes that landed on a body vertex exactly. Low means the author sculpted the
         /// garment's body mesh rather than copying it, and the seam may not come out perfect.</summary>
@@ -843,8 +845,10 @@ internal static partial class BodyRetarget
         // First, before anything reads the new chest: its nipples smoothed where the garment covers more of them than
         // the old body had, so every pass below sees one surface — the one the swap draws.
         int smoothed = 0;
+        var nippleTips = new List<Vector3>();
         if (!Tuned.NoNippleSmooth)
-            pairs = SmoothCoveredNipples(garment, pairs, out smoothed, log, swapSlot, Uv(garmentBytes), warn, nippleMargin);
+            pairs = SmoothCoveredNipples(garment, pairs, out smoothed, log, swapSlot, Uv(garmentBytes), warn, nippleMargin,
+                                         nippleTips);
 
         // A new body that draws smallclothes where it has no skin brings them in with its skin, or that slot keeps the
         // garment's own skin: decided before anything reads which skin meshes the swap replaces.
@@ -1034,7 +1038,7 @@ internal static partial class BodyRetarget
                                 seamPin is { Kept: true } ? seamPin.PinnedNodes : 0,
                                 seamPin is { Kept: true } ? seamPin.PinnedVertices : 0, seamPin?.Skipped ?? 0,
                                 seamPin?.BandHeld ?? 0, seamPin?.BandNear ?? 0, seamPin?.Dropped, seamPin?.Kept == true,
-                                solved.LooseRefused, solved.WholeUnlanded);
+                                solved.LooseRefused, solved.WholeUnlanded, nippleTips.Count > 0 ? nippleTips : null);
 
         // Only the copies the written model draws: a slot whose skin no mesh of the garment reached adds none.
         var drawnMaterials = new HashSet<string>(SecondSkinWriter.Parse(model).MatNames.Select(m => m.TrimStart('/')),

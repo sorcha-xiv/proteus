@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace Proteus.Services;
@@ -128,16 +129,62 @@ internal static class SingleRefit
         }
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
-        var planned = BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: true,
-                                        acrossBodies: acrossBodies, cutHidden: true, keepShape: keepShape, log: log,
-                                        nippleMargin: BodyRetarget.RefitIpcNippleMargin);
+        BodyRetarget.Planned PlanAt(float nippleMargin)
+            => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: true,
+                                 acrossBodies: acrossBodies, cutHidden: true, keepShape: keepShape, log: log,
+                                 nippleMargin: nippleMargin);
+        var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
+
+        // Coarse cloth can still show a nipple the margin flattened: once, flatten it by what still shows and a little more.
+        string nipples = string.Empty;
+        float through = NippleThrough(planned);
+        if (through > NippleRetryFloor)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var again = PlanAt(BodyRetarget.RefitIpcNippleMargin + through + NippleRetryExtra);
+            float after = NippleThrough(again);
+            log?.Invoke($"refit nipple retry: {through * 1000:0.0} mm through -> {after * 1000:0.0} mm");
+            if (after < through)
+            {
+                planned = again;
+                nipples = after > NippleRetryFloor
+                    ? $" The nipples were flattened further; skin still shows {after * 1000:0.0} mm through the cloth over " +
+                      $"them (was {through * 1000:0.0} mm)."
+                    : $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over them.";
+            }
+            else
+                nipples = $" Skin shows {through * 1000:0.0} mm through the cloth over the nipples.";
+        }
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
         // would draw it with a material the game cannot find.
         if (planned.Materials is { Count: > 0 })
             return new Outcome(null, "This refit brings in the new body's underwear, whose material has to be saved into " +
                                      "the mod beside the model; refit it in the Studio.");
 
-        return new Outcome(planned.Model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}");
+        return new Outcome(planned.Model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}");
+    }
+
+    /// <summary>How far a nipple may still show through the cloth before the refit flattens it again (0.5 mm, the
+    /// smoothing's own <see cref="BodyRetarget.ExcessFloor"/>).</summary>
+    internal const float NippleRetryFloor = BodyRetarget.ExcessFloor;
+
+    /// <summary>Taken off past what showed, on the second try (1 mm): the cloth over the tip lands a little lower too.</summary>
+    internal const float NippleRetryExtra = 0.001f;
+
+    /// <summary>How near a smoothed tip a poke counts as its nipple (30 mm): the faces over it are up to that wide.</summary>
+    internal const float NippleReach = 0.03f;
+
+    /// <summary>The deepest the refitted model's own skin comes through its cloth (<see cref="FacePoke"/>) near a
+    /// nipple the refit smoothed; 0 when none was smoothed or nothing shows.</summary>
+    internal static float NippleThrough(BodyRetarget.Planned planned)
+    {
+        if (planned.Report.NippleTips is not { Count: > 0 } tips || ModelPartReader.Read(planned.Model) is not { } model)
+            return 0f;
+        float deepest = 0f;
+        foreach (var poke in FacePoke.Find(model))
+            if (poke.Depth > deepest && tips.Any(t => System.Numerics.Vector3.Distance(t, poke.Centre) <= NippleReach))
+                deepest = poke.Depth;
+        return deepest;
     }
 
     /// <summary>Adds the legs pair for a top's hem to <paramref name="pairs"/> and says what it did, as the outcome's
