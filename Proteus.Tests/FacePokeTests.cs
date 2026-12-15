@@ -69,6 +69,17 @@ public class FacePokeTests
     }
 
     [Fact]
+    public void Read_whole_skin_by_a_rim_counts()
+    {
+        // What the skin press reads: skin by a face's corner shows as much as skin through its middle.
+        var skin = SkinUnder();
+        skin.Add(new(new(0.028f, -0.019f, 0.003f), Vector3.UnitZ));
+
+        Assert.Empty(FacePoke.Find([Cloth], skin));
+        Assert.Equal(0.003f, Assert.Single(FacePoke.Find([Cloth], skin, whole: true)).Depth, 5);
+    }
+
+    [Fact]
     public void A_face_under_the_skin_is_no_poke()
     {
         // A lining or a hem tucked into the thigh: every corner 3 mm under the skin, which is drawn over it.
