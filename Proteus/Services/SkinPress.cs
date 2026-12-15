@@ -11,7 +11,8 @@ namespace Proteus.Services;
 /// still comes through (<see cref="FacePoke"/>), as an author presses a thigh in under a stocking band. The new body's
 /// skin goes in shaped as that body is, without the presses the author gave the old skin, so a band or a bra drawn tight
 /// into the old skin cuts across the new one between its corners. "[HS] Cultist - Not Safe For Work" onto RueXB+: the
-/// thigh stood 8-10 mm through the stocking band's middles on Gen A, and the nipples 4.8 mm through the bra on Puffy.
+/// thigh stood 8-10 mm through the stocking band's middles on Gen A, and the nipples 4.8 mm through the bra on Puffy. It
+/// reads each face up to its rims (<see cref="FacePoke.Through"/>): by the band's rims the thigh still stood 6.6 mm through.
 /// <para/>
 /// Only skin moves, and only inward, behind the face it came through: nothing that was clear comes through, and the cloth
 /// stays where the refit put it. A skin vertex that shares its place with a cloth vertex (a hem sewn to the skin) stays,
@@ -37,16 +38,46 @@ internal static class SkinPress
     /// any face (<see cref="FacePoke"/>) once pressed.</summary>
     internal sealed record Pressed(byte[] Model, int Moved, float Deepest, float Left);
 
-    /// <summary>The model with its skin pressed under every face it comes through by <see cref="Floor"/> or more; null
-    /// when nothing comes through that far, or the press cannot be written or leaves no less showing.</summary>
+    /// <summary>Presses at most (3): skin pressed in behind one face can still stand through the next, or past
+    /// <see cref="FacePoke.Reach"/> it was not read, as on a stocking band 10 mm into the thigh.</summary>
+    internal const int Rounds = 3;
+
+    /// <summary>The model with its skin pressed under every face it comes through by <see cref="Floor"/> or more, again
+    /// while some still does and each round leaves less showing, up to <see cref="Rounds"/> times; null when nothing
+    /// comes through that far, or the press cannot be written or leaves no less showing.</summary>
     internal static Pressed? Press(byte[] model, Action<string>? log = null)
+    {
+        Pressed? done = null;
+        for (int round = 0; round < Rounds && (done is null || done.Left >= Floor); round++)
+        {
+            if (Once(done?.Model ?? model, log) is not { } next) break;
+            done = next;
+        }
+        if (done is null || ModelPartReader.Read(model) is not { } from || ModelPartReader.Read(done.Model) is not { } to
+            || from.Positions.Length != to.Positions.Length)
+            return done;
+        int moved = 0;
+        float deepest = 0f;
+        for (int v = 0; v + 2 < from.Positions.Length; v += 3)
+        {
+            float d = new Vector3(to.Positions[v] - from.Positions[v], to.Positions[v + 1] - from.Positions[v + 1],
+                                  to.Positions[v + 2] - from.Positions[v + 2]).Length();
+            if (d <= 0f) continue;
+            moved++;
+            deepest = MathF.Max(deepest, d);
+        }
+        return done with { Moved = moved, Deepest = deepest };
+    }
+
+    /// <summary>One round of <see cref="Press"/>; null when it leaves no less showing.</summary>
+    private static Pressed? Once(byte[] model, Action<string>? log)
     {
         if (ModelPartReader.Read(model) is not { } parts) return null;
         int vc = parts.Positions.Length / 3;
         var skin = FacePoke.SkinOf(parts);
         float before = 0f;
         var press = new Vector3[vc];
-        foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin))
+        foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin, whole: true))
         {
             float deepest = through.Points.Max(p => p.Depth);
             before = MathF.Max(before, deepest);
@@ -103,7 +134,7 @@ internal static class SkinPress
             return null;
         }
         float left = ModelPartReader.Read(written) is { } after
-            ? FacePoke.Find(after).Select(p => p.Depth).DefaultIfEmpty(0f).Max()
+            ? FacePoke.Find(after, whole: true).Select(p => p.Depth).DefaultIfEmpty(0f).Max()
             : float.MaxValue;
         log?.Invoke($"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> "
                   + $"{left * 1000:0.0} mm");

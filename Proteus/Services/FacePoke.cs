@@ -78,19 +78,27 @@ internal static class FacePoke
                                       At(model.Positions, part.Triangles[t + 1]), At(model.Positions, part.Triangles[t + 2]));
     }
 
-    /// <summary>A model's own skin through its own cloth: what it draws.</summary>
-    internal static List<Poke> Find(ModelParts model) => Find(ClothOf(model), SkinOf(model));
+    /// <summary>A model's own skin through its own cloth: what it draws. <paramref name="whole"/> reads each face up to its
+    /// rims, as <see cref="SkinPress"/> does.</summary>
+    internal static List<Poke> Find(ModelParts model, bool whole = false) => Find(ClothOf(model), SkinOf(model), whole);
 
     /// <summary>Every face of <paramref name="faces"/> with an edge over <see cref="MinEdge"/> that a skin point facing its
-    /// way out comes through, between its rims, by up to <see cref="Reach"/>.</summary>
-    internal static List<Poke> Find(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin)
-        => Through(faces, skin)
+    /// way out comes through, between its rims, by up to <see cref="Reach"/>. <paramref name="whole"/> reads up to the
+    /// rims.</summary>
+    internal static List<Poke> Find(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false)
+        => Through(faces, skin, whole)
            .Select(f => new Poke(f.Face.Part, (f.Face.A + f.Face.B + f.Face.C) / 3f, f.Points.Max(p => p.Depth)))
            .ToList();
 
     /// <summary>The faces <see cref="Find"/> reads as poked, each with every skin point through it.</summary>
-    internal static IEnumerable<FaceThrough> Through(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin)
+    /// <param name="whole">Read each face up to its rims: what is pressed must be every place the skin shows. The middles
+    /// alone miss skin rising by the rims of a band's narrow faces, or of a bra's over a nipple: on "[HS] Cultist - Not Safe
+    /// For Work" onto RueXB+ the thigh stood 5.6-6.6 mm through the stocking bands and the nipples 2.6 mm through the bra,
+    /// in no face's middle. Small faces stay out: a 7 mm sliver at a glove's wrist read the arm's open rim 9.8 mm through.
+    /// </param>
+    internal static IEnumerable<FaceThrough> Through(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false)
     {
+        float inset = whole ? 0f : Inset;
         var grid = new Dictionary<(int, int, int), List<int>>();
         for (int i = 0; i < skin.Count; i++)
         {
@@ -135,7 +143,7 @@ internal static class FacePoke
                 if (Vector3.Dot(sn, n) < Facing) continue;
                 float h = Vector3.Dot(s - a, n);
                 if (h <= 0f || h > Reach) continue;
-                if (!Inside(a, b, c, s - n * h)) continue;
+                if (!Inside(a, b, c, s - n * h, inset)) continue;
                 (through ??= []).Add((i, h));
             }
             if (through != null) yield return new FaceThrough(face, n, through);
@@ -156,8 +164,9 @@ internal static class FacePoke
         return best >= 0 && Vector3.Dot(p - skin[best].At, skin[best].Normal) < -Buried;
     }
 
-    /// <summary>Whether <paramref name="q"/>, in the face's plane, lies inside it clear of its rims.</summary>
-    private static bool Inside(Vector3 a, Vector3 b, Vector3 c, Vector3 q)
+    /// <summary>Whether <paramref name="q"/>, in the face's plane, lies inside it, <paramref name="inset"/> clear of its
+    /// rims.</summary>
+    private static bool Inside(Vector3 a, Vector3 b, Vector3 c, Vector3 q, float inset)
     {
         Vector3 v0 = b - a, v1 = c - a, v2 = q - a;
         float d00 = Vector3.Dot(v0, v0), d01 = Vector3.Dot(v0, v1), d11 = Vector3.Dot(v1, v1);
@@ -165,7 +174,7 @@ internal static class FacePoke
         float den = d00 * d11 - d01 * d01;
         if (MathF.Abs(den) < 1e-20f) return false;
         float bv = (d11 * d20 - d01 * d21) / den, bw = (d00 * d21 - d01 * d20) / den;
-        return bv >= Inset && bw >= Inset && bv + bw <= 1f - Inset;
+        return bv >= inset && bw >= inset && bv + bw <= 1f - inset;
     }
 
     private static (int, int, int) Key(Vector3 p)
