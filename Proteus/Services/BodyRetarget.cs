@@ -804,6 +804,8 @@ internal static partial class BodyRetarget
     /// <param name="swappedSkinTags">See <see cref="Rebuild"/>; null keeps the body's tags.</param>
     /// <param name="sharedSeam">The garment's vertices on a seam it shares with the other piece of a mod split at the
     /// waist, held where the author put them (see <see cref="PinSharedSeam"/>); null for none, which is today's refit.</param>
+    /// <param name="nippleMargin">See <see cref="SmoothCoveredNipples"/>'s margin: the refit IPC's
+    /// <see cref="RefitIpcNippleMargin"/>, 0 for every other refit.</param>
     public static Planned Plan(ModelParts garment, byte[] garmentBytes, IReadOnlyList<SlotPair> pairs,
                                string? garmentSlot = null, bool pushOut = true, IReadOnlySet<int>? held = null,
                                bool replaceSkin = false, bool acrossBodies = false, bool clearBody = false,
@@ -814,7 +816,7 @@ internal static partial class BodyRetarget
                                bool keepStandoff = false, bool carryPiercings = false, bool liftUnderbust = true,
                                bool seeInside = false, bool relaxSinkGuard = false, bool openSkin = false,
                                bool rebuildSwapsShapeOnly = false, IReadOnlySet<string>? swappedSkinTags = null,
-                               bool carryPubes = false, SharedSeam? sharedSeam = null)
+                               bool carryPubes = false, SharedSeam? sharedSeam = null, float nippleMargin = 0f)
     {
         // The featureless bulge, first: a legs pair onto a body with a penis the garment covers goes onto that body made
         // featureless (see PlanFeatureless). Every run it plans goes back through here with the bulge switched off.
@@ -827,7 +829,8 @@ internal static partial class BodyRetarget
                     outfit: outfit, tuckSlot: tuckSlot, deepClear: deepClear, keepStandoff: keepStandoff,
                     carryPiercings: carryPiercings, liftUnderbust: liftUnderbust, seeInside: seeInside,
                     relaxSinkGuard: relaxSinkGuard, openSkin: openSkin, rebuildSwapsShapeOnly: rebuildSwapsShapeOnly,
-                    swappedSkinTags: swappedSkinTags, carryPubes: carryPubes, sharedSeam: sharedSeam)));
+                    swappedSkinTags: swappedSkinTags, carryPubes: carryPubes, sharedSeam: sharedSeam,
+                    nippleMargin: nippleMargin)));
         if (!Tuned.NoBulge && pairs.Any(p => p.Slot == "_dwn") && Bulge.TbseBulge.LoadFailure is { } broken)
             Bulge.TbseBulge.SayOnce(broken, warn ?? log);
 
@@ -841,7 +844,7 @@ internal static partial class BodyRetarget
         // the old body had, so every pass below sees one surface — the one the swap draws.
         int smoothed = 0;
         if (!Tuned.NoNippleSmooth)
-            pairs = SmoothCoveredNipples(garment, pairs, out smoothed, log, swapSlot, Uv(garmentBytes), warn);
+            pairs = SmoothCoveredNipples(garment, pairs, out smoothed, log, swapSlot, Uv(garmentBytes), warn, nippleMargin);
 
         // A new body that draws smallclothes where it has no skin brings them in with its skin, or that slot keeps the
         // garment's own skin: decided before anything reads which skin meshes the swap replaces.
