@@ -19,7 +19,9 @@ namespace Proteus.Interop;
 /// <para/>
 /// Kept apart from <see cref="IpcProvider"/>, whose labels and their order its spec pins. A refit runs for seconds to
 /// minutes, so Start answers at once with a job number while the work runs off the framework thread, one job at a time,
-/// and the caller polls Result. A finished job is handed over once, then forgotten.
+/// and the caller polls Result. A finished job is handed over once, then forgotten. Cancel forgets a job the caller no
+/// longer wants: a queued one never runs, and a running one stops at its next stage, so the next job is not held behind
+/// a refit nobody will collect.
 /// </summary>
 public sealed class RefitIpcProvider : IDisposable
 {
@@ -42,12 +44,14 @@ public sealed class RefitIpcProvider : IDisposable
     private sealed class Job(int id)
     {
         public readonly int Id = id;
+        // Has no timer or wait handle, so it is left to the collector rather than disposed under a racing Cancel.
+        public readonly CancellationTokenSource Stop = new();
         public string State = Queued;
         public string Message = string.Empty;
         public byte[]? Model;
     }
 
-    private readonly Func<SingleRefit.Request, SingleRefit.Outcome> run;
+    private readonly Func<SingleRefit.Request, CancellationToken, SingleRefit.Outcome> run;
     private readonly Action<Action> schedule;
     private readonly Func<bool> enabled;
     private readonly IPluginLog log;
@@ -64,15 +68,16 @@ public sealed class RefitIpcProvider : IDisposable
     private readonly ICallGateProvider<string, string, string, List<(string Rel, string Group, string Section, string Name)>> listSizes;
     private readonly ICallGateProvider<string, (int Job, string Message)> start;
     private readonly ICallGateProvider<int, (string State, string Message, byte[]? Model)> result;
+    private readonly ICallGateProvider<int, bool> cancel;
 
     public RefitIpcProvider(IDalamudPluginInterface pluginInterface, UVRemapService uvRemap, Configuration config, IPluginLog log)
-        : this(pluginInterface, request => SingleRefit.Run(request, uvRemap), work => Task.Run(work),
+        : this(pluginInterface, (request, stop) => SingleRefit.Run(request, uvRemap, cancel: stop), work => Task.Run(work),
                () => config.PluginEnabled, log)
     {
     }
 
     /// <summary>The provider over a plain refit and scheduler, so a test can run jobs on its own thread, in its own order.</summary>
-    internal RefitIpcProvider(IDalamudPluginInterface pluginInterface, Func<SingleRefit.Request, SingleRefit.Outcome> run,
+    internal RefitIpcProvider(IDalamudPluginInterface pluginInterface, Func<SingleRefit.Request, CancellationToken, SingleRefit.Outcome> run,
                               Action<Action> schedule, Func<bool> enabled, IPluginLog log)
     {
         this.run      = run;
@@ -91,10 +96,14 @@ public sealed class RefitIpcProvider : IDisposable
 
         result = pluginInterface.GetIpcProvider<int, (string State, string Message, byte[]? Model)>(Prefix + "Result");
         result.RegisterFunc(Result);
+
+        cancel = pluginInterface.GetIpcProvider<int, bool>(Prefix + "Cancel");
+        cancel.RegisterFunc(Cancel);
     }
 
-    /// <summary>1.1 added a top's legs (<see cref="SingleRefit.Request.TargetLegs"/>, <see cref="SingleRefit.Request.OutfitLegs"/>).</summary>
-    private static (int, int) ApiVersion() => (1, 1);
+    /// <summary>1.1 added a top's legs (<see cref="SingleRefit.Request.TargetLegs"/>, <see cref="SingleRefit.Request.OutfitLegs"/>);
+    /// 1.2 added Cancel.</summary>
+    private static (int, int) ApiVersion() => (1, 2);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
@@ -154,8 +163,24 @@ public sealed class RefitIpcProvider : IDisposable
         }
     }
 
+    /// <summary>Forgets a queued or running job: false when it already finished or is unknown. Its Result then reads
+    /// unknown.</summary>
+    private bool Cancel(int jobId)
+    {
+        Job? job;
+        lock (gate)
+        {
+            if (!jobs.TryGetValue(jobId, out job) || job.State is not (Queued or Running)) return false;
+            jobs.Remove(jobId);
+        }
+        job.Stop.Cancel();
+        return true;
+    }
+
     private void Execute(Job job, SingleRefit.Request request)
     {
+        // A job cancelled while queued leaves without waiting for the one running.
+        if (job.Stop.IsCancellationRequested) return;
         oneAtATime.Wait();
         try
         {
@@ -164,20 +189,31 @@ public sealed class RefitIpcProvider : IDisposable
                 Finish(job, Failed, "Proteus unloaded before the refit started.", null);
                 return;
             }
-            lock (gate) job.State = Running;
+            lock (gate)
+            {
+                if (job.Stop.IsCancellationRequested) return;
+                job.State = Running;
+            }
             long started = Stopwatch.GetTimestamp();
             SingleRefit.Outcome outcome;
             try
             {
-                outcome = run(request);
+                outcome = run(request, job.Stop.Token);
+            }
+            catch (OperationCanceledException) when (job.Stop.IsCancellationRequested)
+            {
+                log.Information("[Proteus] refit IPC: job {0} cancelled after {1:F1} s", job.Id,
+                                Stopwatch.GetElapsedTime(started).TotalSeconds);
+                return;
             }
             catch (Exception ex)
             {
                 log.Error(ex, "[Proteus] refit IPC: job {0} threw", job.Id);
                 outcome = new SingleRefit.Outcome(null, "The refit failed: " + ex.Message);
             }
-            Finish(job, outcome.Model != null ? Done : Failed, outcome.Message, outcome.Model);
-            log.Information("[Proteus] refit IPC: job {0} {1} in {2:F1} s", job.Id, job.State,
+            string state = job.Stop.IsCancellationRequested ? "cancelled" : outcome.Model != null ? Done : Failed;
+            Finish(job, state, outcome.Message, outcome.Model);
+            log.Information("[Proteus] refit IPC: job {0} {1} in {2:F1} s", job.Id, state,
                             Stopwatch.GetElapsedTime(started).TotalSeconds);
         }
         finally
@@ -190,6 +226,8 @@ public sealed class RefitIpcProvider : IDisposable
     {
         lock (gate)
         {
+            // A cancelled job is no longer listed; remembering it would push a collectable one out early.
+            if (job.Stop.IsCancellationRequested) return;
             job.State   = state;
             job.Message = message;
             job.Model   = model;
@@ -207,5 +245,6 @@ public sealed class RefitIpcProvider : IDisposable
         listSizes.UnregisterFunc();
         start.UnregisterFunc();
         result.UnregisterFunc();
+        cancel.UnregisterFunc();
     }
 }
