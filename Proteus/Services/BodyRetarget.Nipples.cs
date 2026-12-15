@@ -10,6 +10,16 @@ internal static partial class BodyRetarget
     /// <summary>How far in front of the source skin the garment's cloth still covers it (30 mm).</summary>
     internal const float NippleCoverReach = 0.03f;
 
+    /// <summary>
+    /// How much further than its excess the refit IPC (<see cref="SingleRefit"/>) smooths a covered nipple it smooths
+    /// at all (2 mm). Taking off only the excess leaves the new tip where the old one stood, under cloth the transfer
+    /// carries only roughly over it, and a coarse face over the tip is more than <see cref="ClearFaceDeepest"/> through,
+    /// which the face settle refuses. Measured on "Mentally Unstable" (Rue+ M) onto RueXB+ Small: two dress faces 23 mm
+    /// across stayed 2.0 and 2.4 mm through over one tip, cleared with this margin, and seven trim faces through over the
+    /// bust went too (9 to 2). Under cloth the flatter tip is not seen; the Studio and the CLI keep the excess alone.
+    /// </summary>
+    internal const float RefitIpcNippleMargin = 0.002f;
+
     /// <summary>How far behind the source skin cloth still covers it (10 mm): a nipple can already stand through the
     /// cloth on the body it was made on.</summary>
     internal const float NippleCoverBehind = PullBehind;
@@ -63,10 +73,12 @@ internal static partial class BodyRetarget
     /// from cloth painted on it (see <see cref="WithoutSkinCopies"/>). Null judges by distance alone.</param>
     /// <param name="warn">Where a smoothing that FAILED says so — a bug, not a garment with nothing to smooth. Null
     /// falls back to <paramref name="log"/>.</param>
+    /// <param name="margin">Taken off a side past its excess, when the excess is smoothed at all (see
+    /// <see cref="RefitIpcNippleMargin"/>); never past the whole nipple. 0 smooths the excess alone.</param>
     internal static IReadOnlyList<SlotPair> SmoothCoveredNipples(ModelParts garment, IReadOnlyList<SlotPair> pairs,
                                                                  out int smoothed, Action<string>? log = null,
                                                                  string? swapSlot = null, float[]? garmentUv = null,
-                                                                 Action<string>? warn = null)
+                                                                 Action<string>? warn = null, float margin = 0f)
     {
         smoothed = 0;
         if (swapSlot != null) return pairs;
@@ -80,7 +92,7 @@ internal static partial class BodyRetarget
             int moved;
             try
             {
-                done = SmoothPair(garment, pair, garmentUv, log, warn ?? log, out moved);
+                done = SmoothPair(garment, pair, garmentUv, log, warn ?? log, margin, out moved);
             }
             catch (Exception ex)
             {
@@ -99,7 +111,7 @@ internal static partial class BodyRetarget
     private readonly record struct NippleSide(Vector3 Tip, float Excess, float Scale);
 
     private static SlotPair? SmoothPair(ModelParts garment, SlotPair pair, float[]? garmentUv, Action<string>? log,
-                                        Action<string>? warn, out int moved)
+                                        Action<string>? warn, float margin, out int moved)
     {
         moved = 0;
         var targetModel = pair.TargetModel!;
@@ -127,7 +139,7 @@ internal static partial class BodyRetarget
             drawn == null ? null : (m, vc) => SliceOf(drawn, target, m, vc, true),
             found =>
             {
-                var (excess, scale) = ExcessScale(found, targetSkin, sourceSkin, landings, log);
+                var (excess, scale) = ExcessScale(found, targetSkin, sourceSkin, landings, margin, log);
                 sides[found.Left] = new NippleSide(new Vector3(found.Tip.X, found.Tip.Y, found.Tip.Z), excess, scale);
                 return scale;
             },
@@ -349,10 +361,10 @@ internal static partial class BodyRetarget
     /// same spot, over the whole of it — none when that excess is under <see cref="ExcessFloor"/>. Both bodies are
     /// measured with one ruler (<see cref="ProminenceAt"/>), so two equal bodies compare equal; a source with no nipple
     /// there, or nothing landing near the tip, counts as flat. <see cref="CorrectSideScales"/> refines the share on what
-    /// it actually did.
+    /// it actually did. An excess past the floor takes <paramref name="margin"/> more, up to the whole nipple.
     /// </summary>
     private static (float Excess, float Scale) ExcessScale(BodyBridge.NippleFound found, SkinIndex target, SkinIndex source,
-                                                           Landings landings, Action<string>? log)
+                                                           Landings landings, float margin, Action<string>? log)
     {
         var tip = new Vector3(found.Tip.X, found.Tip.Y, found.Tip.Z);
         float promT = ProminenceAt(target, tip, found.RingIn, found.RingOut);
@@ -360,6 +372,7 @@ internal static partial class BodyRetarget
         if (landings.Nearest(tip, NippleLandingMatch) is { } landing)
             promS = ProminenceAt(source, source.PositionOf(landing.Source), found.RingIn, found.RingOut);
         float excess = promT - promS;
+        if (margin > 0f && excess >= ExcessFloor) excess = MathF.Min(promT, excess + margin);
         float scale = promT <= 0f || excess < ExcessFloor ? 0f : excess / promT;
         log?.Invoke($"refit nipple smooth: side {(found.Left ? "L" : "R")} tip ({tip.X:0.###},{tip.Y:0.###},{tip.Z:0.###}) "
                   + $"target prom {promT * 1000:0.##} mm, source prom {promS * 1000:0.##} mm, excess {excess * 1000:0.##} mm, "
