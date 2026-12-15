@@ -17,7 +17,7 @@ namespace Proteus.Services;
 /// legs takes the hips along as the CLI's <c>--legs-to</c> does: a dress's skirt, belts and straps hang over the hips, and
 /// a chest pair alone leaves them where the old hips were, inside wider ones. Not taken along yet: the hands pair, a legs
 /// garment's chest, and the racial bake (<c>RefitCore.Finish</c>), so the garment and the target body must be for the
-/// same race.
+/// same race. Last, the garment's own skin is pressed under any cloth it still comes through (<see cref="SkinPress"/>).
 /// </summary>
 internal static class SingleRefit
 {
@@ -155,12 +155,12 @@ internal static class SingleRefit
             {
                 planned = again;
                 nipples = after > NippleRetryFloor
-                    ? $" The nipples were flattened further; skin still shows {after * 1000:0.0} mm through the cloth over " +
-                      $"them (was {through * 1000:0.0} mm)."
+                    ? $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over " +
+                      $"them, then {after * 1000:0.0} mm."
                     : $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over them.";
             }
             else
-                nipples = $" Skin shows {through * 1000:0.0} mm through the cloth over the nipples.";
+                nipples = $" Skin showed {through * 1000:0.0} mm through the cloth over the nipples.";
         }
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
         // would draw it with a material the game cannot find.
@@ -168,7 +168,15 @@ internal static class SingleRefit
             return new Outcome(null, "This refit brings in the new body's underwear, whose material has to be saved into " +
                                      "the mod beside the model; refit it in the Studio.");
 
-        return new Outcome(planned.Model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}");
+        var model = planned.Model;
+        string pressed = string.Empty;
+        if (SkinPress.Press(model, log) is { } press)
+        {
+            model = press.Model;
+            pressed = $" Skin pressed under the cloth it came through, up to {press.Deepest * 1000:0.0} mm" +
+                      (press.Left > SkinPress.Floor ? $"; {press.Left * 1000:0.0} mm still shows." : ".");
+        }
+        return new Outcome(model, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}{pressed}");
     }
 
     /// <summary>How far a nipple may still show through the cloth before the refit flattens it again (0.5 mm, the
