@@ -7,10 +7,11 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 1)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 2)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
+| `Proteus.Refit.Cancel` (1.2) | Func | `int job` | `bool` |
 
 A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels does not offer the refit.
 
@@ -28,6 +29,12 @@ thread, for seconds to minutes each.
 `failed` one carries the reason. Either is handed over once, then forgotten. Proteus remembers the last 16 finished jobs;
 past that the oldest is dropped and reads as `unknown`. Poll every frame or every few frames; each call is a dictionary
 lookup.
+
+`Cancel` (1.2) forgets a `queued` or `running` job and answers `true`; it answers `false` for a finished or unknown job,
+which stays as it was. A cancelled job reads as `unknown` at once. A queued one never runs. A running one stops at its
+next stage (reading the source size, building the body pairs, the hips, the plan), so the next job is not held behind
+a refit nobody will collect; a plan already under way runs to its end, and its model is dropped. A caller that moves on
+from a garment cancels its job rather than leaving it to run.
 
 ## Request
 
