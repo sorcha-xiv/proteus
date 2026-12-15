@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Proteus.Services;
 using Xunit;
@@ -65,6 +66,22 @@ public class FacePokeTests
         skin.Add(new(new(0f, 0f, 0.012f), Vector3.UnitZ));           // 12 mm out: another surface
 
         Assert.Empty(FacePoke.Find([Cloth], skin));
+    }
+
+    [Fact]
+    public void A_face_under_the_skin_is_no_poke()
+    {
+        // A lining or a hem tucked into the thigh: every corner 3 mm under the skin, which is drawn over it.
+        var skin = new List<FacePoke.SkinPoint>();
+        for (float x = -0.04f; x <= 0.04f; x += 0.005f)
+        for (float y = -0.03f; y <= 0.04f; y += 0.005f)
+            skin.Add(new(new(x, y, 0.003f), Vector3.UnitZ));
+        Assert.Empty(FacePoke.Find([Cloth], skin));
+
+        // Laid on the skin, its corners half a millimetre under: skin 3 mm through its middle still counts.
+        var laid = SkinUnder().Select(s => s with { At = s.At + new Vector3(0f, 0f, 0.0045f) }).ToList();
+        laid.Add(new(new(0f, 0f, 0.003f), Vector3.UnitZ));
+        Assert.Equal(0.003f, Assert.Single(FacePoke.Find([Cloth], laid)).Depth, 5);
     }
 
     [Fact]
