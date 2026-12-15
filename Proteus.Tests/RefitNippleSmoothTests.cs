@@ -165,7 +165,7 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
 
     /// <summary>The refit IPC's margin (<see cref="BodyRetarget.RefitIpcNippleMargin"/>): a side smoothed at all asks for
     /// its excess plus the margin and its tip comes down by that (85-115%); a pair with nothing past the floor is still
-    /// left alone.</summary>
+    /// left alone. Each side smoothed reports its tip, where the refit IPC looks for skin still through the cloth.</summary>
     [Fact]
     public void The_margin_takes_more_off_a_smoothed_side_only()
     {
@@ -174,18 +174,23 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
         var pair = Pair(Body(0.002f, 0.002f), Body(Nipple, Nipple));
         var plain = new List<string>();
         var more = new List<string>();
+        var tips = new List<Vector3>();
         BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, plain.Add);
-        var smoothed = BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, more.Add, margin: margin)[0];
+        var smoothed = BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, more.Add, margin: margin, tips: tips)[0];
         foreach (bool left in new[] { true, false })
         {
             Assert.InRange(Excess(more, left) - Excess(plain, left), margin - 0.0001f, margin + 0.0001f);
             Assert.InRange(TipShare(pair.Target, smoothed.Target, more, left), 0.85f, 1.15f);
+            Assert.Contains(tips, t => Vector3.Distance(t, P(pair.Target, TipVertex(left))) < 0.003f);
         }
+        Assert.Equal(2, tips.Count);
 
         var same = Pair(Body(Nipple, Nipple, piercing: true), Body(Nipple, Nipple));
         var nippled = ModelPartReader.Read(Garment(Nipple, Nipple, BothCups))!;
-        Assert.Equal(same, BodyRetarget.SmoothCoveredNipples(nippled, [same], out int moved, margin: margin)[0]);
+        var none = new List<Vector3>();
+        Assert.Equal(same, BodyRetarget.SmoothCoveredNipples(nippled, [same], out int moved, margin: margin, tips: none)[0]);
         Assert.Equal(0, moved);
+        Assert.Empty(none);
     }
 
     /// <summary>[AC-refit-nipple-smooth-4] [EDGE-refit-nipple-smooth-4] Cloth over the right breast only: the left keeps
