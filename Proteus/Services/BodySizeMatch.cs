@@ -577,6 +577,18 @@ internal static class BodySizeMatch
         return new Score(option, (float)hits / region.Count, (float)Math.Sqrt(sum / region.Count));
     }
 
+    /// <summary>
+    /// The sizes a ranking cannot tell from its best: the best and every one within <see cref="GuessRatio"/> of it, in
+    /// rank order. An <see cref="Confidence.Ambiguous"/> ranking has more than one; a caller that knows the size from
+    /// elsewhere picks among these only (see <see cref="SingleRefit.Request.SourceHint"/>).
+    /// </summary>
+    internal static IEnumerable<Score> Tied(Ranking ranking)
+    {
+        if (ranking.Best is not { } best) yield break;
+        foreach (var score in ranking.Scores)
+            if (best.Rms >= GuessRatio * score.Rms) yield return score;
+    }
+
     private static Confidence Judge(List<Score> scores)
     {
         var best = scores[0];
