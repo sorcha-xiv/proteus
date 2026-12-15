@@ -32,6 +32,11 @@ internal static class FacePoke
     /// <summary>The deepest a skin point is read through a face (10 mm); past it, it is taken for another surface.</summary>
     internal const float Reach = 0.01f;
 
+    /// <summary>The deepest a skin point is read through a face near a located nipple (25 mm, see <see cref="Through"/>):
+    /// RueXB+ Puffy's nipples stand 18 mm proud, and onto a top made for Rue+ they stood 15-19 mm through its cloth.
+    /// </summary>
+    internal const float NippleDepth = 0.025f;
+
     /// <summary>How closely a skin point's normal must agree with the face's way out to count (cos ~73°): a cleft's walls
     /// face sideways, the far side of a body faces away.</summary>
     internal const float Facing = 0.3f;
@@ -80,13 +85,15 @@ internal static class FacePoke
 
     /// <summary>A model's own skin through its own cloth: what it draws. <paramref name="whole"/> reads each face up to its
     /// rims, as <see cref="SkinPress"/> does.</summary>
-    internal static List<Poke> Find(ModelParts model, bool whole = false) => Find(ClothOf(model), SkinOf(model), whole);
+    internal static List<Poke> Find(ModelParts model, bool whole = false, IReadOnlyList<Vector3>? nipples = null)
+        => Find(ClothOf(model), SkinOf(model), whole, nipples);
 
     /// <summary>Every face of <paramref name="faces"/> with an edge over <see cref="MinEdge"/> that a skin point facing its
     /// way out comes through, between its rims, by up to <see cref="Reach"/>. <paramref name="whole"/> reads up to the
     /// rims.</summary>
-    internal static List<Poke> Find(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false)
-        => Through(faces, skin, whole)
+    internal static List<Poke> Find(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false,
+                                    IReadOnlyList<Vector3>? nipples = null)
+        => Through(faces, skin, whole, nipples)
            .Select(f => new Poke(f.Face.Part, (f.Face.A + f.Face.B + f.Face.C) / 3f, f.Points.Max(p => p.Depth)))
            .ToList();
 
@@ -96,7 +103,11 @@ internal static class FacePoke
     /// For Work" onto RueXB+ the thigh stood 5.6-6.6 mm through the stocking bands and the nipples 2.6 mm through the bra,
     /// in no face's middle. Small faces stay out: a 7 mm sliver at a glove's wrist read the arm's open rim 9.8 mm through.
     /// </param>
-    internal static IEnumerable<FaceThrough> Through(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false)
+    /// <param name="nipples">Nipple tips the refit located: a face within <see cref="SingleRefit.NippleReach"/> of one reads
+    /// skin up to <see cref="NippleDepth"/> through, not <see cref="Reach"/>. Only there: elsewhere a surface that deep
+    /// is another one.</param>
+    internal static IEnumerable<FaceThrough> Through(IEnumerable<Face> faces, IReadOnlyList<SkinPoint> skin, bool whole = false,
+                                                     IReadOnlyList<Vector3>? nipples = null)
     {
         float inset = whole ? 0f : Inset;
         var grid = new Dictionary<(int, int, int), List<int>>();
@@ -117,10 +128,13 @@ internal static class FacePoke
             if (n.LengthSquared() < 1e-14f) continue;
             n = Vector3.Normalize(n);
             var centre = (a + b + c) / 3f;
+            float reach = nipples != null && nipples.Any(t => Vector3.Distance(t, centre) <= SingleRefit.NippleReach)
+                ? NippleDepth
+                : Reach;
 
             near.Clear();
-            var (x0, y0, z0) = Key(Vector3.Min(a, Vector3.Min(b, c)) - new Vector3(Reach));
-            var (x1, y1, z1) = Key(Vector3.Max(a, Vector3.Max(b, c)) + new Vector3(Reach));
+            var (x0, y0, z0) = Key(Vector3.Min(a, Vector3.Min(b, c)) - new Vector3(reach));
+            var (x1, y1, z1) = Key(Vector3.Max(a, Vector3.Max(b, c)) + new Vector3(reach));
             for (int x = x0; x <= x1; x++)
             for (int y = y0; y <= y1; y++)
             for (int z = z0; z <= z1; z++)
@@ -142,7 +156,7 @@ internal static class FacePoke
                 var (s, sn, _) = skin[i];
                 if (Vector3.Dot(sn, n) < Facing) continue;
                 float h = Vector3.Dot(s - a, n);
-                if (h <= 0f || h > Reach) continue;
+                if (h <= 0f || h > reach) continue;
                 if (!Inside(a, b, c, s - n * h, inset)) continue;
                 (through ??= []).Add((i, h));
             }

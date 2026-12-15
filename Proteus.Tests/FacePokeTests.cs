@@ -80,6 +80,18 @@ public class FacePokeTests
     }
 
     [Fact]
+    public void Near_a_nipple_skin_reads_deeper()
+    {
+        // A Puffy nipple 15 mm through: past Reach, it reads only within NippleReach of a located tip.
+        var skin = SkinUnder();
+        skin.Add(new(new(0f, 0f, 0.015f), Vector3.UnitZ));
+
+        Assert.Empty(FacePoke.Find([Cloth], skin));
+        Assert.Empty(FacePoke.Find([Cloth], skin, nipples: [new Vector3(0.2f, 0f, 0f)]));
+        Assert.Equal(0.015f, Assert.Single(FacePoke.Find([Cloth], skin, nipples: [new Vector3(0f, 0f, 0.015f)])).Depth, 5);
+    }
+
+    [Fact]
     public void A_face_under_the_skin_is_no_poke()
     {
         // A lining or a hem tucked into the thigh: every corner 3 mm under the skin, which is drawn over it.
