@@ -808,6 +808,7 @@ internal static partial class BodyRetarget
     /// waist, held where the author put them (see <see cref="PinSharedSeam"/>); null for none, which is today's refit.</param>
     /// <param name="nippleMargin">See <see cref="SmoothCoveredNipples"/>'s margin: the refit IPC's
     /// <see cref="RefitIpcNippleMargin"/>, 0 for every other refit.</param>
+    /// <param name="variants">A garment's paired skin options to keep together through the transfer.</param>
     public static Planned Plan(ModelParts garment, byte[] garmentBytes, IReadOnlyList<SlotPair> pairs,
                                string? garmentSlot = null, bool pushOut = true, IReadOnlySet<int>? held = null,
                                bool replaceSkin = false, bool acrossBodies = false, bool clearBody = false,
@@ -818,7 +819,8 @@ internal static partial class BodyRetarget
                                bool keepStandoff = false, bool carryPiercings = false, bool liftUnderbust = true,
                                bool seeInside = false, bool relaxSinkGuard = false, bool openSkin = false,
                                bool rebuildSwapsShapeOnly = false, IReadOnlySet<string>? swappedSkinTags = null,
-                               bool carryPubes = false, SharedSeam? sharedSeam = null, float nippleMargin = 0f)
+                               bool carryPubes = false, SharedSeam? sharedSeam = null, float nippleMargin = 0f,
+                               SkinVariants? variants = null)
     {
         // The featureless bulge, first: a legs pair onto a body with a penis the garment covers goes onto that body made
         // featureless (see PlanFeatureless). Every run it plans goes back through here with the bulge switched off.
@@ -832,7 +834,7 @@ internal static partial class BodyRetarget
                     carryPiercings: carryPiercings, liftUnderbust: liftUnderbust, seeInside: seeInside,
                     relaxSinkGuard: relaxSinkGuard, openSkin: openSkin, rebuildSwapsShapeOnly: rebuildSwapsShapeOnly,
                     swappedSkinTags: swappedSkinTags, carryPubes: carryPubes, sharedSeam: sharedSeam,
-                    nippleMargin: nippleMargin)));
+                    nippleMargin: nippleMargin, variants: variants)));
         if (!Tuned.NoBulge && pairs.Any(p => p.Slot == "_dwn") && Bulge.TbseBulge.LoadFailure is { } broken)
             Bulge.TbseBulge.SayOnce(broken, warn ?? log);
 
@@ -882,7 +884,7 @@ internal static partial class BodyRetarget
         bool standoff = keepStandoff && clearBody && garmentSlot == "_top" && !Tuned.NoKeepStandoff;
         var solved = Solve(garment, pairs, garmentSlot, pushOut, held, replaceSkin, clearBody, keepShape,
                            ModelSkinReader.Read(garmentBytes, null, null), swapSlot, parted, chestSlot, trace, outfit,
-                           deep, standoff, liftUnderbust, relaxSinkGuard, sharedSeam, layWhole);
+                           deep, standoff, liftUnderbust, relaxSinkGuard, sharedSeam, layWhole, variants);
         // A loose mesh the solve could not lay whole went back to today's rule: the rebuild takes the solve's final set.
         if (solved.SwapSet != null)
         {
@@ -1106,7 +1108,8 @@ internal static partial class BodyRetarget
                                  IReadOnlySet<int>? swapMeshes = null, string? chestSlot = null,
                                  Action<string, Vec3[]>? trace = null, Outfit? outfit = null, bool deepClear = false,
                                  bool keepStandoff = false, bool liftUnderbust = true, bool relaxSinkGuard = false,
-                                 SharedSeam? sharedSeam = null, IReadOnlySet<int>? layWhole = null)
+                                 SharedSeam? sharedSeam = null, IReadOnlySet<int>? layWhole = null,
+                                 SkinVariants? variants = null)
     {
         // With the skin replaced, the garment's OWN slot body is drawn after all — Rebuild embeds that very mesh in the
         // garment, so it is what the cloth ends up lying against. Asking for the swap is not enough: Rebuild only swaps
@@ -1295,6 +1298,11 @@ internal static partial class BodyRetarget
         if (covered != null) KeepLayerOrder(sets, covered, nodeDelta, stay, layered!, drawn, floor: LayerFloorFor(clearBody),
                                              rootedCover: faceCheck?.RootedNode);
         Stage("layer-order");
+        if (variants is { Cutout: false })
+        {
+            folded = SmoothVariantMotion(garment, variants, sets, nodeDelta);
+            Stage("variant-motion");
+        }
 
         // The worst push as the report says it: how far a pushed point now lies from where the push-out found it — the
         // passes after it, which smooth and settle the pushed cloth, included. The passes add their pushes up as they go
