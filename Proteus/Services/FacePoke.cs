@@ -24,7 +24,7 @@ namespace Proteus.Services;
 /// <para/>
 /// It does not see layers: skin through a lining under a shell counts, though the shell hides it in game.
 /// </summary>
-internal static class FacePoke
+internal static partial class FacePoke
 {
     /// <summary>Faces with no edge longer than this (15 mm) are left out: skin cannot rise far between corners so near.
     /// Read as <c>small</c> (<see cref="Through"/>), they count only up to <see cref="SmallReach"/>.</summary>
@@ -57,9 +57,6 @@ internal static class FacePoke
 
     private const float Cell = 0.01f;
 
-    /// <param name="Vertex">The model vertex it was read from; -1 for a point that is not one.</param>
-    internal readonly record struct SkinPoint(Vector3 At, Vector3 Normal, int Vertex = -1);
-
     internal readonly record struct Face(string Part, Vector3 A, Vector3 B, Vector3 C);
 
     /// <summary>A face the skin comes through: its part's label, its centre, and the furthest skin point's depth through
@@ -69,15 +66,6 @@ internal static class FacePoke
     /// <summary>A face the skin comes through, with its way out (unit) and every skin point through it: its index in the
     /// skin list and how far through it stands (metres).</summary>
     internal sealed record FaceThrough(Face Face, Vector3 Out, IReadOnlyList<(int Skin, float Depth)> Points);
-
-    /// <summary>The body-skin vertices a model draws, with their unit normals; vertices with no normal are left out.</summary>
-    internal static List<SkinPoint> SkinOf(ModelParts model)
-        => model.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material))
-                .SelectMany(p => p.Triangles).Distinct()
-                .Select(v => new SkinPoint(At(model.Positions, v), At(model.Normals, v), v))
-                .Where(s => s.Normal.LengthSquared() > 1e-12f)
-                .Select(s => s with { Normal = Vector3.Normalize(s.Normal) })
-                .ToList();
 
     /// <summary>Each drawn cloth submesh once, excluding skin, piercings and the body's own extras.</summary>
     internal static bool IsCloth(ModelPart part)
@@ -165,8 +153,8 @@ internal static class FacePoke
             List<(int, float)>? through = null;
             foreach (int i in near)
             {
-                var (s, sn, _) = skin[i];
-                if (Vector3.Dot(sn, n) < Facing) continue;
+                var s = skin[i].At;
+                if (Vector3.Dot(skin[i].Normal, n) < Facing) continue;
                 float h = Vector3.Dot(s - a, n);
                 if (h <= 0f || h > reach) continue;
                 if (!Inside(a, b, c, s - n * h, inset)) continue;
