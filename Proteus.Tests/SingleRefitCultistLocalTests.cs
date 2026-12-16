@@ -41,7 +41,17 @@ public class SingleRefitCultistLocalTests(ITestOutputHelper output)
 
         var bottoms = SingleRefit.Run(new SingleRefit.Request(legs, "_dwn", "0201", LocalData.Path(Rue), null, null,
                                                               target, genA.Rel, null), null, output.WriteLine);
-        Report("_dwn onto Gen A", bottoms);
+        Assert.NotNull(bottoms.Model);
+        var made = ModelPartReader.Read(File.ReadAllBytes(legs))!;
+        var fitted = ModelPartReader.Read(bottoms.Model)!;
+        // Stockings toggle bits A and D together. The uncovered leg cannot show through the
+        // band because selecting it removes the band. Bits B and C independently show the briefs and skirt.
+        foreach (ushort mask in new ushort[] { 7, 14, 5, 12, 3, 10, 1, 8 })
+        {
+            var drawn = RefitVariantChecks.Draw(fitted, "_dwn", mask);
+            var original = RefitVariantChecks.Draw(made, "_dwn", mask);
+            RefitVariantChecks.CheckFullShape(output, $"_dwn onto Gen A (mask {mask})", drawn, original);
+        }
 
         foreach (string chest in new[] { "Small", "Puffy", "Puffy+Buff" })
         {
@@ -95,8 +105,6 @@ public class SingleRefitCultistLocalTests(ITestOutputHelper output)
         output.WriteLine($"faces with skin through: {pokes.Count}, deepest {(pokes.Count == 0 ? 0 : pokes[0].Depth) * 1000:0.0} mm");
         foreach (var p in pokes.Where(p => p.Depth > SkinPress.Floor).Take(20))
             output.WriteLine($"  {p.Depth * 1000:0.0} mm  {p.Part}  at ({p.Centre.X:0.000}, {p.Centre.Y:0.000}, {p.Centre.Z:0.000})");
-        // The skin's rim stays where it is, so the waist under the skirt's band keeps 0.8 mm: the author's own skirt on
-        // Rue+ has 1.0 mm there.
         Assert.DoesNotContain(pokes, p => p.Depth > ThroughAtMost);
     }
 }
