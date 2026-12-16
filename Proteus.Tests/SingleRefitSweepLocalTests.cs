@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace Proteus.Tests;
 
 /// <summary>
-/// The refit IPC (<see cref="SingleRefit"/>) swept over five Rue+ outfits onto RueXB+, as Sorcha asks for them: each top
+/// The refit IPC (<see cref="SingleRefit"/>) swept over Rue+ outfits onto RueXB+, as Sorcha asks for them: each top
 /// with the outfit's legs, a shoe by its legs, a glove by its arms. Each refit is measured for clipping, and the author's
 /// model as made on Rue+ alongside it, so what the refit brings apart from what the author left:
 /// <list type="bullet">
@@ -19,12 +19,12 @@ namespace Proteus.Tests;
 /// <item>the outfit's other refitted models: legs skin through the top's cloth, the top's skin through the legs' cloth,
 /// the legs' skin through the shoes' cloth.</item>
 /// </list>
-/// Midnight Empress also checks both torso choices. These measurements cannot see textures (lace, alpha),
+/// Switched skin is checked with each of the outfit's actual option masks. These measurements cannot see textures (lace, alpha),
 /// poses, physics, or the attributes that hide one model's skin under another's.
 /// </summary>
 [Trait("Speed", "Slow")]
 [Trait("Suite", "Diagnostic")]
-public class SingleRefitSweepLocalTests(ITestOutputHelper output)
+public partial class SingleRefitSweepLocalTests(ITestOutputHelper output)
 {
     private const string Rue = LocalData.Mods + ":Rue+";
     private const string RueXb = LocalData.Mods + ":RUEXB+";
@@ -32,6 +32,7 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
     private const string Fiend = LocalData.Mods + ":[alee] Sloppy Fiend- Rue SML";
     private const string Shift = LocalData.Mods + ":Eclipse's Industrial Shift for YAB & Rue v1.0";
     private const string Empress = LocalData.Mods + ":Midnight Empress";
+    private const string Romance = LocalData.Mods + ":Cultist - Dark Romance - HD textures";
     private const string Corvette = LocalData.Mods + ":Corvette, Outfit";
 
     private const float Shows = 0.0005f;
@@ -74,6 +75,16 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
              "top size/rue+ s/chara/equipment/e6108/model/c0201e6108_top.mdl"],
             ["bottom size/rue wc/chara/equipment/e6010/model/c0201e6010_dwn.mdl",
              "bottom size/rue sc/chara/equipment/e6010/model/c0201e6010_dwn.mdl"]));
+
+    [LocalDataFact(Romance, Rue, RueXb)]
+    public void Dark_Romance_onto_RueXB()
+        => Sweep(new("Dark Romance", Romance,
+            ["chest - thavnairian bustier/large rue/chara/equipment/e0205/model/c0201e0205_top.mdl",
+             "chest - thavnairian bustier/medium rue/chara/equipment/e0205/model/c0201e0205_top.mdl",
+             "chest - thavnairian bustier/small rue/chara/equipment/e0205/model/c0201e0205_top.mdl"],
+            ["legs - thavnairian tights/watermelon rue/chara/equipment/e0205/model/c0201e0205_dwn.mdl"],
+            Shoes: "feet - thavnairian sandals/stockings only/chara/equipment/e0205/model/c0201e0205_sho.mdl",
+            Gloves: "chest - thavnairian bustier/flat/chara/equipment/e0205/model/c0201e0205_glv.mdl"));
 
     [LocalDataFact(Corvette, Rue, RueXb)]
     public void Corvette_onto_RueXB()
@@ -123,22 +134,28 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
 
         var legsOnGenA = new List<(string Option, ModelParts Model, ModelParts Author)>();
         var originals = new Dictionary<string, ModelParts>();
+        var worn = new Dictionary<string, ModelParts>();
         foreach (var ((rel, slot, size), result, seams) in rows)
         {
             output.WriteLine($"## {slot} {Option(rel)} -> {size.FullLabel.Split('·').Last().Trim()}");
             output.WriteLine($"   {result.Message}");
             foreach (string seam in seams) output.WriteLine($"   {seam.Trim()}");
-            bool switched = outfit.Mod == Empress && slot == "_top";
-            if (switched) Assert.NotNull(result.Model);
+            var options = Options(outfit.Mod, slot);
+            if (options.Length != 0 || outfit.Mod == Romance) Assert.NotNull(result.Model);
             if (result.Model is not { } bytes) continue;
 
             var model = Read(bytes);
             if (!originals.TryGetValue(rel, out var author))
                 originals[rel] = author = Read(File.ReadAllBytes(Path.Combine(root, rel)));
-            if (slot == "_dwn" && size.Rel == genA.Rel) legsOnGenA.Add((Option(rel), model, author));
-            void Compare(ModelParts piece, ModelParts original)
+            void Compare(ModelParts piece, ModelParts original, string optionName = "")
             {
+                if (slot == "_dwn" && size.Rel == genA.Rel)
+                    legsOnGenA.Add(($"{Option(rel)} {optionName}".TrimEnd(), piece, original));
                 Report(piece, original);
+                // Retain the first authored size and the "Show all" mask for the complete outfit.
+                if (outfit.Mod == Romance && (options.Length == 0 || optionName == options[0].Option)
+                    && (size.Rel == genA.Rel || size.FullLabel.EndsWith(" Puffy+Buff", StringComparison.Ordinal)))
+                    worn.TryAdd(slot, piece);
                 if (slot is not ("_top" or "_sho")) return;
                 foreach (var (option, leg, originalLeg) in legsOnGenA)
                 {
@@ -149,30 +166,25 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
                 }
             }
 
-            if (switched)
+            if (options.Length == 0)
             {
-                // "Hide bra" flips bits C and D together. Drawing both torsos counts bare skin through an absent cup.
-                CheckTorso(1015, "Bra");
-                CheckTorso(1015 ^ 12, "Hide bra");
+                Compare(model, author);
+                if (outfit.Mod == Romance) RefitVariantChecks.CheckSurface(output, slot, model, model);
             }
-            else Compare(model, author);
-
-            void CheckTorso(ushort mask, string option)
+            foreach (var (mask, option) in options)
             {
-                ModelParts Draw(ModelParts m) => BodyRetarget.Without(m, BodyRetarget.UndrawnVariants(m.AttributeNames, "_top", mask));
-                var drawn = Draw(model);
-                var original = Draw(author);
+                var drawn = RefitVariantChecks.Draw(model, slot, mask);
+                var original = RefitVariantChecks.Draw(author, slot, mask);
                 output.WriteLine($"   {option}");
-                Compare(drawn, original);
-                Assert.Equal(FacePoke.SkinOf(original).Count, FacePoke.SkinOf(drawn).Count);
-                var depth = FacePoke.Find(drawn, whole: true, small: true).Select(p => p.Depth).DefaultIfEmpty().Max();
-                output.WriteLine($"   including small faces: {depth * 1000:0.000} mm");
-                Assert.True(depth < SkinPress.FineFloor, $"{option}: {depth * 1000} mm through");
-
-                // The cup spans a cutout, so its nearest skin can be on the opposite rim. Check shared trim only.
-                var shared = BodyRetarget.Without(drawn, new HashSet<string> { "atr_tv_c" });
-                Assert.Equal("none", Under(drawn, shared));
+                Compare(drawn, original, option);
+                CheckOption(outfit.Mod, drawn, original, option);
             }
+        }
+        if (outfit.Mod == Romance)
+        {
+            CheckJoin(worn, "_top", "_dwn");
+            CheckJoin(worn, "_top", "_glv");
+            CheckJoin(worn, "_dwn", "_sho");
         }
     }
 
@@ -214,8 +226,8 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
         return $"{shown.Count} faces, max {shown.Max(p => p.Depth) * 1000:0.0} mm: {string.Join("; ", spots)}";
     }
 
-    /// <summary>Cloth vertices more than <see cref="UnderSkin"/> under the nearest skin triangle within 10 mm, along its normal.</summary>
-    private static string Under(ModelParts model, ModelParts? clothModel = null)
+    /// <summary>Cloth vertices under the nearest skin triangle within 10 mm, measured along its normal.</summary>
+    private static string Under(ModelParts model, ModelParts? clothModel = null, float threshold = UnderSkin)
     {
         var skin = new BodySurface(model, BodySurface.CellFor(BodyRetarget.MeanEdgeOf(model)));
         var under = new List<(Vector3 At, float Depth)>();
@@ -225,7 +237,7 @@ public class SingleRefitSweepLocalTests(ITestOutputHelper output)
             var p = new Vector3(model.Positions[v * 3], model.Positions[v * 3 + 1], model.Positions[v * 3 + 2]);
             if (!skin.Nearest(p, 0.01f, out var hit)) continue;
             float depth = Vector3.Dot(hit.Point - p, hit.Normal);
-            if (depth > UnderSkin) under.Add((p, depth));
+            if (depth > threshold) under.Add((p, depth));
         }
         if (under.Count == 0) return "none";
         var spots = under.GroupBy(u => Where(u.At)).OrderByDescending(g => g.Count()).Take(4)

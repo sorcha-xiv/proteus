@@ -107,9 +107,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// the cloth it comes through, <see cref="SkinPress"/>); 1.6 refits shoes and gloves by the leg or arm they reach,
     /// their sizes the limb's; 1.7 presses skin through a face's rims too, in rounds; 1.8 presses a nipple standing past the usual depth; 1.9 presses
     /// skin just through a layer too, small faces included (<see cref="SkinPress.FineFloor"/>). From 1.10 a top's
-    /// switched cut and full torsos are fitted separately. The minor rises with every
+    /// switched cut and full torsos are fitted separately. Version 1.11 also keeps paired full torsos and legs,
+    /// checking skin edges and face centres as well as vertices. Version 1.12 protects fine triangles
+    /// from folding during larger size changes and skin corrections. The minor rises with every
     /// change to the models a refit makes, so a caller can tell a model an older Proteus made and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 10);
+    private static (int, int) ApiVersion() => (1, 12);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

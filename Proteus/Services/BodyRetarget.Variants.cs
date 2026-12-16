@@ -86,19 +86,19 @@ internal static partial class BodyRetarget
             => names.Where(n => AtrSwitched.Contains(n) && !hidden.Contains(n)).ToHashSet(StringComparer.Ordinal);
     }
 
-    internal sealed record TorsoVariants(IReadOnlySet<string> Bare, IReadOnlySet<string> Covered);
+    internal sealed record SkinVariants(ModelParts Source, IReadOnlySet<string> Bare, IReadOnlySet<string> Covered, bool Cutout);
 
-    /// <summary>A top can switch between a cut torso worn with a cup and a full torso worn without it.
-    /// Only infer that pairing for two overlapping copies with separate switches, one shared by cloth.
+    /// <summary>Two alternatives for the same skin, one switched with the cloth that shapes it.
     /// A sleeve and a torso on independent switches must still take the normal skin swap.</summary>
-    internal static TorsoVariants? SwitchedTorso(ModelParts top)
+    internal static SkinVariants? SwitchedSkin(ModelParts garment, string slot)
     {
-        var parts = top.Parts.Where(p => p.Island < 0 && p.AuthorSwitched).ToList();
+        if (slot is not ("_top" or "_dwn")) return null;
+        var parts = garment.Parts.Where(p => p.Island < 0 && p.AuthorSwitched).ToList();
         var skin = parts.Where(p => SecondSkinWriter.IsBodySkinMaterial(p.Material)).ToList();
         if (skin.Count < 2) return null;
 
-        var tags = UndrawnVariants(top.AttributeNames, "_top", 0);
-        var switches = top.AttributeNames.Take(32).Select((name, i) => (Name: name, Bit: 1u << i))
+        var tags = UndrawnVariants(garment.AttributeNames, slot, 0);
+        var switches = garment.AttributeNames.Take(32).Select((name, i) => (Name: name, Bit: 1u << i))
             .Where(t => tags.Contains(t.Name) && skin.Any(p => (p.AttributeMask & t.Bit) != 0)).ToList();
         if (switches.Count != 2) return null;
         uint cloth = 0;
@@ -111,14 +111,19 @@ internal static partial class BodyRetarget
 
         uint both = bare.Bit | covered.Bit;
         if (skin.Any(p => (p.AttributeMask & both) == both)) return null;
-        HashSet<System.Numerics.Vector3> Points(uint bit)
-            => skin.Where(p => (p.AttributeMask & both) == bit).SelectMany(p => p.Triangles)
-                   .Select(v => At(top, v)).ToHashSet();
+        var on = skin.Where(p => (p.AttributeMask & covered.Bit) != 0).ToList();
+        var off = skin.Where(p => (p.AttributeMask & bare.Bit) != 0).ToList();
+        var points = on.SelectMany(p => p.Triangles).Select(v => At(garment, v)).ToHashSet();
+        int bareCount = off.SelectMany(p => p.Triangles).Select(v => At(garment, v)).Distinct().Count();
+        if (points.Count == 0 || bareCount == 0 || (slot == "_top" && points.Count > bareCount)) return null;
 
-        var cut = Points(covered.Bit);
-        var full = Points(bare.Bit);
-        if (cut.Count == 0 || cut.Count >= full.Count || cut.Count(full.Contains) * 2 <= cut.Count) return null;
-        return new TorsoVariants(new HashSet<string> { bare.Name }, new HashSet<string> { covered.Name });
+        // A bra can reshape a full copy, and stockings can add skin under the band. Require a
+        // majority of the covered surface's points on the bare skin, allowing for the author's press.
+        // Index only that alternative, so shared skin cannot make unrelated switches look paired.
+        var surface = new BodySurface(WithParts(garment, off), BodySurface.CellFor(MeanEdgeOf(garment)));
+        if (points.Count(p => surface.Nearest(p, Clearance, out _)) * 2 <= points.Count) return null;
+        return new SkinVariants(garment, new HashSet<string> { bare.Name }, new HashSet<string> { covered.Name },
+                                Cutout: slot == "_top" && points.Count < bareCount);
     }
 
     /// <summary>The model with every part tagged with a <paramref name="hidden"/> attribute taken out.</summary>
@@ -130,18 +135,21 @@ internal static partial class BodyRetarget
             if (hidden.Contains(model.AttributeNames[i])) bits |= 1u << i;
         if (bits == 0) return model;
 
-        return new ModelParts
+        return WithParts(model, model.Parts.Where(p => (p.AttributeMask & bits) == 0).ToList());
+    }
+
+    private static ModelParts WithParts(ModelParts model, List<ModelPart> parts)
+        => new()
         {
             Positions = model.Positions,
             Normals = model.Normals,
             MeshSpans = model.MeshSpans,
-            Parts = model.Parts.Where(p => (p.AttributeMask & bits) == 0).ToList(),
+            Parts = parts,
             AttributeNames = model.AttributeNames,
             Min = model.Min,
             Max = model.Max,
             ShatteredSubmeshes = model.ShatteredSubmeshes,
         };
-    }
 
     /// <summary>The letter an IMC variant tag names its slot by (<c>atr_dv_a</c> is the legs'), or null.</summary>
     private static char? VariantLetter(string slot) => slot switch
