@@ -65,14 +65,14 @@ public class SkinPressTests
     [Fact]
     public void Cup_presses_only_its_own_torso_even_where_the_copies_coincide()
     {
-        var bytes = SwitchedTop();
+        var bytes = SwitchedModel();
         var before = ModelPartReader.Read(bytes)!;
-        var torso = BodyRetarget.SwitchedTorso(before);
+        var torso = BodyRetarget.SwitchedSkin(before, "_top");
         Assert.NotNull(torso);
         Assert.Contains("atr_tv_d", torso.Bare);
         Assert.Contains("atr_tv_c", torso.Covered);
 
-        var pressed = SkinPress.Press(bytes, torso: torso);
+        var pressed = SkinPress.Press(bytes, pair: torso);
         Assert.NotNull(pressed);
         var after = ModelPartReader.Read(pressed.Model)!;
         Assert.Empty(FacePoke.Find(BodyRetarget.Without(after, torso.Bare), whole: true));
@@ -94,11 +94,11 @@ public class SkinPressTests
             full with { Submeshes = [(2u, [0, 1, 2, 0, 3, 1])] },
             cup with { Submeshes = [(1u, [0, 1, 2])] }, detail);
         var before = ModelPartReader.Read(bytes)!;
-        var torso = BodyRetarget.SwitchedTorso(before);
+        var torso = BodyRetarget.SwitchedSkin(before, "_top");
         Assert.NotNull(torso);
         Assert.Empty(FacePoke.Find(before, whole: true, small: true));
 
-        var pressed = SkinPress.Press(bytes, torso: torso);
+        var pressed = SkinPress.Press(bytes, pair: torso);
         Assert.NotNull(pressed);
         var after = ModelPartReader.Read(pressed.Model)!;
         Assert.Equal(FacePoke.ClothOf(before), FacePoke.ClothOf(after));
@@ -115,18 +115,111 @@ public class SkinPressTests
     [InlineData(1, 0.1f)] // Unrelated skin pieces.
     [InlineData(2, 0f)] // Cloth is paired with the larger skin.
     public void Independent_switches_do_not_prevent_a_skin_swap(int clothMask, float offset)
-        => Assert.Null(BodyRetarget.SwitchedTorso(ModelPartReader.Read(SwitchedTop((uint)clothMask, offset))!));
+        => Assert.Null(BodyRetarget.SwitchedSkin(ModelPartReader.Read(SwitchedModel((uint)clothMask, offset))!, "_top"));
 
-    private static byte[] SwitchedTop(uint clothMask = 1, float offset = 0f)
+    [Fact]
+    public void Equally_detailed_torsos_shaped_under_the_bra_still_switch()
+    {
+        var before = ModelPartReader.Read(SwitchedModel(offset: 0.0001f, sameSize: true))!;
+        Assert.False(BodyRetarget.SwitchedSkin(before, "_top")?.Cutout);
+    }
+
+    [Fact]
+    public void Stockings_can_add_skin_under_the_band_without_pressing_the_bare_leg()
+    {
+        var bytes = SwitchedModel(clothMask: 2, legs: true);
+        var before = ModelPartReader.Read(bytes)!;
+        var pair = BodyRetarget.SwitchedSkin(before, "_dwn");
+        Assert.NotNull(pair);
+        Assert.False(pair.Cutout);
+        Assert.Contains("atr_dv_d", pair.Covered);
+        Assert.Null(BodyRetarget.SwitchedSkin(before, "_top"));
+
+        var pressed = SkinPress.Press(bytes, pair: pair);
+        Assert.NotNull(pressed);
+        var after = ModelPartReader.Read(pressed.Model)!;
+        Assert.Empty(FacePoke.Find(BodyRetarget.Without(after, pair.Bare), whole: true));
+        Assert.Equal(FacePoke.SkinOf(BodyRetarget.Without(before, pair.Covered)),
+                     FacePoke.SkinOf(BodyRetarget.Without(after, pair.Covered)));
+    }
+
+    [Fact]
+    public void A_band_crossing_between_skin_corners_moves_only_the_covered_shape()
+    {
+        // Two narrow strips at right angles. No skin corner projects onto the band, and no
+        // band corner is close enough to the skin to be caught by the reverse check.
+        Vector3[] strip = [new(-0.03f, -Lift, 0), new(0.03f, -Lift, 0), new(-0.03f, Lift, 0), new(0.03f, Lift, 0)];
+        int[] indices = [0, 1, 2, 1, 3, 2];
+        var skin = Mesh(SyntheticChest.Skin, strip, []);
+        var band = Mesh(Cloth, [.. strip.Select(p => new Vector3(-p.Y, p.X, -Lift / 2))], []);
+        var bytes = SyntheticModel.BuildSurface(["atr_dv_b", "atr_dv_c"],
+            skin with { Submeshes = [(1u, indices)] }, skin with { Submeshes = [(2u, indices)] },
+            band with { Submeshes = [(1u, indices)] });
+        var before = ModelPartReader.Read(bytes)!;
+        var pair = BodyRetarget.SwitchedSkin(before, "_dwn");
+        Assert.NotNull(pair);
+        var on = BodyRetarget.Without(before, pair.Bare);
+        Assert.Empty(FacePoke.Find(on, whole: true, small: true));
+        Assert.Equal(0f, VariantClearance.Measure(on, pair));
+        Assert.NotEmpty(Interior(on));
+
+        var pressed = SkinPress.Press(bytes, pair: pair);
+        Assert.NotNull(pressed);
+        var after = ModelPartReader.Read(pressed.Model)!;
+        Assert.Empty(Interior(BodyRetarget.Without(after, pair.Bare)));
+        Assert.Equal(FacePoke.SkinOf(BodyRetarget.Without(before, pair.Covered)),
+                     FacePoke.SkinOf(BodyRetarget.Without(after, pair.Covered)));
+
+        static List<FacePoke.Poke> Interior(ModelParts m)
+            => FacePoke.Find(FacePoke.ClothOf(m), FacePoke.SkinOf(m, interior: true), whole: true, small: true);
+    }
+
+    [Fact]
+    public void A_press_that_would_turn_a_skin_face_keeps_its_fixed_edge()
+    {
+        var plate = Mesh(SyntheticChest.Skin, [new(-Step, 0, 0), new(Step, 0, 0), new(0, Step, 0)], [0, 1, 2]);
+        var model = ModelPartReader.Read(SyntheticModel.BuildSurface([], plate))!;
+        Vector3[] move = [Vector3.Zero, Vector3.Zero, new(0, -2 * Step, -Lift)];
+
+        VariantClearance.KeepFacing(model, model, move, [0, 1]);
+
+        Assert.Equal(Vector3.Zero, move[0]);
+        Assert.Equal(Vector3.Zero, move[1]);
+        Assert.True(Step + move[2].Y > 0);
+        Assert.Equal(-Lift, move[2].Z);
+    }
+
+    [Fact]
+    public void Variant_motion_keeps_the_open_seam_and_a_fold_free_fit()
+    {
+        var model = ModelPartReader.Read(SwitchedModel(sameSize: true))!;
+        var pair = BodyRetarget.SwitchedSkin(model, "_top")!;
+        var sets = BodyRetarget.Sets.From(model);
+        var delta = new SecondSkinWriter.Vec3[sets.NodeCount];
+        int edge = sets.NodeOf[0];
+        delta[edge] = new(0, 0, Lift);
+        var good = delta.ToArray();
+
+        Assert.Equal(0, BodyRetarget.SmoothVariantMotion(model, pair, sets, delta));
+        Assert.Equal(good, delta);
+
+        delta[sets.NodeOf[3]] = new(0, -Step * 1.2f, 0);
+        int folded = BodyRetarget.FoldedTriangles(sets, delta);
+        Assert.True(folded > 0);
+        Assert.True(BodyRetarget.SmoothVariantMotion(model, pair, sets, delta) < folded);
+        Assert.Equal(good[edge], delta[edge]);
+    }
+
+    private static byte[] SwitchedModel(uint clothMask = 1, float offset = 0f, bool sameSize = false, bool legs = false)
     {
         Vector3[] points = [new(-Step, -Step, 0), new(Step, -Step, 0), new(0, Step, 0), new(0, 0, 0.004f)];
         int[] triangles = [0, 1, 3, 1, 2, 3, 2, 0, 3];
         var cut = Mesh(SyntheticChest.Skin, points, []);
         var full = Mesh(SyntheticChest.Skin, [.. points.Select(p => p + Vector3.UnitX * offset), new(0, -2 * Step, 0)], []);
         var cup = Mesh(Cloth, [new(-0.03f, -0.025f, Lift), new(0.03f, -0.025f, Lift), new(0, 0.035f, Lift)], []);
-        return SyntheticModel.BuildSurface(["atr_tv_c", "atr_tv_d"],
+        return SyntheticModel.BuildSurface(legs ? ["atr_dv_c", "atr_dv_d"] : ["atr_tv_c", "atr_tv_d"],
             cut with { Submeshes = [(1u, triangles)] },
-            full with { Submeshes = [(2u, [.. triangles, 0, 4, 1])] },
+            full with { Submeshes = [(2u, sameSize ? triangles : [.. triangles, 0, 4, 1])] },
             cup with { Submeshes = [(clothMask, [0, 1, 2])] });
     }
 
