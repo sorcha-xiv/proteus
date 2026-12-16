@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 10)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 12)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -17,8 +17,9 @@ A caller checks `Proteus.Refit.ApiVersion` first: a Proteus without these labels
 also rises whenever the models a refit makes change, without any change to the calls (1.4: a top's hem that cannot
 tell shapes of one size apart still brings the hips; 1.5: skin pressed under the cloth it comes through; 1.6: shoes and
 gloves refitted by their legs and arms; 1.7: skin pressed by the cloth faces' rims too, in rounds; 1.8: nipples pressed however proud; 1.9: skin just through a
-layer pressed too, small faces included). Version 1.10 preserves paired torso options. A caller that keeps refitted
-models can record the version that made each and refit one an older Proteus made.
+layer pressed too, small faces included). Version 1.10 preserves cut and full torso options. Version 1.11 also keeps
+paired full torsos and legs. Version 1.12 reduces folds on these shapes during larger size changes and skin
+corrections. Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
 
@@ -80,8 +81,8 @@ than 0.5 mm through the cloth within 30 mm of a smoothed tip, the refit runs onc
 that depth and 1 mm more, keeps whichever shows less, and the message says so; that second run doubles the job's time.
 Last (1.5), wherever the garment's own skin still comes through a cloth face by 0.5 mm or more, that skin is pressed
 in behind the face, as an author presses a thigh under a stocking band: the new body's skin goes in without the presses
-the author gave the old one. Only skin moves, inward; skin joined to cloth stays, and skin on the open rim where another
-model carries on moves only under the face it came through. From 1.7 skin by a face's rim counts as much as skin through
+the author gave the old one. This step only moves skin. Skin joined to cloth stays in place. At an open edge
+where another model continues, a vertex moves only to clear a direct crossing. From 1.7 skin by a face's rim counts as much as skin through
 its middle, as under a stocking band of narrow faces or by a bra's seam over a nipple, and the press runs again, up to
 four times while skin still shows, keeping the round that shows least: skin pressed in behind one face can still stand
 through the next. From 1.8 skin within 30 mm of a nipple the refit located is read up to 25 mm through, not 10: the
@@ -98,7 +99,18 @@ with the target body's skin. It measures nipple clearance with the cloth on and 
 the cloth worn with it. Each round checks large and small faces together. It also checks shared details that can
 sink at least 1 mm into a skin triangle without any skin vertex crossing the cloth. The covering cup is excluded
 from this reverse check because it spans the cutout. Each torso keeps its best result over at most 12 rounds.
-The caller does not have to tell Proteus which of those options is selected.
+Version 1.11 also covers two full shapes, such as a chest compressed under a bra or a thigh under a stocking
+band. The model must carry two overlapping skin options for that slot, with only one switched with the cloth.
+The refit checks overlap against the other skin's surface so small differences in the author's shaping survive.
+For each option the press also checks skin edge midpoints and triangle centres for crossings and checks the
+cloth against the skin down to 0.05 mm. The caller need not specify which option is visible.
+
+From 1.12, when a transfer folds the fabric, the refit tries smoothing the movement around the switched skin
+at two scales. It keeps the result with fewer folds and holds the seams next to other gear. During the press,
+neighbouring skin triangles share corrections to keep their original facing.
+
+The checks use the model at rest and only the cloth and skin in that model. They cannot judge material
+transparency or how separately fitted pieces move together in a pose.
 
 A shoe or glove (1.6) keeps its foot or hand exactly as made, and only the leg or arm it reaches is refitted, as the
 Studio's Body size tool does: a stocking or boot shaft follows the new legs, a sleeve or glove cuff the new arms. Its
