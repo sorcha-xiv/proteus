@@ -318,8 +318,8 @@ internal static partial class BodyRetarget
     /// <param name="SeamBandNear">Points of that band ending within <see cref="Clearance"/> of the body.</param>
     /// <param name="SeamDropped">Why the hold was let go (it folded triangles or buried cloth); null when it was not.</param>
     /// <param name="SeamKept">The hold stands: at least one seam place held and not let go. What a refit's record keeps.</param>
-    /// <param name="NippleTips">The tip of each covered nipple <see cref="SmoothCoveredNipples"/> smoothed, where the new
-    /// body had it before; null when none was.</param>
+    /// <param name="NippleTips">The tip of each covered nipple <see cref="SmoothCoveredNipples"/> found prouder than the
+    /// old body's, smoothed or not, where the new body had it before; null when none was.</param>
     internal sealed record Report(
         int Nodes, int Snapped, int Transferred, int Missed, int Pushed,
         float WorstMove, float WorstPush, int UnmappedSpares, bool HasOtherLods, int Held = 0, int Laid = 0,
