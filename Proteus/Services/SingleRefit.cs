@@ -152,8 +152,9 @@ internal static partial class SingleRefit
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
 
         // Coarse cloth can still show a nipple the margin flattened: once, flatten it by what still shows and a little more.
+        // A tip the smoothing could not move at all is left to the skin press; a wider margin moves it no more.
         string nipples = string.Empty;
-        float through = NippleThrough(planned, variants);
+        float through = planned.Report.Smoothed > 0 ? NippleThrough(planned, variants) : 0f;
         if (through > NippleRetryFloor)
         {
             cancel.ThrowIfCancellationRequested();
@@ -208,7 +209,7 @@ internal static partial class SingleRefit
     internal const float NippleReach = 0.03f;
 
     /// <summary>The deepest the refitted model's own skin comes through its cloth (<see cref="FacePoke"/>) near a
-    /// nipple the refit smoothed; 0 when none was smoothed or nothing shows.</summary>
+    /// nipple the refit located; 0 when none was located or nothing shows.</summary>
     private static float NippleThrough(BodyRetarget.Planned planned, BodyRetarget.SkinVariants? variants)
     {
         if (planned.Report.NippleTips is not { Count: > 0 } tips || ModelPartReader.Read(planned.Model) is not { } model)
