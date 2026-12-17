@@ -74,6 +74,21 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
     internal static Pressed? Press(byte[] model, Action<string>? log = null, IReadOnlyList<Vector3>? nipples = null,
                                    BodyRetarget.SkinVariants? pair = null)
     {
+        var done = PressWith(model, log, nipples, pair);
+        // Skin still deeper through than any face is read elsewhere is cloth the refit left inside the breast, not a
+        // nipple under it: pressing toward it only digs into the breast. The breast is then pressed as the rest of the
+        // body is.
+        if (nipples is { Count: > 0 } && done is { Left: > FacePoke.Reach })
+        {
+            log?.Invoke($"skin press: {done.Left * 1000:0.0} mm still showed by the nipples, pressed without reading them deeper");
+            done = PressWith(model, log, null, pair);
+        }
+        return done;
+    }
+
+    private static Pressed? PressWith(byte[] model, Action<string>? log, IReadOnlyList<Vector3>? nipples,
+                                      BodyRetarget.SkinVariants? pair)
+    {
         var done = new SkinPress(pair?.Bare, pair).PressVisible(model, log, nipples);
         if (pair != null)
         {
