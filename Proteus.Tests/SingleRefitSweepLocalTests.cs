@@ -194,11 +194,11 @@ public partial class SingleRefitSweepLocalTests(ITestOutputHelper output)
         output.WriteLine($"   cloth under its skin: {Under(after)}   [author on Rue+: {Under(made)}]");
     }
 
-    private static string Option(string rel) => rel[..Math.Max(0, rel.IndexOf("/chara/", StringComparison.Ordinal))];
+    internal static string Option(string rel) => rel[..Math.Max(0, rel.IndexOf("/chara/", StringComparison.Ordinal))];
 
     /// <summary>The size word after "rue" in an option's folder, as Sorcha's hint reads a mod's own size name; none when
     /// no size word follows ("rue wc").</summary>
-    private static string? Hint(string rel)
+    internal static string? Hint(string rel)
         => System.Text.RegularExpressions.Regex.Match(Option(rel), @"rue\+?[\s_-]*(xxs|xs|s|m|l|xl|xxl|small|medium|large)(?![\p{L}\p{N}])",
                                                       System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
             ? m.Groups[1].Value
