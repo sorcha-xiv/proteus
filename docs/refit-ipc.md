@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 12)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 13)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -19,7 +19,7 @@ tell shapes of one size apart still brings the hips; 1.5: skin pressed under the
 gloves refitted by their legs and arms; 1.7: skin pressed by the cloth faces' rims too, in rounds; 1.8: nipples pressed however proud; 1.9: skin just through a
 layer pressed too, small faces included). Version 1.10 preserves cut and full torso options. Version 1.11 also keeps
 paired full torsos and legs. Version 1.12 reduces folds on these shapes during larger size changes and skin
-corrections. Callers can record the version with each model and refit it when the minor increases.
+corrections. Version 1.13 presses skin around proud nipples more completely. Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
 
@@ -87,7 +87,10 @@ its middle, as under a stocking band of narrow faces or by a bra's seam over a n
 four times while skin still shows, keeping the round that shows least: skin pressed in behind one face can still stand
 through the next. From 1.8 skin within 30 mm of a nipple the refit located is read up to 25 mm through, not 10: the
 refit's nipple smoothing leaves RueXB+ Puffy's nipples (18 mm proud) as they are, and they stood 15-19 mm through tops
-made for Rue+. From 1.9 a fine pass follows: skin through any face by 0.05 mm or more, up to 2 mm, small faces
+made for Rue+. From 1.13 that holds for every located nipple prouder than the old body's, smoothed or not, and skin
+of any facing counts there, as an areola's rim curling under the breast. A press that leaves skin more than 10 mm
+through by the nipples is replaced by one read at the usual depth: that skin is cloth the refit left inside the breast,
+and pressing toward it only digs into the breast. From 1.9 a fine pass follows: skin through any face by 0.05 mm or more, up to 2 mm, small faces
 included, is pressed the same way, as under a stocking drawn 0.4 mm over the skin, where the new skin rose 0.05-0.5 mm
 through in spots too fine for the main press. Through a face with no edge over 15 mm it reads no deeper than 2 mm,
 since deeper is another surface. Pressing it can uncover cloth sunk under the skin, which the main press then presses;

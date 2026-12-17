@@ -48,6 +48,12 @@ internal static partial class FacePoke
     /// face sideways, the far side of a body faces away.</summary>
     internal const float Facing = 0.3f;
 
+    /// <summary>How closely a skin point's normal must agree with the face's way out near a located nipple (-1: not at
+    /// all). RueXB+ Puffy's areola is a separate piece whose rim curls under the breast, its normals sideways and back;
+    /// once the breast was pressed in, that rim stood 2-7 mm through the cloth as thin arcs that no skin point facing
+    /// out showed ("[Adonis] Justice - Lotus Dust", made for Rue+, onto Puffy+Buff). No cleft lies that near a tip.</summary>
+    internal const float NippleFacing = -1f;
+
     /// <summary>How far under the skin all three corners of a face must lie for the face to be taken as under it (1 mm):
     /// cloth laid on the skin, a hair through it, still counts.</summary>
     internal const float Buried = 0.001f;
@@ -128,9 +134,10 @@ internal static partial class FacePoke
             if (n.LengthSquared() < 1e-14f) continue;
             n = Vector3.Normalize(n);
             var centre = (a + b + c) / 3f;
-            float reach = longest <= MinEdge ? SmallReach
-                : nipples != null && nipples.Any(t => Vector3.Distance(t, centre) <= SingleRefit.NippleReach) ? NippleDepth
-                : Reach;
+            // By the face's nearest side, roughly: a coarse face over a large bust reaches a tip from 25-50 mm away.
+            bool nearTip = nipples != null && nipples.Any(t => Vector3.Distance(t, centre) <= SingleRefit.NippleReach + longest / 2f);
+            float reach = longest <= MinEdge ? SmallReach : nearTip ? NippleDepth : Reach;
+            float facing = nearTip ? NippleFacing : Facing;
 
             near.Clear();
             var (x0, y0, z0) = Key(Vector3.Min(a, Vector3.Min(b, c)) - new Vector3(reach));
@@ -154,7 +161,7 @@ internal static partial class FacePoke
             foreach (int i in near)
             {
                 var s = skin[i].At;
-                if (Vector3.Dot(skin[i].Normal, n) < Facing) continue;
+                if (Vector3.Dot(skin[i].Normal, n) < facing) continue;
                 float h = Vector3.Dot(s - a, n);
                 if (h <= 0f || h > reach) continue;
                 if (!Inside(a, b, c, s - n * h, inset)) continue;

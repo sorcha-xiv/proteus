@@ -75,8 +75,8 @@ internal static partial class BodyRetarget
     /// falls back to <paramref name="log"/>.</param>
     /// <param name="margin">Taken off a side past its excess, when the excess is smoothed at all (see
     /// <see cref="RefitIpcNippleMargin"/>); never past the whole nipple. 0 smooths the excess alone.</param>
-    /// <param name="tips">Where it goes, the tip of each side it smoothed, as the new body stood before: where cloth
-    /// may still show one through (see <see cref="Report.NippleTips"/>).</param>
+    /// <param name="tips">Where it goes, the tip of each side standing prouder than the source's, as the new body stood
+    /// before, smoothed or not: where cloth may still show one through (see <see cref="Report.NippleTips"/>).</param>
     internal static IReadOnlyList<SlotPair> SmoothCoveredNipples(ModelParts garment, IReadOnlyList<SlotPair> pairs,
                                                                  out int smoothed, Action<string>? log = null,
                                                                  string? swapSlot = null, float[]? garmentUv = null,
@@ -152,6 +152,8 @@ internal static partial class BodyRetarget
         if (bytes == null)
         {
             log?.Invoke($"refit nipple smooth: {pair.Slot} left as it was — nothing on the new body was smoothed");
+            // The tips still stand there, prouder than the garment was made for: the press reads cloth over them.
+            tips?.AddRange(sides.Values.Where(s => s.Scale > 0f).Select(s => s.Tip));
             return null;
         }
         var read = ReadBack(bytes, target);
