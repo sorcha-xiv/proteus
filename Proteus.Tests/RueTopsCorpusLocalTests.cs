@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,10 @@ namespace Proteus.Tests;
 /// <c>c0201e*_top.mdl</c> whose path inside its mod names Rue and not RueXB, once per file content; the body mods, the
 /// fits Sorcha installed and Proteus's backups are left out. A top the refit refuses (not made on Rue+, or a size it
 /// cannot tell) is listed, not failed.
+/// <para/>
+/// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>corpus.tsv</c>, one line per fit, to compare two runs by,
+/// and one picture per top: its author's model on Rue+ above its fit onto each chest, since a count cannot tell a
+/// nipple pressed into a pit or a breast the cloth left bare. <c>PROTEUS_CORPUS_MODS</c> keeps only some tops.
 /// <para/>
 /// The tuned cases each fixed one outfit and measured it with the press's own reading, which could not see what it
 /// missed: "[Adonis] Justice - Lotus Dust" onto Puffy+Buff read clean and showed the areola's rim through the cloth in
@@ -44,63 +49,83 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
         var files = Corpus().ToList();
         output.WriteLine($"{files.Count} Rue+ tops in {files.Select(f => f.Mod).Distinct().Count()} mods");
 
-        var made = files.AsParallel().WithDegreeOfParallelism(4).ToDictionary(f => f.Path, f =>
+        // A refit runs on one thread and some take minutes, so half the processors refit at once: a top's chests
+        // together (its fits are then at hand for its picture), as many tops as that leaves room for. Tops are handed
+        // out one by one: a mod's tops sit together and cost alike, so equal shares of the list would finish far apart.
+        var rows = Partitioner.Create(files, loadBalance: true).AsParallel().AsOrdered()
+            .WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount / 2 / chests.Count)).SelectMany(file =>
         {
-            var author = Read(File.ReadAllBytes(f.Path));
-            var options = BodyRetarget.SwitchedSkin(author, "_top");
-            return (Options: options, Shown: Showing(author, options));
-        });
-        var authors = made.ToDictionary(m => m.Key, m => m.Value.Shown);
-        var rows = files.SelectMany(f => chests.Select(c => (File: f, Chest: c))).AsParallel().AsOrdered()
-            .WithDegreeOfParallelism(4).Select(job =>
+            var made = Read(File.ReadAllBytes(file.Path));
+            var options = BodyRetarget.SwitchedSkin(made, "_top");
+            var author = Showing(made, options);
+            var fits = chests.AsParallel().AsOrdered().WithDegreeOfParallelism(chests.Count).Select(chest =>
             {
-                var (file, chest) = job;
                 var request = new SingleRefit.Request(file.Path, "_top", "0201", source, null, null, target, chest.Rel, null,
                                                       TargetLegs: genA.Rel, SourceHint: SingleRefitSweepLocalTests.Hint(file.Rel));
                 SingleRefit.Outcome outcome;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 try { outcome = SingleRefit.Run(request, null); }
                 catch (Exception ex) { outcome = new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"); }
-                int? shown = outcome.Model is { } bytes ? Showing(Read(bytes), made[file.Path].Options) : null;
-                if (shown > authors[file.Path] + Tolerance && outcome.Model is { } model)
-                    ChestRender.Write(Read(model), $"{Safe(file.Mod)}-{Safe(SingleRefitSweepLocalTests.Option(file.Rel))}-{Safe(chest.Label)}");
-                return (job.File, Chest: chest.FullLabel.Split('·').Last().Trim(), Shown: shown, outcome.Message);
-            });
+                double seconds = clock.Elapsed.TotalSeconds;
+                (int Shown, ModelParts Drawn)? fit = outcome.Model is { } bytes ? Showing(Read(bytes), options) : null;
+                return (Row: new Row(file, chest.FullLabel.Split('·').Last().Trim(), fit?.Shown, author.Shown, seconds, outcome.Message),
+                        fit?.Drawn);
+            }).ToList();
+            // Failing tops sort first in the folder.
+            ChestRender.Write([author.Drawn, .. fits.Select(f => f.Drawn)], (fits.Any(f => f.Row.Fails) ? "FAIL-" : "")
+                + $"{Safe(file.Mod)}-{Safe(SingleRefitSweepLocalTests.Option(file.Rel))}-{System.IO.Path.GetFileNameWithoutExtension(file.Path)}");
+            return fits.Select(f => f.Row);
+        }).ToList();
 
         var failed = new List<string>();
-        int fitted = 0;
-        foreach (var (file, chest, shown, message) in rows)
+        foreach (var row in rows)
         {
-            string name = $"{file.Mod} / {SingleRefitSweepLocalTests.Option(file.Rel)} -> {chest}";
-            if (shown is not { } px)
+            string name = $"{row.File.Mod} / {SingleRefitSweepLocalTests.Option(row.File.Rel)} -> {row.Chest}";
+            if (row.Shown is not { } px)
             {
-                output.WriteLine($"refused  {name}: {message}");
+                output.WriteLine($"refused  {name}: {row.Message}");
                 continue;
             }
-            fitted++;
-            int author = authors[file.Path];
-            bool fails = px > author + Tolerance;
-            output.WriteLine($"{(fails ? "FAIL" : "ok"),-8} {name}: {px} px showing near the nipples [author on Rue+: {author} px]");
-            if (fails) failed.Add($"{name}: {px} px [author {author} px]");
+            output.WriteLine($"{row.Result,-8} {name}: {px} px showing near the nipples [author on Rue+: {row.Author} px]");
+            if (row.Fails) failed.Add($"{name}: {px} px [author {row.Author} px]");
         }
+        int fitted = rows.Count(r => r.Shown is not null);
         output.WriteLine($"{fitted} fits, {failed.Count} failed");
+        if (ChestRender.Folder is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllLines(System.IO.Path.Combine(folder, "corpus.tsv"), rows.Select(r => string.Join('\t',
+                r.Result, r.File.Mod, r.File.Rel, r.Chest, r.Shown, r.Author,
+                r.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), r.Message.ReplaceLineEndings(" ").Replace('\t', ' ')))
+                .Prepend("result\tmod\tfile\tchest\tshown\tauthor\tseconds\tmessage"));
+        }
         Assert.True(fitted > 0, "no Rue+ top was refitted");
         Assert.True(failed.Count == 0, "skin shows through the cloth near the nipples:\n" + string.Join("\n", failed));
     }
 
     private sealed record Top(string Mod, string Rel, string Path);
 
+    /// <summary>One top onto one chest: the skin it shows (null when the refit refused it) beside its author's, and how
+    /// long the refit took while the others ran.</summary>
+    private sealed record Row(Top File, string Chest, int? Shown, int Author, double Seconds, string Message)
+    {
+        public bool Fails => Shown > Author + Tolerance;
+        public string Result => Shown is null ? "refused" : Fails ? "FAIL" : "ok";
+    }
+
     private static IEnumerable<Top> Corpus()
     {
         string mods = LocalData.Path(LocalData.Mods);
-        // PROTEUS_CORPUS_MODS, when set, keeps only the mods whose names contain it, to rerun a few rows.
-        string? only = Environment.GetEnvironmentVariable("PROTEUS_CORPUS_MODS") is { Length: > 0 } o ? o : null;
+        // PROTEUS_CORPUS_MODS, when set, keeps only the tops whose "<mod>/<path inside it>" contains one of its parts,
+        // split at '|', to rerun a few: a mod's name takes all of its tops, more of the path one option's.
+        string[]? only = Environment.GetEnvironmentVariable("PROTEUS_CORPUS_MODS") is { Length: > 0 } o
+            ? o.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dir in Directory.EnumerateDirectories(mods).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
         {
             string mod = System.IO.Path.GetFileName(dir);
             // The body mods themselves, and the fits Sorcha installed from these tops.
             if (mod is "Rue+" or "RUEXB+" || mod.Contains(" on RueXB+", StringComparison.OrdinalIgnoreCase)) continue;
-            if (only != null && !mod.Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var path in Directory.EnumerateFiles(dir, "c0201e*_top.mdl", SearchOption.AllDirectories)
                                           .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
             {
@@ -108,18 +133,22 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
                 string lower = rel.ToLowerInvariant();
                 if (!lower.Contains("rue") || lower.Contains("ruexb") || lower.StartsWith("proteus/")
                     || lower.Contains("meshvolume-backup") || lower.Contains("/e0000/")) continue;
+                if (only != null && !only.Any(part => $"{mod}/{rel}".Contains(part, StringComparison.OrdinalIgnoreCase))) continue;
                 if (!seen.Add(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))) continue;
                 yield return new Top(mod, rel, path);
             }
         }
     }
 
-    /// <summary>The most a model shows with either of its switched skins drawn alone: drawn together, the bare chest
-    /// reads through the cups of the covered one.</summary>
-    private static int Showing(ModelParts model, BodyRetarget.SkinVariants? options)
-        => options is null ? ChestRender.BustShowing(model)
-            : Math.Max(ChestRender.BustShowing(BodyRetarget.Without(model, options.Bare)),
-                       ChestRender.BustShowing(BodyRetarget.Without(model, options.Covered)));
+    /// <summary>The most a model shows with either of its switched skins drawn alone, and the model drawn so: drawn
+    /// together, the bare chest reads through the cups of the covered one.</summary>
+    private static (int Shown, ModelParts Drawn) Showing(ModelParts model, BodyRetarget.SkinVariants? options)
+    {
+        if (options is null) return (ChestRender.BustShowing(model), model);
+        ModelParts one = BodyRetarget.Without(model, options.Bare), other = BodyRetarget.Without(model, options.Covered);
+        int first = ChestRender.BustShowing(one), second = ChestRender.BustShowing(other);
+        return first >= second ? (first, one) : (second, other);
+    }
 
     private static ModelParts Read(byte[] model) => ModelPartReader.Read(model) ?? throw new InvalidDataException("unreadable model");
 
