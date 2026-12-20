@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Proteus.Services;
+using Xunit;
+
+namespace Proteus.Tests;
+
+/// <summary>What <see cref="ClothRender"/> counts, on flat squares of skin and cloth seen from the front, and where
+/// <see cref="ThighPose"/> carries a leg.</summary>
+public class ClothRenderTests
+{
+    private const string SkinMaterial = "/mt_c0201b0001_bibo.mtrl";
+    private const string ClothMaterial = "/mt_c0201e6255_dwn_a.mtrl";
+
+    private static readonly ClothRender.Camera Front = new(Vector3.Zero, 0.17f, 0f);
+
+    /// <summary>Squares facing the front, each of a half-width at a depth, wound to face the camera or away from it.</summary>
+    private static ModelParts Squares(params (string Material, float Half, float Z, bool Faces)[] squares)
+    {
+        var positions = new List<float>();
+        var parts = new List<ModelPart>();
+        foreach (var (material, h, z, faces) in squares)
+        {
+            int b = positions.Count / 3;
+            positions.AddRange([-h, -h, z, h, -h, z, h, h, z, -h, h, z]);
+            parts.Add(new ModelPart
+            {
+                Mesh = parts.Count, Submesh = 0, Island = -1, Label = $"{parts.Count + 1}.1", Material = material,
+                Triangles = faces ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2],
+                Ordinals = [0, 1], AttributeMask = 0, Min = new Vector3(-h, -h, z), Max = new Vector3(h, h, z), Toggleable = true,
+            });
+        }
+        return new ModelParts
+        {
+            Positions = [.. positions],
+            Normals = new float[positions.Count],
+            MeshSpans = [],
+            Parts = parts,
+            AttributeNames = [],
+            Min = default,
+            Max = default,
+            ShatteredSubmeshes = new Dictionary<string, int>(),
+        };
+    }
+
+    private static (int Over, int Through) Count(ModelParts model)
+    {
+        var view = ClothRender.Draw(model, Front, clothBeneath: true);
+        return (ClothRender.Over(view).Count(), ClothRender.Through(view).Count());
+    }
+
+    [Fact]
+    public void Cloth_laid_over_the_skin_shows_none_of_it()
+        => Assert.Equal((0, 0), Count(Squares((SkinMaterial, 0.05f, 0f, true), (ClothMaterial, 0.03f, 0.002f, true))));
+
+    [Fact]
+    public void Skin_risen_over_the_cloth_is_counted_by_its_area()
+    {
+        // 40 mm of skin 2 mm before the cloth, at 0.94 mm a pixel: about 42 pixels a side, too wide for any of it to
+        // have cloth near on every side, so it does not read as showing through.
+        var (over, through) = Count(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.02f, 0.002f, true)));
+        Assert.InRange(over, 1700, 1900);
+        Assert.Equal(0, through);
+    }
+
+    [Fact]
+    public void A_spot_of_skin_through_the_cloth_reads_both_ways()
+    {
+        var (over, through) = Count(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true)));
+        Assert.InRange(over, 50, 100);
+        Assert.Equal(over, through);
+    }
+
+    [Fact]
+    public void Cloth_far_behind_the_skin_is_another_fold_of_the_body()
+        => Assert.Equal(0, Count(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.02f, 0.02f, true))).Over);
+
+    [Fact]
+    public void Cloth_wound_away_from_the_camera_is_not_under_the_skin()
+        => Assert.Equal(0, Count(Squares((ClothMaterial, 0.05f, 0f, false), (SkinMaterial, 0.02f, 0.002f, true))).Over);
+
+    /// <summary>One vertex on the hips and one on each thigh, 30 cm below hips placed from a crotch at 0.8 m.</summary>
+    private static (ModelParts Model, XivLiveMesh.SkinnedMesh Skin, BodyRetarget.CrotchAnchor Crotch) Legs()
+    {
+        var model = new ModelParts
+        {
+            Positions = [0f, 1f, 0f, 0.09f, 0.58f, 0f, -0.09f, 0.58f, 0f],
+            Normals = new float[9],
+            MeshSpans = [],
+            Parts = [],
+            AttributeNames = [],
+            Min = default,
+            Max = default,
+            ShatteredSubmeshes = new Dictionary<string, int>(),
+        };
+        return (model, SyntheticSkeleton.Leaning("j_kosi", "j_asi_a_l", "j_asi_a_r"),
+                new BodyRetarget.CrotchAnchor(0.8f, 0f, 1f, new Vector3(0f, 0.8f, 0f)));
+    }
+
+    private static Vector3 At(ModelParts model, int v) => ClothRender.At(model, v);
+
+    [Fact]
+    public void A_standing_pose_is_the_model_itself()
+    {
+        var (model, skin, crotch) = Legs();
+        Assert.Same(model, ThighPose.Turn(model, skin, crotch, new ThighPose.Pose("stand", 0f, 0f, 0f, 0f)));
+    }
+
+    [Fact]
+    public void A_thigh_bends_forward_and_spreads_outward_about_its_hip_and_the_hips_stay()
+    {
+        var (model, skin, crotch) = Legs();
+        var forward = ThighPose.Turn(model, skin, crotch, new ThighPose.Pose("", 90f, 0f, 0f, 90f));
+        Assert.Equal(At(model, 0), At(forward, 0));
+        // The left thigh, bent forward a quarter turn, lies level with its hip, 30 cm before it.
+        Assert.True(Vector3.Distance(At(forward, 1), new Vector3(0.09f, 0.88f, 0.30f)) < 1e-4f, At(forward, 1).ToString());
+        // The right one, spread a quarter turn, lies level with its hip, 30 cm out to its own side.
+        Assert.True(Vector3.Distance(At(forward, 2), new Vector3(-0.39f, 0.88f, 0f)) < 1e-4f, At(forward, 2).ToString());
+        Assert.NotSame(model.Positions, forward.Positions);
+    }
+
+    [Fact]
+    public void A_seated_pose_opens_the_knees()
+    {
+        var (model, skin, crotch) = Legs();
+        var knee = At(ThighPose.Turn(model, skin, crotch, new ThighPose.Pose("sit", 80f, 20f, 80f, 20f)), 1);
+        Assert.True(knee.X > 0.18f && knee.Z > 0.25f, knee.ToString());
+    }
+}
