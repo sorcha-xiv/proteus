@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using Proteus.Services;
 using Xunit;
 using Xunit.Abstractions;
@@ -19,9 +21,11 @@ namespace Proteus.Tests;
 /// fits Sorcha installed and Proteus's backups are left out. A top the refit refuses (not made on Rue+, or a size it
 /// cannot tell) is listed, not failed.
 /// <para/>
-/// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>corpus.tsv</c>, one line per fit, to compare two runs by,
-/// and one picture per top: its author's model on Rue+ above its fit onto each chest, since a count cannot tell a
-/// nipple pressed into a pit or a breast the cloth left bare. <c>PROTEUS_CORPUS_MODS</c> keeps only some tops.
+/// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>corpus.tsv</c>, one line per fit, to compare two runs by
+/// (what shows, a hash of the fitted model that tells whether a change to the refit moved anything, and where the
+/// refit's seconds went), and one picture per top: its author's model on Rue+ above its fit onto each chest, since a
+/// count cannot tell a nipple pressed into a pit or a breast the cloth left bare. <c>PROTEUS_CORPUS_MODS</c> keeps only
+/// some tops; <c>PROTEUS_CORPUS_PARALLEL</c> sets how many fits run at once.
 /// <para/>
 /// The tuned cases each fixed one outfit and measured it with the press's own reading, which could not see what it
 /// missed: "[Adonis] Justice - Lotus Dust" onto Puffy+Buff read clean and showed the areola's rim through the cloth in
@@ -49,33 +53,51 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
         var files = Corpus().ToList();
         output.WriteLine($"{files.Count} Rue+ tops in {files.Select(f => f.Mod).Distinct().Count()} mods");
 
-        // A refit runs on one thread and some take minutes, so half the processors refit at once: a top's chests
-        // together (its fits are then at hand for its picture), as many tops as that leaves room for. Tops are handed
-        // out one by one: a mod's tops sit together and cost alike, so equal shares of the list would finish far apart.
-        var rows = Partitioner.Create(files, loadBalance: true).AsParallel().AsOrdered()
-            .WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount / 2 / chests.Count)).SelectMany(file =>
+        // A refit runs on one thread and some take minutes, so the fits are one queue, handed out one by one: a top's
+        // chests cost unlike (a proud one up to several times the flat one), and a mod's tops sit together and cost
+        // alike, so shares of the list would leave threads idle. A top's picture is drawn by the last of its fits to
+        // end, and its models are let go then.
+        var made = files.Select(file => new Lazy<Made>(() =>
         {
-            var made = Read(File.ReadAllBytes(file.Path));
-            var options = BodyRetarget.SwitchedSkin(made, "_top");
-            var author = Showing(made, options);
-            var fits = chests.AsParallel().AsOrdered().WithDegreeOfParallelism(chests.Count).Select(chest =>
+            var model = Read(File.ReadAllBytes(file.Path));
+            var options = BodyRetarget.SwitchedSkin(model, "_top");
+            var author = Showing(model, options);
+            return new Made(options, author.Shown, author.Drawn);
+        })).ToArray();
+        var fits = files.Select(_ => new (Row Row, ModelParts? Drawn)[chests.Count]).ToArray();
+        int[] left = [.. files.Select(_ => chests.Count)];
+        Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, files.Count * chests.Count), EnumerablePartitionerOptions.NoBuffering),
+                         new ParallelOptions { MaxDegreeOfParallelism = AtOnce() }, job =>
+        {
+            int top = job / chests.Count, size = job % chests.Count;
+            var (file, chest, author) = (files[top], chests[size], made[top].Value);
+            var request = new SingleRefit.Request(file.Path, "_top", "0201", source, null, null, target, chest.Rel, null,
+                                                  TargetLegs: genA.Rel, SourceHint: SingleRefitSweepLocalTests.Hint(file.Rel));
+            SingleRefit.Outcome outcome;
+            var stages = new List<string>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
             {
-                var request = new SingleRefit.Request(file.Path, "_top", "0201", source, null, null, target, chest.Rel, null,
-                                                      TargetLegs: genA.Rel, SourceHint: SingleRefitSweepLocalTests.Hint(file.Rel));
-                SingleRefit.Outcome outcome;
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                try { outcome = SingleRefit.Run(request, null); }
-                catch (Exception ex) { outcome = new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"); }
-                double seconds = clock.Elapsed.TotalSeconds;
-                (int Shown, ModelParts Drawn)? fit = outcome.Model is { } bytes ? Showing(Read(bytes), options) : null;
-                return (Row: new Row(file, chest.FullLabel.Split('·').Last().Trim(), fit?.Shown, author.Shown, seconds, outcome.Message),
-                        fit?.Drawn);
-            }).ToList();
+                outcome = SingleRefit.Run(request, null, line =>
+                {
+                    if (!line.Contains(" timing (s): ", StringComparison.Ordinal)) return;
+                    lock (stages) stages.Add(line);
+                });
+            }
+            catch (Exception ex) { outcome = new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"); }
+            double seconds = clock.Elapsed.TotalSeconds;
+            (int Shown, ModelParts Drawn)? fit = outcome.Model is { } bytes ? Showing(Read(bytes), author.Options) : null;
+            string hash = outcome.Model is { } fitted ? Convert.ToHexString(SHA256.HashData(fitted))[..12] : string.Empty;
+            fits[top][size] = (new Row(file, chest.FullLabel.Split('·').Last().Trim(), fit?.Shown, author.Shown, seconds,
+                                       outcome.Message, hash, string.Join(" | ", stages)), fit?.Drawn);
+            if (Interlocked.Decrement(ref left[top]) > 0) return;
             // Failing tops sort first in the folder.
-            ChestRender.Write([author.Drawn, .. fits.Select(f => f.Drawn)], (fits.Any(f => f.Row.Fails) ? "FAIL-" : "")
+            ChestRender.Write([author.Drawn, .. fits[top].Select(f => f.Drawn)], (fits[top].Any(f => f.Row.Fails) ? "FAIL-" : "")
                 + $"{Safe(file.Mod)}-{Safe(SingleRefitSweepLocalTests.Option(file.Rel))}-{System.IO.Path.GetFileNameWithoutExtension(file.Path)}");
-            return fits.Select(f => f.Row);
-        }).ToList();
+            for (int k = 0; k < chests.Count; k++) fits[top][k].Drawn = null;
+            made[top] = null!;
+        });
+        var rows = fits.SelectMany(top => top.Select(f => f.Row)).ToList();
 
         var failed = new List<string>();
         foreach (var row in rows)
@@ -96,8 +118,9 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
             Directory.CreateDirectory(folder);
             File.WriteAllLines(System.IO.Path.Combine(folder, "corpus.tsv"), rows.Select(r => string.Join('\t',
                 r.Result, r.File.Mod, r.File.Rel, r.Chest, r.Shown, r.Author,
-                r.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), r.Message.ReplaceLineEndings(" ").Replace('\t', ' ')))
-                .Prepend("result\tmod\tfile\tchest\tshown\tauthor\tseconds\tmessage"));
+                r.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), r.Message.ReplaceLineEndings(" ").Replace('\t', ' '),
+                r.Hash, r.Stages))
+                .Prepend("result\tmod\tfile\tchest\tshown\tauthor\tseconds\tmessage\thash\tstages"));
         }
         Assert.True(fitted > 0, "no Rue+ top was refitted");
         Assert.True(failed.Count == 0, "skin shows through the cloth near the nipples:\n" + string.Join("\n", failed));
@@ -105,9 +128,19 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
 
     private sealed record Top(string Mod, string Rel, string Path);
 
-    /// <summary>One top onto one chest: the skin it shows (null when the refit refused it) beside its author's, and how
-    /// long the refit took while the others ran.</summary>
-    private sealed record Row(Top File, string Chest, int? Shown, int Author, double Seconds, string Message)
+    /// <summary>A top as its author made it: its switched skins, the skin it shows on Rue+, and the model drawn so.</summary>
+    private sealed record Made(BodyRetarget.SkinVariants? Options, int Shown, ModelParts Drawn);
+
+    /// <summary>How many fits run at once: <c>PROTEUS_CORPUS_PARALLEL</c>, or three quarters of the processors.</summary>
+    private static int AtOnce()
+        => int.TryParse(Environment.GetEnvironmentVariable("PROTEUS_CORPUS_PARALLEL"), out int asked) && asked > 0
+            ? asked : Math.Max(1, Environment.ProcessorCount * 3 / 4);
+
+    /// <summary>One top onto one chest: the skin it shows (null when the refit refused it) beside its author's, how
+    /// long the refit took while the others ran, the start of the fitted model's SHA-256 (empty when refused) and the
+    /// refit's own account of its stages.</summary>
+    private sealed record Row(Top File, string Chest, int? Shown, int Author, double Seconds, string Message, string Hash,
+                              string Stages)
     {
         public bool Fails => Shown > Author + Tolerance;
         public string Result => Shown is null ? "refused" : Fails ? "FAIL" : "ok";
