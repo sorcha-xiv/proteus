@@ -57,7 +57,7 @@ public class BodyModCacheEntry
 /// (see <see cref="ConfigSaveScheduler"/>). Inside the gate: no I/O, no waiting, no IPC, no logging.
 /// </summary>
 [Serializable]
-public class Configuration : IPluginConfiguration
+public partial class Configuration : IPluginConfiguration
 {
     /// <summary>Held by a save while it serialises, and by a worker while it changes a collection in place.</summary>
     [JsonIgnore] internal object Gate { get; } = new();
@@ -601,6 +601,7 @@ public class Configuration : IPluginConfiguration
     public void Initialize(IDalamudPluginInterface pluginInterface)
     {
         Migrate();
+        ApplySorchaBuildDefaults();
         pluginInterface.SavePluginConfig(this);
     }
 
