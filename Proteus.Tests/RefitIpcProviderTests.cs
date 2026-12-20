@@ -54,13 +54,13 @@ public sealed class RefitIpcProviderTests : IDisposable
         public Func<int, (string, string, byte[]?)>? ResultFunc;
         public Func<int, bool>? CancelFunc;
 
-        public Gates()
+        public Gates(string prefix = "Proteus.Refit.")
         {
-            Pi.GetIpcProvider<(int, int)>("Proteus.Refit.ApiVersion").Returns(Version);
-            Pi.GetIpcProvider<string, string, string, List<(string, string, string, string)>>("Proteus.Refit.ListSizes").Returns(Sizes);
-            Pi.GetIpcProvider<string, (int, string)>("Proteus.Refit.Start").Returns(Start);
-            Pi.GetIpcProvider<int, (string, string, byte[]?)>("Proteus.Refit.Result").Returns(Result);
-            Pi.GetIpcProvider<int, bool>("Proteus.Refit.Cancel").Returns(Cancel);
+            Pi.GetIpcProvider<(int, int)>(prefix + "ApiVersion").Returns(Version);
+            Pi.GetIpcProvider<string, string, string, List<(string, string, string, string)>>(prefix + "ListSizes").Returns(Sizes);
+            Pi.GetIpcProvider<string, (int, string)>(prefix + "Start").Returns(Start);
+            Pi.GetIpcProvider<int, (string, string, byte[]?)>(prefix + "Result").Returns(Result);
+            Pi.GetIpcProvider<int, bool>(prefix + "Cancel").Returns(Cancel);
             Version.RegisterFunc(Arg.Do<Func<(int, int)>>(f => VersionFunc = f));
             Sizes.RegisterFunc(Arg.Do<Func<string, string, string, List<(string, string, string, string)>>>(f => SizesFunc = f));
             Start.RegisterFunc(Arg.Do<Func<string, (int, string)>>(f => StartFunc = f));
@@ -90,6 +90,17 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
+        Assert.Equal((1, 15), g.VersionFunc!());
+    }
+
+    [Fact]
+    public void Sorcha_Refit_serves_the_same_labels_under_its_own_prefix()
+    {
+        var g = new Gates("SorchaRefit.");
+        _ = new RefitIpcProvider(g.Pi, Refitted, _ => { }, () => true, Substitute.For<IPluginLog>(), "SorchaRefit.");
+
+        Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
+                     g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
         Assert.Equal((1, 15), g.VersionFunc!());
     }
 
