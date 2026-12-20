@@ -93,6 +93,7 @@ internal static partial class SingleRefit
         bool male = BodySizeCatalog.IsMaleRace(request.Race);
         ushort? race = RefitCore.RaceNumber(request.Race);
         bool acrossBodies = !SameFolder(request.SourceBody, request.TargetBody);
+        var times = new StageTimes();
         var dst = BodySizeCatalog.Read(request.TargetBody);
         var src = acrossBodies ? BodySizeCatalog.Read(request.SourceBody) : dst;
 
@@ -104,6 +105,7 @@ internal static partial class SingleRefit
 
         if (Find(dst, slot, request.TargetSize, request.TargetSelected) is not { } to)
             return new Outcome(null, $"The target body has no {slot} size \"{request.TargetSize}\".");
+        times.Lap("read");
 
         BodyOption from;
         string how;
@@ -121,6 +123,7 @@ internal static partial class SingleRefit
                                          $"({reading}); name it.");
             (from, how) = (best, reading);
         }
+        times.Lap("made on");
         cancel.ThrowIfCancellationRequested();
 
         var sourceMask = RefitCore.MaskOf(src.ModRoot, src, slot, request.SourceSelected, race);
@@ -129,6 +132,7 @@ internal static partial class SingleRefit
                                    targetMask?.Onto(to), uvRemap, out var pair) is { } pairRefusal)
             return new Outcome(null, pairRefusal);
         List<BodyRetarget.SlotPair> pairs = [pair];
+        times.Lap("pair");
         cancel.ThrowIfCancellationRequested();
 
         string hips = string.Empty;
@@ -137,6 +141,7 @@ internal static partial class SingleRefit
             if (Find(dst, "_dwn", legsRel, request.TargetSelected) is not { } legsTo)
                 return new Outcome(null, $"The target body has no _dwn size \"{legsRel}\".");
             hips = Hips(request, src, dst, garment, garmentBytes, legsTo, male, race, uvRemap, pairs);
+            times.Lap("hips");
             cancel.ThrowIfCancellationRequested();
         }
 
@@ -150,29 +155,41 @@ internal static partial class SingleRefit
                                  acrossBodies: acrossBodies, clearBody: variants != null && (variants.Cutout || slot == "_dwn"),
                                  cutHidden: true, keepShape: keepShape, log: log, nippleMargin: nippleMargin, variants: variants);
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
+        times.Lap("plan");
 
         // Coarse cloth can still show a nipple the margin flattened: once, flatten it by what still shows and a little more.
-        // A tip the smoothing could not move at all is left to the skin press; a wider margin moves it no more.
+        // A tip the smoothing could not move at all is left to the skin press; a wider margin moves it no more. Nor does
+        // it once every smoothed side has lost its whole nipple: the second plan would be the first over again.
         string nipples = string.Empty;
         float through = planned.Report.Smoothed > 0 ? NippleThrough(planned, variants) : 0f;
+        times.Lap("nipple check");
         if (through > NippleRetryFloor)
         {
-            cancel.ThrowIfCancellationRequested();
-            var again = PlanAt(BodyRetarget.RefitIpcNippleMargin + through + NippleRetryExtra);
-            float after = NippleThrough(again, variants);
-            log?.Invoke($"refit nipple retry: {through * 1000:0.0} mm through -> {after * 1000:0.0} mm");
-            if (after < through)
-            {
-                planned = again;
-                nipples = after > NippleRetryFloor
-                    ? $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over " +
-                      $"them, then {after * 1000:0.0} mm."
-                    : $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over them.";
-            }
+            nipples = $" Skin showed {through * 1000:0.0} mm through the cloth over the nipples.";
+            if (planned.Report.NippleMarginSpent)
+                log?.Invoke($"refit nipple retry: left out at {through * 1000:0.0} mm through, each smoothed nipple is " +
+                            "already taken off whole");
             else
-                nipples = $" Skin showed {through * 1000:0.0} mm through the cloth over the nipples.";
+            {
+                cancel.ThrowIfCancellationRequested();
+                var again = PlanAt(BodyRetarget.RefitIpcNippleMargin + through + NippleRetryExtra);
+                float after = NippleThrough(again, variants);
+                times.Lap("retry");
+                log?.Invoke($"refit nipple retry: {through * 1000:0.0} mm through -> {after * 1000:0.0} mm");
+                if (after < through)
+                {
+                    planned = again;
+                    nipples = after > NippleRetryFloor
+                        ? $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over " +
+                          $"them, then {after * 1000:0.0} mm."
+                        : $" The nipples were flattened further: skin showed {through * 1000:0.0} mm through the cloth over them.";
+                }
+            }
         }
-        return Delivered(planned, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}", log, variants);
+        var delivered = Delivered(planned, $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}{nipples}", log, variants);
+        times.Lap("press");
+        log?.Invoke($"refit timing (s): {times}");
+        return delivered;
     }
 
     /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its skin pressed
