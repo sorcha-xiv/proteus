@@ -23,6 +23,7 @@ updates:
       - "/Proteus"
       - "/Proteus.Refit"
       - "/Proteus.Tests"
+      - "/SorchaRefit"
       - "/XivLiveMesh"
     target-branch: "test"
     schedule:
