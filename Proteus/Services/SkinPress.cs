@@ -183,7 +183,7 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
     private static float Showing(ModelParts parts, bool fine, IReadOnlyList<Vector3>? nipples, BodyRetarget.SkinVariants? variants)
     {
         float detail = variants == null ? 0f : VariantClearance.Measure(parts, variants);
-        var skin = FacePoke.SkinOf(parts, interior: variants is { Cutout: false });
+        var skin = variants == null && fine ? FineSkin(parts, nipples) : FacePoke.SkinOf(parts, interior: variants is { Cutout: false });
         return FacePoke.Find(FacePoke.ClothOf(parts), skin, whole: true, nipples, small: fine).Select(p => p.Depth)
                        .Where(d => !fine || variants != null || d <= FacePoke.SmallReach).Append(detail).Max();
     }
@@ -199,7 +199,9 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
         float before = variants != null ? VariantClearance.Measure(parts, variants, press) : 0f;
         // Clear a buried detail first. Pulling whole triangle edges after the points it crosses
         // while it is still buried can fold the skin around the detail.
-        var skin = FacePoke.SkinOf(parts, interior: variants is { Cutout: false } && before < FineFloor);
+        var skin = variants == null && fine
+            ? FineSkin(parts, nipples)
+            : FacePoke.SkinOf(parts, interior: variants is { Cutout: false } && before < FineFloor);
         foreach (var through in FacePoke.Through(FacePoke.ClothOf(parts), skin, whole: true, nipples, small: fine))
         {
             IReadOnlyList<(int Skin, float Depth)> points = fine && variants == null
@@ -285,6 +287,19 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
             ? $"skin press ({(variants == null ? "fine" : "switched")}): {moved} skin vertices in by up to {worst * 1000:0.00} mm; skin through {before * 1000:0.00} -> {left * 1000:0.00} mm"
             : $"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> {left * 1000:0.0} mm");
         return (new Pressed(written, moved, worst, left), before);
+    }
+
+    /// <summary>The skin the fine pass reads: its vertices, and by a located nipple the middles of its edges and faces too.
+    /// Coarse cloth laid onto a pressed nipple dimples there, and skin triangles bridging the dimple stand through it
+    /// between corners that do not: "[Pocky] Laced in Leather" onto RueXB+ Puffy+Buff kept 0.2-0.3 mm of skin through
+    /// so, which shows in game. Elsewhere the middles are left out: read over the legs too, they left more skin showing
+    /// through "[HS] Cultist - Rising Star"'s trousers, not less.</summary>
+    private static List<FacePoke.SkinPoint> FineSkin(ModelParts parts, IReadOnlyList<Vector3>? nipples)
+    {
+        if (nipples is not { Count: > 0 }) return FacePoke.SkinOf(parts);
+        return FacePoke.SkinOf(parts, interior: true)
+                       .Where(p => p.B < 0 || nipples.Any(t => Vector3.Distance(t, p.At) <= SingleRefit.NippleReach))
+                       .ToList();
     }
 
     /// <summary>Each skin vertex's group of skin vertices at its place, the skin vertices at a cloth vertex's place, and
