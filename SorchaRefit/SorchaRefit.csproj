@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sorcha Refit: Proteus's body refit IPC (docs/refit-ipc.md) alone, as its own Dalamud plugin, so Sorcha players get
+     the refit beside whatever Proteus they have. It runs Proteus's own refit through Proteus.dll and registers nothing
+     else: no window, command, hook or mod change. Its own internal name keeps Dalamud from treating it as Proteus. -->
+<Project>
+  <!-- Release unless told otherwise, set before the Dalamud SDK props default it to Debug (as in Proteus.csproj). -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Dalamud.NET.Sdk" />
+
+  <PropertyGroup>
+    <Version>$(ProteusVersion)</Version>
+    <IsPackable>false</IsPackable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The shipped manifest (SorchaRefit.json). The listing in Sorcha's repo.json adds the licence line. -->
+    <Name>Sorcha Refit</Name>
+    <Author>Solona, Sorcha</Author>
+    <Punchline>Proteus's body refit for Sorcha's Fit to your body switch</Punchline>
+    <Description>The body refit from Proteus by Solona, on its own, for Sorcha's Fit to your body switch. It has no window or command and changes no mod: it refits a piece of clothing only when Sorcha asks, and Sorcha installs the result as a separate mod. It installs beside Proteus, which you can keep or leave out. On first start it downloads Proteus's body texture maps (about 270 MB).</Description>
+    <ApplicableVersion>any</ApplicableVersion>
+    <DalamudApiLevel>15</DalamudApiLevel>
+    <Tags>sorcha;refit;body;clothing;penumbra</Tags>
+    <CategoryTags>utility</CategoryTags>
+    <IconUrl>https://raw.githubusercontent.com/sorcha-xiv/Sorcha/main/Sorcha/images/icon.png</IconUrl>
+    <RepoUrl>https://github.com/sorcha-xiv/proteus</RepoUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Brings Proteus.dll and its libraries, LICENSE.txt and THIRD_PARTY_NOTICES.txt into the package. -->
+    <ProjectReference Include="..\Proteus\Proteus.csproj" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Dalamud.NET.Sdk" />
+
+</Project>
