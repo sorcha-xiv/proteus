@@ -77,11 +77,13 @@ internal static partial class BodyRetarget
     /// <see cref="RefitIpcNippleMargin"/>); never past the whole nipple. 0 smooths the excess alone.</param>
     /// <param name="tips">Where it goes, the tip of each side standing prouder than the source's, as the new body stood
     /// before, smoothed or not: where cloth may still show one through (see <see cref="Report.NippleTips"/>).</param>
+    /// <param name="shares">Where it goes, the share of its nipple each smoothed side was asked to lose, 1 being the
+    /// whole of it (see <see cref="Report.NippleMarginSpent"/>).</param>
     internal static IReadOnlyList<SlotPair> SmoothCoveredNipples(ModelParts garment, IReadOnlyList<SlotPair> pairs,
                                                                  out int smoothed, Action<string>? log = null,
                                                                  string? swapSlot = null, float[]? garmentUv = null,
                                                                  Action<string>? warn = null, float margin = 0f,
-                                                                 List<Vector3>? tips = null)
+                                                                 List<Vector3>? tips = null, List<float>? shares = null)
     {
         smoothed = 0;
         if (swapSlot != null) return pairs;
@@ -95,7 +97,7 @@ internal static partial class BodyRetarget
             int moved;
             try
             {
-                done = SmoothPair(garment, pair, garmentUv, log, warn ?? log, margin, tips, out moved);
+                done = SmoothPair(garment, pair, garmentUv, log, warn ?? log, margin, tips, shares, out moved);
             }
             catch (Exception ex)
             {
@@ -114,7 +116,8 @@ internal static partial class BodyRetarget
     private readonly record struct NippleSide(Vector3 Tip, float Excess, float Scale);
 
     private static SlotPair? SmoothPair(ModelParts garment, SlotPair pair, float[]? garmentUv, Action<string>? log,
-                                        Action<string>? warn, float margin, List<Vector3>? tips, out int moved)
+                                        Action<string>? warn, float margin, List<Vector3>? tips, List<float>? shares,
+                                        out int moved)
     {
         moved = 0;
         var targetModel = pair.TargetModel!;
@@ -189,6 +192,7 @@ internal static partial class BodyRetarget
         log?.Invoke($"refit nipple smooth: {pair.Slot} covered {coveredCount} of the new body's vertices, moved {moved}, "
                   + $"up to {delta.Max(d => d.Length()) * 1000:0.##} mm");
         tips?.AddRange(sides.Values.Where(s => s.Scale > 0f).Select(s => s.Tip));
+        shares?.AddRange(sides.Values.Where(s => s.Scale > 0f).Select(s => s.Scale));
         return pair with
         {
             TargetModel = bytes,
