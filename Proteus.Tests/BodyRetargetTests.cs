@@ -1319,6 +1319,36 @@ public partial class BodyRetargetTests
     }
 
     /// <summary>
+    /// A folded corner standing clear of the skin gives up no more than <see cref="BodyRetarget.UnfoldGiveUpReach"/> of
+    /// its movement. Taken all the way to the smoothed movement where that lies tens of millimetres off, the corners of a
+    /// panel spanning the cleavage dragged their neighbours into folds of their own and the panel came out crumpled.
+    /// </summary>
+    [Fact]
+    public void Giving_up_a_fold_clear_of_the_skin_moves_no_corner_past_its_reach()
+    {
+        var quad = Quad(0.01f);
+        var sets = BodyRetarget.Sets.From(quad);
+
+        // Corner 1 dragged 28 mm across the diagonal: clearing that fold needs far more than the reach.
+        var delta = new SecondSkinWriter.Vec3[sets.NodeCount];
+        delta[sets.NodeOf[1]] = new SecondSkinWriter.Vec3(-0.02f, 0.02f, 0f);
+        var start = (SecondSkinWriter.Vec3[])delta.Clone();
+        var flagged = new bool[sets.NodeCount];
+        int before = FoldedVia(quad, delta, sets, flagged);
+        Assert.True(before > 0, "the hand-made delta should have turned a triangle over");
+
+        int left = BodyRetarget.GiveUpFolds(sets, delta, new bool[sets.NodeCount], flagged, before, standsOff: _ => true);
+
+        Assert.True(left <= before, $"the give-up left {left} folds where the relax had {before}");
+        for (int n = 0; n < sets.NodeCount; n++)
+        {
+            float moved = Vector3.Distance(new Vector3(delta[n].X, delta[n].Y, delta[n].Z),
+                                           new Vector3(start[n].X, start[n].Y, start[n].Z));
+            Assert.True(moved <= BodyRetarget.UnfoldGiveUpReach + 1e-6f, $"node {n} gave up {moved * 1000:F2} mm");
+        }
+    }
+
+    /// <summary>
     /// A held corner of a fold stays where the user left it. The give-up takes a corner toward the movement around it,
     /// and a held point's own movement is none, so without the hold it is dragged after its moving neighbours.
     /// </summary>
