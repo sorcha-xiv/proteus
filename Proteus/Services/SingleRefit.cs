@@ -97,8 +97,10 @@ internal static partial class SingleRefit
     /// <summary>The refit. Seconds to minutes of work: never on the framework thread. <paramref name="cancel"/> is read
     /// between its stages (source size, body pairs, hips, plan), as the automatic refit reads its token, and throws
     /// <see cref="OperationCanceledException"/>; a plan already under way runs to its end.</summary>
+    /// <param name="trace">Each solve stage's moves, as <see cref="BodyRetarget.Solve"/> gives them, for every plan the
+    /// refit makes; null skips the copies.</param>
     internal static Outcome Run(Request request, UVRemapService? uvRemap, Action<string>? log = null,
-                                CancellationToken cancel = default)
+                                CancellationToken cancel = default, Action<string, SecondSkinWriter.Vec3[]>? trace = null)
     {
         if (Refusal(request) is { } refusal) return new Outcome(null, refusal);
         cancel.ThrowIfCancellationRequested();
@@ -169,7 +171,8 @@ internal static partial class SingleRefit
         BodyRetarget.Planned PlanAt(float nippleMargin)
             => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: variants is null,
                                  acrossBodies: acrossBodies, clearBody: variants != null && (variants.Cutout || slot == "_dwn"),
-                                 cutHidden: true, keepShape: keepShape, log: log, nippleMargin: nippleMargin, variants: variants);
+                                 cutHidden: true, keepShape: keepShape, log: log, nippleMargin: nippleMargin, variants: variants,
+                                 trace: trace);
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
         times.Lap("plan");
 
