@@ -55,7 +55,8 @@ internal static partial class BodyRetarget
     /// <summary>A thigh band reaches at least this far off the midline (12 cm, at the reference height).</summary>
     internal const float CrotchBandReach = 0.12f;
 
-    /// <summary>The share of its leg weight cloth keeps where the ease is whole (10%): "almost away".</summary>
+    /// <summary>The share of its leg weight cloth keeps where the ease is whole (10%): "almost away". Never less than its
+    /// author gave it (see <see cref="EaseCrotch"/>).</summary>
     internal const float CrotchLegKept = 0.1f;
 
     /// <summary>The crotch height every extent above is measured at (0.80 m): a Midlander woman's. Smaller and larger
@@ -233,7 +234,8 @@ internal static partial class BodyRetarget
 
     /// <summary>
     /// One vertex's influences with its legs eased off by <paramref name="strength"/>: every leg bone scaled by
-    /// <c>1 - (1 - <see cref="CrotchLegKept"/>) * strength</c>, and what they lose given to the hips (<c>j_kosi</c>) —
+    /// <c>1 - (1 - <see cref="CrotchLegKept"/>) * strength</c>, or less so to keep <paramref name="keepLegs"/>, and
+    /// what they lose given to the hips (<c>j_kosi</c>) —
     /// not to the vertex's other body bones in proportion, which would feed the buttocks' and genitals' physics and set
     /// the cloth swinging. A rig without <c>j_kosi</c> shares it over the vertex's other body bones after all. The
     /// garment's own bones are kept exactly.
@@ -241,14 +243,16 @@ internal static partial class BodyRetarget
     /// No more influences come out than went in, or four: over that, the smallest body influences go, a left one with its
     /// right twin when they tie, so a gusset never comes out leaning to the leg the writer happened to keep.
     /// </summary>
+    /// <param name="keepLegs">Leg weight the vertex keeps at least, in <paramref name="now"/>'s units.</param>
     /// <returns>Null when there is nothing to ease, or nothing to give the legs' weight to.</returns>
     internal static (string Bone, float W)[]? EaseLegs(IReadOnlyList<(string Bone, float W)> now, float strength,
-                                                       IReadOnlySet<string> bodyBones)
+                                                       IReadOnlySet<string> bodyBones, float keepLegs = 0f)
     {
         if (strength <= 0f) return null;
         float legs = now.Where(i => IsLegBone(i.Bone)).Sum(i => i.W);
         if (legs <= 1e-6f) return null;
-        float f = 1f - (1f - CrotchLegKept) * Math.Clamp(strength, 0f, 1f);
+        float f = MathF.Max(1f - (1f - CrotchLegKept) * Math.Clamp(strength, 0f, 1f), keepLegs / legs);
+        if (f >= 1f - 1e-4f) return null;
         float give = legs * (1f - f);
 
         var w = new Dictionary<string, float>(StringComparer.Ordinal);
@@ -293,7 +297,8 @@ internal static partial class BodyRetarget
 
     /// <summary>
     /// Ease the legs' weights almost off cloth that passes between them — panties, a thong, a leotard's crotch — so that
-    /// spreading the legs no longer pulls the cloth with them, each side after its own thigh.
+    /// spreading the legs no longer pulls the cloth with them, each side after its own thigh. Only the leg weight the new
+    /// body gives it beyond its author's share: a vertex never keeps less of the legs than its author rigged it to.
     /// <para/>
     /// The garment passes between the legs when cloth its author rigged to the legs lies on the new skin (within
     /// <see cref="CrotchSeedReach"/>) at the new body's crotch (within <see cref="CrotchAnchorReach"/> of
@@ -310,7 +315,10 @@ internal static partial class BodyRetarget
     /// The one deliberate exception to the skin hug (<see cref="FollowBodyNearSkin"/>), which rigs cloth lying on the skin
     /// as the skin so the two move together: here the cloth follows the pelvis while the skin beneath it follows the
     /// legs, and with the legs spread wide some crotch skin may show at the gusset's edges. Chosen over cloth that
-    /// stretches with the thighs; the skin is not eased and no clearance is attempted. Behind the crotch the ease fades
+    /// stretches with the thighs; the skin is not eased and no clearance is attempted. An author who rigged the gusset to
+    /// the thighs like the skin chose the stretch instead, and keeps it: on a body whose crotch skin follows the thighs
+    /// (RueXB+), that gusset held on the hips let the skin come up through its front as soon as the legs moved. Behind
+    /// the crotch the ease fades
     /// out (<see cref="CrotchBackFade"/>), so the seat of a brief stays on the buttocks it sits over.
     /// </summary>
     /// <param name="result">New weights per vertex, null where the author's stand. Updated in place.</param>
@@ -327,6 +335,14 @@ internal static partial class BodyRetarget
         List<(string Bone, float W)> Now(int v) => result[v] is { } w ? [.. w] : Influences(own, v);
         bool Free(int v) => held == null || !held.Contains(v);
         var cloth = ClothVertices(model);
+        // The author's share of leg weight, in the weights' current total: an author who rigged the gusset to the thighs
+        // like the skin under it made it stretch with them, and held on the hips it lets that skin come up through it.
+        float AuthoredLegs(int v)
+        {
+            var authored = Influences(own, v);
+            float total = authored.Sum(i => i.W);
+            return total <= 1e-6f ? 0f : authored.Where(i => IsLegBone(i.Bone)).Sum(i => i.W) / total * Now(v).Sum(i => i.W);
+        }
 
         // Gloves, shoes, a hat, a top: no cloth on a thigh, nothing to look for — and no crotch search, on every refit.
         var thighs = cloth.Where(v => Free(v) && legFill[v] == null)
@@ -466,7 +482,7 @@ internal static partial class BodyRetarget
         {
             if (!Free(v) || legFill[v] != null || vetoed.ContainsKey(piece[v])) continue;
             float s = whole.TryGetValue(v, out float ws) ? ws : CrotchStrength(At(v), a);
-            if (s <= 0f || EaseLegs(Now(v), s, bodyBones) is not { } w) continue;
+            if (s <= 0f || EaseLegs(Now(v), s, bodyBones, AuthoredLegs(v)) is not { } w) continue;
             if (result[v] == null) added++;
             result[v] = w;
             eased++;
