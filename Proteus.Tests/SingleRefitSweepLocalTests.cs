@@ -198,8 +198,11 @@ public partial class SingleRefitSweepLocalTests(ITestOutputHelper output)
 
     /// <summary>The size word after "rue" in an option's folder, as Sorcha's hint reads a mod's own size name; none when
     /// no size word follows ("rue wc").</summary>
-    internal static string? Hint(string rel)
-        => System.Text.RegularExpressions.Regex.Match(Option(rel), @"rue\+?[\s_-]*(xxs|xs|s|m|l|xl|xxl|small|medium|large)(?![\p{L}\p{N}])",
+    internal static string? Hint(string rel) => SizeWord(Option(rel));
+
+    /// <summary>The size word right after "rue" in a text, else none.</summary>
+    internal static string? SizeWord(string text)
+        => System.Text.RegularExpressions.Regex.Match(text, @"rue\+?[\s_-]*(xxs|xs|s|m|l|xl|xxl|small|medium|large)(?![\p{L}\p{N}])",
                                                       System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
             ? m.Groups[1].Value
             : null;
