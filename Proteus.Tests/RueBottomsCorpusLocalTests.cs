@@ -54,7 +54,7 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
             },
             AuthorShown = author => author.Look.Shown.Max(),
             Request = (file, size) => new SingleRefit.Request(file.Path, "_dwn", "0201", source, null, null, target, size.Rel, null,
-                                                              SourceHint: SingleRefitSweepLocalTests.Hint(file.Rel)),
+                                                              SourceHint: file.Hint),
             Fit = (author, bytes) => Showing(bytes, author.Options, draw),
             Read = (author, fit) =>
             {
