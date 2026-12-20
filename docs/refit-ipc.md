@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 16)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 17)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -26,8 +26,9 @@ paired full torsos and legs. Version 1.12 reduces folds on these shapes during l
 corrections. Version 1.13 presses skin around proud nipples more completely. Version 1.14 leaves the crotch of panties
 on the legs as far as their author rigged it. Version 1.15 draws a nipple far prouder than the garment's body pressed
 flat under the cloth instead of leaving a hole there. Version 1.16 refits a piece on an accessory slot that lies on the
-skin, such as a tattoo carried by a ring. Callers can record the version with each model and refit it when
-the minor increases.
+skin, such as a tattoo carried by a ring. Version 1.17 presses skin standing out where coarse cloth bends over the
+body, between its faces, as at a nipple under a loose dress. Callers can record the version with each model and refit
+it when the minor increases.
 
 ## Calls
 
