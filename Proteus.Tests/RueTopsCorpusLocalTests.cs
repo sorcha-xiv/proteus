@@ -51,7 +51,7 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
             },
             AuthorShown = author => author.Model.Shown,
             Request = (file, chest) => new SingleRefit.Request(file.Path, "_top", "0201", source, null, null, target, chest.Rel, null,
-                                                               TargetLegs: genA.Rel, SourceHint: SingleRefitSweepLocalTests.Hint(file.Rel)),
+                                                               TargetLegs: genA.Rel, SourceHint: file.Hint),
             Fit = (author, bytes) => Showing(RefitCorpus.Read(bytes), author.Options),
             Read = (author, fit) => new RefitCorpus.Reading(fit.Shown, author.Model.Shown, fit.Shown > author.Model.Shown + Tolerance),
             Sheet = (author, fits, name) => ChestRender.Write([author.Model.Model, .. fits.Select(f => f?.Model)], name),
