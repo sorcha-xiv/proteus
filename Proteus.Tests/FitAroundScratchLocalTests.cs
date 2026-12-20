@@ -425,44 +425,15 @@ public class FitAroundScratchLocalTests(ITestOutputHelper output)
         return turned;
     }
 
-    /// <summary>Thighs turned at hip joints guessed from the crotch (9 cm out, 8 cm up, scaled), rigid legs, linear
-    /// skinning: forward flexion and outward spread per side, in degrees. Positions are replaced in place.</summary>
+    /// <summary>The models' thighs turned (<see cref="ThighPose"/>) about hips placed from the crotch they share: forward
+    /// flexion and outward spread per side, in degrees. Positions are replaced in place.</summary>
     private static string PoseThighs(List<byte[]> bytes, List<ModelParts> models, float[] pose)
     {
         var skins = bytes.Select(b => ModelSkinReader.Read(b, null, null)!).ToList();
         var a = BodyRetarget.FindCrotch([.. models.Select((m, i) => (m, skins[i]))]) ?? throw new InvalidOperationException("no crotch");
-        float k = a.Scale;
-        Matrix4x4 Turn(int side, float fwd, float spread)
-        {
-            var pivot = new Vector3(a.MidX + side * 0.09f * k, a.Y + 0.08f * k, a.At.Z);
-            var r = Matrix4x4.CreateRotationX(-fwd * MathF.PI / 180f) * Matrix4x4.CreateRotationZ(side * spread * MathF.PI / 180f);
-            return Matrix4x4.CreateTranslation(-pivot) * r * Matrix4x4.CreateTranslation(pivot);
-        }
-        var left = Turn(1, pose[0], pose[1]);
-        var right = Turn(-1, pose[2], pose[3]);
+        var turned = new ThighPose.Pose("", pose[0], pose[1], pose[2], pose[3]);
         for (int i = 0; i < models.Count; i++)
-        {
-            var (m, s) = (models[i], skins[i]);
-            int K = XivLiveMesh.SkinnedMesh.MaxInfluences;
-            for (int v = 0; v < Math.Min(s.VertexCount, m.Positions.Length / 3); v++)
-            {
-                var p = new Vector3(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
-                var q = Vector3.Zero;
-                float total = 0f;
-                for (int j = 0; j < K; j++)
-                {
-                    float w = s.BoneWeights[v * K + j];
-                    if (w <= 0f) continue;
-                    string bone = s.BoneNames[s.BoneIndices[v * K + j]];
-                    int side = BodyRetarget.IsLegBone(bone) ? BodyRetarget.BoneSide(bone) : 0;
-                    q += w * (side > 0 ? Vector3.Transform(p, left) : side < 0 ? Vector3.Transform(p, right) : p);
-                    total += w;
-                }
-                if (total <= 0f) continue;
-                q /= total;
-                (m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]) = (q.X, q.Y, q.Z);
-            }
-        }
+            ThighPose.Turn(models[i], skins[i], a, turned).Positions.CopyTo(models[i].Positions, 0);
         return $"crotch at y {a.Y:0.000}, x {a.MidX:0.000}, z {a.At.Z:0.000}";
     }
 
