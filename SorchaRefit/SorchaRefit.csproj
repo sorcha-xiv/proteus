@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sorcha Refit: Proteus's body refit IPC (docs/refit-ipc.md) alone, as its own Dalamud plugin, so Sorcha players get
      the refit beside whatever Proteus they have. It runs Proteus's own refit through Proteus.dll and registers nothing
-     else: no window, command, hook or mod change. Its own internal name keeps Dalamud from treating it as Proteus. -->
+     else: no window of its own, command, hook or mod change. Its own internal name keeps Dalamud from treating it as
+     Proteus. -->
 <Project>
   <!-- Release unless told otherwise, set before the Dalamud SDK props default it to Debug (as in Proteus.csproj). -->
   <PropertyGroup>
@@ -24,13 +25,17 @@
     <DalamudApiLevel>15</DalamudApiLevel>
     <Tags>sorcha;refit;body;clothing;penumbra</Tags>
     <CategoryTags>utility</CategoryTags>
-    <IconUrl>https://raw.githubusercontent.com/sorcha-xiv/Sorcha/main/Sorcha/images/icon.png</IconUrl>
+    <!-- Sorcha's icon with an add-on badge. Installed copies fetch it here (Sorcha's repo.json lists this address);
+         dev copies read images\icon.png beside the DLL. -->
+    <IconUrl>https://raw.githubusercontent.com/sorcha-xiv/proteus/refs/heads/sorcha/refit-ipc/SorchaRefit/images/icon.png</IconUrl>
     <RepoUrl>https://github.com/sorcha-xiv/proteus</RepoUrl>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Brings Proteus.dll and its libraries, LICENSE.txt and THIRD_PARTY_NOTICES.txt into the package. -->
     <ProjectReference Include="..\Proteus\Proteus.csproj" />
+    <!-- Takes the place of Proteus's images\icon.png, which the reference also copies to the same output path. -->
+    <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Dalamud.NET.Sdk" />
