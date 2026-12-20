@@ -320,6 +320,8 @@ internal static partial class BodyRetarget
     /// <param name="SeamKept">The hold stands: at least one seam place held and not let go. What a refit's record keeps.</param>
     /// <param name="NippleTips">The tip of each covered nipple <see cref="SmoothCoveredNipples"/> found prouder than the
     /// old body's, smoothed or not, where the new body had it before; null when none was.</param>
+    /// <param name="NippleMarginSpent">Every side the smoothing moved was asked to lose its whole nipple, which is the
+    /// most any margin takes off (see <see cref="ExcessScale"/>): a wider <c>nippleMargin</c> plans this same model.</param>
     internal sealed record Report(
         int Nodes, int Snapped, int Transferred, int Missed, int Pushed,
         float WorstMove, float WorstPush, int UnmappedSpares, bool HasOtherLods, int Held = 0, int Laid = 0,
@@ -329,7 +331,7 @@ internal static partial class BodyRetarget
         int OpenEdgeFitted = 0, int SmallclothesFallback = 0, int SourceSmallclothes = 0, int ShapeFallbacks = 0,
         int SeamPinnedNodes = 0, int SeamPinnedVertices = 0, int SeamSkipped = 0, int SeamBandHeld = 0,
         int SeamBandNear = 0, string? SeamDropped = null, bool SeamKept = false, int LooseRefused = 0,
-        int WholeUnlanded = 0, IReadOnlyList<Vector3>? NippleTips = null)
+        int WholeUnlanded = 0, IReadOnlyList<Vector3>? NippleTips = null, bool NippleMarginSpent = false)
     {
         /// <summary>Share of moved nodes that landed on a body vertex exactly. Low means the author sculpted the
         /// garment's body mesh rather than copying it, and the seam may not come out perfect.</summary>
@@ -848,9 +850,12 @@ internal static partial class BodyRetarget
         // the old body had, so every pass below sees one surface — the one the swap draws.
         int smoothed = 0;
         var nippleTips = new List<Vector3>();
+        var nippleShares = new List<float>();
+        var times = new StageTimes();
         if (!Tuned.NoNippleSmooth)
             pairs = SmoothCoveredNipples(garment, pairs, out smoothed, log, swapSlot, Uv(garmentBytes), warn, nippleMargin,
-                                         nippleTips);
+                                         nippleTips, nippleShares);
+        times.Lap("smooth");
 
         // A new body that draws smallclothes where it has no skin brings them in with its skin, or that slot keeps the
         // garment's own skin: decided before anything reads which skin meshes the swap replaces.
@@ -882,9 +887,12 @@ internal static partial class BodyRetarget
         var parted = swapMeshes ?? PartedSkinMeshes(garment, pairs, garmentSlot, replaceSkin, swapSlot, feet, layWhole);
         bool deep = deepClear && clearBody && garmentSlot == "_top" && !Tuned.NoDeepClear;
         bool standoff = keepStandoff && clearBody && garmentSlot == "_top" && !Tuned.NoKeepStandoff;
+        var solveTimes = new StageTimes();
         var solved = Solve(garment, pairs, garmentSlot, pushOut, held, replaceSkin, clearBody, keepShape,
                            ModelSkinReader.Read(garmentBytes, null, null), swapSlot, parted, chestSlot, trace, outfit,
-                           deep, standoff, liftUnderbust, relaxSinkGuard, sharedSeam, layWhole, variants);
+                           deep, standoff, liftUnderbust, relaxSinkGuard, sharedSeam, layWhole, variants, solveTimes);
+        times.Lap("solve");
+        log?.Invoke($"solve timing (s): {solveTimes}");
         // A loose mesh the solve could not lay whole went back to today's rule: the rebuild takes the solve's final set.
         if (solved.SwapSet != null)
         {
@@ -926,6 +934,7 @@ internal static partial class BodyRetarget
                         + $"{solved.KneeWorst * 1000f:0.0} mm");
         var written = MeshVolumeService.Inflate(garmentBytes, solved.Edit);
         byte[] model = written.Model;
+        times.Lap("write");
 
         // Across rigs the cloth takes the new body's weights; with the skin replaced, the body's skin meshes come in.
         // Both are one rebuild, and nothing is rebuilt when neither applies — a same-rig refit with the skin kept stays
@@ -940,6 +949,7 @@ internal static partial class BodyRetarget
         var weightPairs = pairs.Any(p => p.GeometryOnly) ? pairs.Where(p => !p.GeometryOnly).ToList() : pairs;
         var weights = PlanWeights(model, weightPairs, acrossBodies, before: garmentBytes, held: held, keepShape: whole,
                                   seamFade: seamPin is { Kept: true } ? seamPin.VertexFade : null);
+        times.Lap("weights");
         if (weights?.CrotchNotes is { } crotchNotes)
         {
             foreach (var note in crotchNotes) log?.Invoke($"crotch: {note}");
@@ -1029,6 +1039,8 @@ internal static partial class BodyRetarget
         // refuses keeps them, and the report says so, read off the model actually written.
         if (ModelLodTrimmer.LodCount(model) > 1 && ModelLodTrimmer.KeepLod0(model, out _) is { } trimmed)
             model = trimmed;
+        times.Lap("rebuild");
+        log?.Invoke($"plan timing (s): {times}");
 
         var report = new Report(garment.Positions.Length / 3, solved.Snapped, solved.Transferred, solved.Missed,
                                 solved.Pushed, solved.WorstMove, solved.WorstPush,
@@ -1040,7 +1052,8 @@ internal static partial class BodyRetarget
                                 seamPin is { Kept: true } ? seamPin.PinnedNodes : 0,
                                 seamPin is { Kept: true } ? seamPin.PinnedVertices : 0, seamPin?.Skipped ?? 0,
                                 seamPin?.BandHeld ?? 0, seamPin?.BandNear ?? 0, seamPin?.Dropped, seamPin?.Kept == true,
-                                solved.LooseRefused, solved.WholeUnlanded, nippleTips.Count > 0 ? nippleTips : null);
+                                solved.LooseRefused, solved.WholeUnlanded, nippleTips.Count > 0 ? nippleTips : null,
+                                nippleShares.Count > 0 && nippleShares.All(share => share >= 1f));
 
         // Only the copies the written model draws: a slot whose skin no mesh of the garment reached adds none.
         var drawnMaterials = new HashSet<string>(SecondSkinWriter.Parse(model).MatNames.Select(m => m.TrimStart('/')),
@@ -1101,6 +1114,7 @@ internal static partial class BodyRetarget
     /// <param name="outfit">The other piece of the garment's outfit, which it was authored over and must stay outside
     /// (see <see cref="KeepOutfitOrder"/>). Null for none, which is every refit but a jacket's or shoe's whose author
     /// option also ships the piece beneath.</param>
+    /// <param name="times">Takes each stage's seconds, by the names <paramref name="trace"/> gives them.</param>
     internal static Solved Solve(ModelParts garment, IReadOnlyList<SlotPair> pairs, string? garmentSlot = null,
                                  bool pushOut = true, IReadOnlySet<int>? held = null, bool replaceSkin = false,
                                  bool clearBody = false, IReadOnlyList<IReadOnlyCollection<int>>? keepShape = null,
@@ -1109,7 +1123,7 @@ internal static partial class BodyRetarget
                                  Action<string, Vec3[]>? trace = null, Outfit? outfit = null, bool deepClear = false,
                                  bool keepStandoff = false, bool liftUnderbust = true, bool relaxSinkGuard = false,
                                  SharedSeam? sharedSeam = null, IReadOnlySet<int>? layWhole = null,
-                                 SkinVariants? variants = null)
+                                 SkinVariants? variants = null, StageTimes? times = null)
     {
         // With the skin replaced, the garment's OWN slot body is drawn after all — Rebuild embeds that very mesh in the
         // garment, so it is what the cloth ends up lying against. Asking for the swap is not enough: Rebuild only swaps
@@ -1137,8 +1151,13 @@ internal static partial class BodyRetarget
 
         var nodeDelta = new Vec3[sets.NodeCount];
         var snapped = new bool[sets.NodeCount];
-        void Stage(string name) => trace?.Invoke(name, (Vec3[])nodeDelta.Clone());
+        void Stage(string name)
+        {
+            times?.Lap(name);
+            trace?.Invoke(name, (Vec3[])nodeDelta.Clone());
+        }
 
+        times?.Lap("sets");
         Transfer(sets, sets.AllNodes, source, nodeDelta, snapped, out int transferred, out int missed,
                  garmentSkin != null ? NodeSides(sets, garmentSkin, BodyBonesOf(pairs)) : null);
         Stage("transfer");

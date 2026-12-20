@@ -46,6 +46,14 @@ internal sealed class BodySurface
     private int minX = int.MaxValue, minY = int.MaxValue, minZ = int.MaxValue;
     private int maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
 
+    /// <summary>Each triangle's bounding box, by its index in <see cref="tris"/>: no part of a triangle is nearer a point
+    /// than its box is, which tells most of the triangles a query meets from the nearest without measuring them.</summary>
+    private readonly List<Vector3> boxLo = [], boxHi = [];
+
+    /// <summary>The share of a cell kept back from how far a query trusts its own cell's walls to be, against the
+    /// rounding of the cell arithmetic.</summary>
+    private const float WallSlack = 1e-4f;
+
     private int[] stamp = [];
     private int query;
 
@@ -153,6 +161,8 @@ internal sealed class BodySurface
         tris.Add(c);
         var lo = Vector3.Min(pos[a], Vector3.Min(pos[b], pos[c]));
         var hi = Vector3.Max(pos[a], Vector3.Max(pos[b], pos[c]));
+        boxLo.Add(lo);
+        boxHi.Add(hi);
         var (x0, y0, z0) = Cell(lo);
         var (x1, y1, z1) = Cell(hi);
         minX = Math.Min(minX, x0); minY = Math.Min(minY, y0); minZ = Math.Min(minZ, z0);
@@ -204,6 +214,12 @@ internal sealed class BodySurface
         int ba = 0, bb = 0, bc = 0;
         float bu = 0f, bv = 0f, bw = 0f;
         var landing = default(Vector3);
+        // How far the point is from the nearest wall of its own cell: the cells walked out to ring r are a cube whose
+        // faces are that much further off than r cells.
+        float inner = MathF.Min(MathF.Min(MathF.Min(p.X - cx * cell, (cx + 1) * cell - p.X),
+                                          MathF.Min(p.Y - cy * cell, (cy + 1) * cell - p.Y)),
+                                MathF.Min(p.Z - cz * cell, (cz + 1) * cell - p.Z));
+        inner = MathF.Max(0f, inner - cell * WallSlack);
 
         for (int r = startRing; r <= maxRing; r++)
         {
@@ -225,6 +241,8 @@ internal sealed class BodySurface
                 {
                     if (stamp[t] == query) continue;
                     stamp[t] = query;
+                    var gap = Vector3.Max(Vector3.Max(boxLo[t] - p, p - boxHi[t]), Vector3.Zero);
+                    if (!(gap.LengthSquared() < best)) continue;
                     int ta = tris[t * 3], tb = tris[t * 3 + 1], tc = tris[t * 3 + 2];
                     if (avoid != 0 && (sides![ta] == avoid || sides[tb] == avoid || sides[tc] == avoid)) continue;
                     var q = BrushTransfer.ClosestOnTriangle(p, pos[ta], pos[tb], pos[tc],
@@ -239,8 +257,9 @@ internal sealed class BodySurface
                 }
                 }
             }
-            // Every cell of the next ring is at least r cells away, so nothing there can beat a point this near.
-            if (found && best <= (r * cell) * (r * cell)) break;
+            // A triangle is filed under every cell its box touches, so one not met yet lies wholly outside the cube
+            // walked so far, at least as far off as the cube's nearest face: nothing there can beat a point this near.
+            if (found && best <= (r * cell + inner) * (r * cell + inner)) break;
         }
 
         if (!found) return false;
