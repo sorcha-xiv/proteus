@@ -106,6 +106,8 @@ internal static partial class FacePoke
     /// alone miss skin rising by the rims of a band's narrow faces, or of a bra's over a nipple: on "[HS] Cultist - Not Safe
     /// For Work" onto RueXB+ the thigh stood 5.6-6.6 mm through the stocking bands and the nipples 2.6 mm through the bra,
     /// in no face's middle. Small faces stay out: a 7 mm sliver at a glove's wrist read the arm's open rim 9.8 mm through.
+    /// Skin out past a fold between faces, over none of them, is read too (<see cref="RimReading"/>), each point as its
+    /// own face whose way out is from the fold to it.
     /// </param>
     /// <param name="nipples">Nipple tips the refit located: a face within <see cref="SingleRefit.NippleReach"/> of one reads
     /// skin up to <see cref="NippleDepth"/> through, not <see cref="Reach"/>. Only there: elsewhere a surface that deep
@@ -125,19 +127,27 @@ internal static partial class FacePoke
         }
 
         var near = new List<int>();
+        var rims = whole ? new RimReading(skin.Count) : null;
         foreach (var face in faces)
         {
             var (_, a, b, c) = face;
             float longest = MathF.Max(Vector3.Distance(a, b), MathF.Max(Vector3.Distance(b, c), Vector3.Distance(c, a)));
-            if (longest <= MinEdge && !small) continue;
             var n = Vector3.Cross(b - a, c - a);
             if (n.LengthSquared() < 1e-14f) continue;
+            rims?.Share(face);
+            if (longest <= MinEdge && !small)
+            {
+                rims?.Block(face);
+                continue;
+            }
             n = Vector3.Normalize(n);
             var centre = (a + b + c) / 3f;
             // By the face's nearest side, roughly: a coarse face over a large bust reaches a tip from 25-50 mm away.
             bool nearTip = nipples != null && nipples.Any(t => Vector3.Distance(t, centre) <= SingleRefit.NippleReach + longest / 2f);
             float reach = longest <= MinEdge ? SmallReach : nearTip ? NippleDepth : Reach;
             float facing = nearTip ? NippleFacing : Facing;
+            // A face that reads less far than a fold is read still covers one behind it.
+            if (reach < Reach) rims?.Block(face);
 
             near.Clear();
             var (x0, y0, z0) = Key(Vector3.Min(a, Vector3.Min(b, c)) - new Vector3(reach));
@@ -153,9 +163,13 @@ internal static partial class FacePoke
             foreach (int i in near)
                 around += skin[i].Normal / (Vector3.DistanceSquared(skin[i].At, centre) + 1e-6f);
             float side = Vector3.Dot(around, n);
-            if (MathF.Abs(side) < 1e-9f) continue;
             if (side < 0f) n = -n;
-            if (Under(a, near, skin) && Under(b, near, skin) && Under(c, near, skin)) continue;
+            if (MathF.Abs(side) < 1e-9f || Under(a, near, skin) && Under(b, near, skin) && Under(c, near, skin))
+            {
+                rims?.Block(face);
+                continue;
+            }
+            rims?.Add(face, n, near, skin, reach, facing);
 
             List<(int, float)>? through = null;
             foreach (int i in near)
@@ -169,6 +183,8 @@ internal static partial class FacePoke
             }
             if (through != null) yield return new FaceThrough(face, n, through);
         }
+        if (rims is null) yield break;
+        foreach (var through in rims.Through(skin)) yield return through;
     }
 
     /// <summary>Whether <paramref name="p"/> lies more than <see cref="Buried"/> under the nearest of the skin points
