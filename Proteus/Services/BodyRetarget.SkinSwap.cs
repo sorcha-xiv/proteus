@@ -615,6 +615,7 @@ internal static partial class BodyRetarget
         var sets = new Dictionary<int, HashSet<ushort>>();
         var drawnCorners = new HashSet<int>();
         var keptTris = new List<(int A, int B, int C)>();
+        var cutTris = new List<(int A, int B, int C, int Mesh)>();
         foreach (var part in parts.Parts)
         {
             if (part.Island >= 0 || !SecondSkinWriter.IsBodySkinMaterial(part.Material)) continue;
@@ -634,7 +635,7 @@ internal static partial class BodyRetarget
                 // Pioneer's Bottoms' coarse hem) the triangle and the ones around its corners came through the hem.
                 bool inside = !drawnBy[a] && !drawnBy[b] && !drawnBy[c] && !Tuned.NoCutInside
                            && OpenInside(drawn, edges, cloth, parts, a, b, c);
-                if (!drawnBy[a] && !drawnBy[b] && !drawnBy[c] && !inside) { cut++; continue; }
+                if (!drawnBy[a] && !drawnBy[b] && !drawnBy[c] && !inside) { cut++; cutTris.Add((a, b, c, part.Mesh)); continue; }
                 kept++;
                 // The emit loop reads MESH-LOCAL indices, which is what the file stores. A triangle kept for its inside
                 // has no corner the author drew, and the writer draws a triangle only for a corner in the set.
@@ -647,9 +648,33 @@ internal static partial class BodyRetarget
                 keptTris.Add((a, b, c));
             }
         }
+        // A hole the author never made is drawn, laid flat across where the body stood proud (see SealedHoles).
+        var laid = new Dictionary<int, (Vector3 At, Vector3 Normal)>();
+        var sealedTris = Tuned.NoSealedHoles ? new List<(int A, int B, int C, int Mesh)>()
+                                             : SealedHoles(drawn, edges, cloth, parts, cutTris, drawnBy, laid);
+        if (sealedTris.Count > 0 && LayFlat(body, parts, laid) is { } flat)
+        {
+            body = flat;
+            pulled = flat;
+            foreach (var (v, (p, _)) in laid) (parts.Positions[v * 3], parts.Positions[v * 3 + 1], parts.Positions[v * 3 + 2]) = (p.X, p.Y, p.Z);
+            foreach (var (a, b, c, mesh) in sealedTris)
+            {
+                drawnBy[a] = drawnBy[b] = drawnBy[c] = true;
+                int bv = baseOf[mesh];
+                Keep(sets[mesh], a, bv, false);
+                Keep(sets[mesh], b, bv, false);
+                Keep(sets[mesh], c, bv, false);
+                drawnCorners.Add(a);
+                drawnCorners.Add(b);
+                drawnCorners.Add(c);
+                keptTris.Add((a, b, c));
+                kept++;
+                cut--;
+            }
+        }
         if (cut == 0) { kept = 0; return null; }   // nothing cut: the body goes in whole, as before
         if (smallclothes) CutSmallclothes(drawn, edges, parts, baseOf, sets);
-        pulled = PullToEdge(drawn, edges, cloth, body, parts, drawnCorners, keptTris, out var movedAt);
+        pulled = PullToEdge(drawn, edges, cloth, body, parts, drawnCorners, keptTris, out var movedAt) ?? pulled;
         if (openSkin && !tuck && !Tuned.NoCutOpenSkin)
         {
             // Never on a slot the tuck runs on: the tuck draws open skin by its own rule, and its snapshot of the author's
@@ -691,6 +716,180 @@ internal static partial class BodyRetarget
         void Keep(HashSet<ushort> set, int v, int bv, bool always)
         {
             if ((drawnBy[v] || always) && v - bv is >= 0 and <= ushort.MaxValue) set.Add((ushort)(v - bv));
+        }
+    }
+
+    /// <summary>
+    /// How far across from its middle a patch of the new body's skin the cut left out may reach, with the skin around it
+    /// the author's skin does not draw, and still be a hole the author never made (25 mm; see <see cref="SealedHoles"/>).
+    /// </summary>
+    internal const float SealedHoleRadius = 0.025f;
+
+    /// <summary>How far behind the cloth <see cref="SealedHoles"/> lays skin that laid flat came through it (0.5 mm).</summary>
+    private const float SealedClear = 0.0005f;
+
+    /// <summary>How many times <see cref="SealedHoles"/> moves each vertex it lays flat to its neighbours' middle (400):
+    /// RueXB+ Puffy's nipple is about 12 vertices from its tip to the skin the author's skin draws.</summary>
+    private const int SealedLayPasses = 400;
+
+    /// <summary>
+    /// The triangles of the new body's skin the cut left out (<paramref name="cutTris"/>) that lie in holes the author never
+    /// made: a patch closed all round by the body's kept skin, under cloth all round, with no open edge of the author's laid
+    /// skin within <see cref="CutSagMax"/> of it. The body stands further off the author's skin there than the cut reaches,
+    /// where it is far prouder than the body the garment was made on: RueXB+ Puffy's nipples, 18 mm proud, under a bra made
+    /// on Rue+'s flat chest came out as holes, which the game draws as empty space through lace. An author's own cut leaves
+    /// an open edge in their skin right at the hole, so it stands; in the open the passes after the cut decide.
+    /// <para/>
+    /// Drawn as it stood, the nipple would come through the cloth by more than the press can take in without folding it,
+    /// so the patch and the skin around it the author's skin does not draw are laid flat into <paramref name="laid"/>:
+    /// each vertex at its neighbours' middle, held by the ring of skin the author's skin draws. That is a membrane across
+    /// the ring, every triangle still facing out, as cloth pressing a nipple flat would leave it; it and the ring take the
+    /// laid surface's normals. A patch whose skin to lay reaches past <see cref="SealedHoleRadius"/> from its middle, or the
+    /// body's own edge, is left cut. Where the cloth is tighter than the skin round the hole, the laid skin goes on back
+    /// behind it (<see cref="SealedClear"/>).
+    /// </summary>
+    /// <param name="drawnBy">Per vertex of <paramref name="parts"/>, whether the author's skin draws it (see
+    /// <see cref="CutLike"/>).</param>
+    /// <param name="laid">Filled with where each vertex laid flat goes, and its normal there.</param>
+    private static List<(int A, int B, int C, int Mesh)> SealedHoles(BodySurface drawn, SkinEdges edges,
+                                                                     ClothCrossings cloth, ModelParts parts,
+                                                                     List<(int A, int B, int C, int Mesh)> cutTris,
+                                                                     bool[] drawnBy,
+                                                                     Dictionary<int, (Vector3 At, Vector3 Normal)> laid)
+    {
+        var sealedTris = new List<(int A, int B, int C, int Mesh)>();
+        if (cutTris.Count == 0) return sealedTris;
+        int vc = parts.Positions.Length / 3;
+        var pos = new Vec3[vc];
+        for (int v = 0; v < vc; v++) pos[v] = new Vec3(parts.Positions[v * 3], parts.Positions[v * 3 + 1], parts.Positions[v * 3 + 2]);
+        var node = MeshMath.WeldByPosition(pos, out int nodes);
+        (int, int) Edge(int a, int b) => node[a] < node[b] ? (node[a], node[b]) : (node[b], node[a]);
+
+        // Where the body's own skin ends: an edge only one of its triangles uses, uv seams welded. With it, each node's
+        // neighbours and the vertices split at it.
+        var uses = new Dictionary<(int, int), int>();
+        var near = new HashSet<int>[nodes];
+        var members = new List<int>[nodes];
+        foreach (var part in parts.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material)))
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    int a = part.Triangles[t + e], b = part.Triangles[t + (e + 1) % 3];
+                    var key = Edge(a, b);
+                    uses[key] = uses.GetValueOrDefault(key) + 1;
+                    (near[node[a]] ??= []).Add(node[b]);
+                    (near[node[b]] ??= []).Add(node[a]);
+                    if (!(members[node[a]] ??= []).Contains(a)) members[node[a]].Add(a);
+                }
+        var onEdge = new bool[nodes];
+        foreach (var ((a, b), n) in uses)
+            if (n < 2) onEdge[a] = onEdge[b] = true;
+        bool Drawn(int n) => members[n].Any(v => drawnBy[v]);
+
+        // The cut's patches: cut triangles joined through a shared corner.
+        var root = Enumerable.Range(0, cutTris.Count).ToArray();
+        int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+        var firstAt = new Dictionary<int, int>();
+        for (int i = 0; i < cutTris.Count; i++)
+            foreach (int v in new[] { cutTris[i].A, cutTris[i].B, cutTris[i].C })
+                if (firstAt.TryGetValue(node[v], out int j)) root[Find(i)] = Find(j);
+                else firstAt[node[v]] = i;
+
+        List<Vector3>? authorEdge = null;
+        foreach (var patch in Enumerable.Range(0, cutTris.Count).GroupBy(Find))
+        {
+            var tris = patch.Select(i => cutTris[i]).ToList();
+            // What to lay flat: the patch's corners and the skin joined to them the author's skin does not draw either.
+            var free = tris.SelectMany(t => new[] { node[t.A], node[t.B], node[t.C] }).ToHashSet();
+            var middle = free.Aggregate(Vector3.Zero, (s, n) => s + At(parts, members[n][0])) / free.Count;
+            var queue = new Queue<int>(free);
+            while (queue.Count > 0)
+                foreach (int k in near[queue.Dequeue()])
+                {
+                    if (free.Contains(k) || Drawn(k)) continue;
+                    free.Add(k);
+                    queue.Enqueue(k);
+                }
+            float reach = free.Max(n => Vector3.Distance(At(parts, members[n][0]), middle));
+            if (reach > SealedHoleRadius || free.Any(n => onEdge[n])) continue;
+            authorEdge ??= drawn.SkinVertices.Where(edges.OnBoundary).Select(drawn.PositionOf).ToList();
+            float clear = reach + CutSagMax;
+            if (authorEdge.Any(p => Vector3.DistanceSquared(p, middle) <= clear * clear)) continue;
+            // Only under cloth, all round: in the open the body's own shape is what is seen, and the passes after the
+            // cut draw it there as it is (GrowSpannedOpenSkin, TuckUnderCloth).
+            var ring = free.SelectMany(n => near[n]).Where(k => !free.Contains(k)).Distinct().ToList();
+            var up = ring.Aggregate(Vector3.Zero, (s, k) => s + NormalAt(parts, members[k][0]));
+            if (up.LengthSquared() < 1e-12f) continue;
+            up = Vector3.Normalize(up);
+            if (!ring.All(k => cloth.Crowds(At(parts, members[k][0]), up, NippleCoverReach, NippleCoverBehind))) continue;
+
+            // Gauss-Seidel toward each neighbour ring's middle, the drawn ring held.
+            var at = free.ToDictionary(n => n, n => At(parts, members[n][0]));
+            for (int pass = 0; pass < SealedLayPasses; pass++)
+                foreach (int n in free)
+                {
+                    var sum = Vector3.Zero;
+                    foreach (int k in near[n]) sum += at.TryGetValue(k, out var q) ? q : At(parts, members[k][0]);
+                    at[n] = sum / near[n].Count;
+                }
+            // Laid flat it can still stand through cloth tighter than the skin round the hole: each vertex goes back behind
+            // the cloth by SealedClear, the push spread over the patch so it stays smooth.
+            var back = free.ToDictionary(n => n, n => cloth.Deepest(at[n], up) is float ahead ? MathF.Max(0f, SealedClear - ahead) : 0f);
+            if (back.Values.Any(d => d > 0f))
+            {
+                var need = new Dictionary<int, float>(back);
+                for (int pass = 0; pass < SealedLayPasses; pass++)
+                    foreach (int n in free)
+                    {
+                        float sum = 0f;
+                        foreach (int k in near[n]) sum += back.GetValueOrDefault(k);
+                        back[n] = MathF.Max(need[n], sum / near[n].Count);
+                    }
+                foreach (int n in free) at[n] -= up * back[n];
+            }
+            // Normals off the laid surface itself, for it and the ring holding it: the body's own still face the way the
+            // nipple's sides did.
+            Vector3 Now(int v) => at.TryGetValue(node[v], out var q) ? q : At(parts, v);
+            var facing = free.Concat(ring).ToDictionary(n => n, _ => Vector3.Zero);
+            foreach (var part in parts.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material)))
+                for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                {
+                    int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
+                    if (!facing.ContainsKey(node[a]) && !facing.ContainsKey(node[b]) && !facing.ContainsKey(node[c])) continue;
+                    var f = Vector3.Cross(Now(b) - Now(a), Now(c) - Now(a));
+                    foreach (int v in new[] { a, b, c })
+                        if (facing.ContainsKey(node[v])) facing[node[v]] += f;
+                }
+            foreach (var (n, sum) in facing)
+            {
+                var f = sum.LengthSquared() > 1e-18f ? Vector3.Normalize(sum) : NormalAt(parts, members[n][0]);
+                foreach (int v in members[n]) laid[v] = (Now(v), f);
+            }
+            sealedTris.AddRange(tris);
+        }
+        return sealedTris;
+    }
+
+    /// <summary>The body with the vertices <see cref="SealedHoles"/> laid flat moved there and given their normals; null
+    /// when the model cannot be written.</summary>
+    private static byte[]? LayFlat(byte[] body, ModelParts parts, Dictionary<int, (Vector3 At, Vector3 Normal)> laid)
+    {
+        // The ring holding the laid skin stays where it is and takes the laid surface's normals.
+        var edit = new PullEdit(parts.MeshSpans, parts.Positions.Length / 3) { NormalsWhereStill = true };
+        foreach (var (v, (p, n)) in laid)
+        {
+            var d = p - At(parts, v);
+            edit.Delta[v] = new Vec3(d.X, d.Y, d.Z);
+            edit.Normal[v] = new Vec3(n.X, n.Y, n.Z);
+            edit.Worst = MathF.Max(edit.Worst, d.Length());
+        }
+        try
+        {
+            return MeshVolumeService.Inflate(body, edit).Model;
+        }
+        catch (ModelAttributeWriter.ModelEditException)
+        {
+            return null;
         }
     }
 
@@ -1305,17 +1504,20 @@ internal static partial class BodyRetarget
         }
     }
 
-    /// <summary>The pull as an edit <see cref="MeshVolumeService.Inflate"/> can write. Normals are left as the body's.</summary>
+    /// <summary>The pull as an edit <see cref="MeshVolumeService.Inflate"/> can write. Normals are left as the body's, save
+    /// where <see cref="Normal"/> gives one.</summary>
     private sealed class PullEdit(IReadOnlyList<MeshSpan> spans, int count) : IMeshEdit
     {
         public readonly Vec3[] Delta = new Vec3[count];
+        public readonly Vec3[] Normal = new Vec3[count];
+        public bool NormalsWhereStill { get; init; }
 
         public IReadOnlyList<MeshSpan> Spans => spans;
         public float Worst { get; set; }
         public bool Dirty => true;
         public bool WindEdited => false;
         public Vec3 DeltaAt(int vertex) => Delta[vertex];
-        public Vec3 NormalAt(int vertex) => default;
+        public Vec3 NormalAt(int vertex) => Normal[vertex];
         public float WindAt(int vertex) => 0f;
     }
 

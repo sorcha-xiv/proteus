@@ -61,10 +61,16 @@ public class FitAroundScratchLocalTests(ITestOutputHelper output)
         }
         int width = Size * Angles.Length;
         var rgb = Enumerable.Repeat((byte)255, width * Size * rows.Count * 3).ToArray();
+        // PROTEUS_AROUND_SHADE=normals lights each face by its corners' stored normals, front-lit, as the game does:
+        // a normal turned away from the camera draws dark however the face itself faces.
+        bool byNormals = Environment.GetEnvironmentVariable("PROTEUS_AROUND_SHADE") == "normals";
+        // PROTEUS_AROUND_ONLY=skin draws the skin alone: what a sheer or lace garment shows through its holes.
+        Func<ModelPart, bool>? only = Environment.GetEnvironmentVariable("PROTEUS_AROUND_ONLY") == "skin"
+            ? p => SecondSkinWriter.IsBodySkinMaterial(p.Material) : null;
         for (int r = 0; r < rows.Count; r++)
         for (int v = 0; v < Angles.Length; v++)
         {
-            var (depth, ids, list) = Draw(rows[r], Angles[v]);
+            var (depth, ids, list) = Draw(rows[r], Angles[v], only);
             var (clothDepth, clothIds, clothList) = Draw(rows[r], Angles[v], p => FacePoke.IsCloth(p));
             var buriedVerts = new HashSet<(ModelParts, int)>();
             int buried = 0;
@@ -83,6 +89,16 @@ public class FitAroundScratchLocalTests(ITestOutputHelper output)
                 var p0 = At(part.Triangles[t * 3]);
                 var n = Vector3.Cross(At(part.Triangles[t * 3 + 1]) - p0, At(part.Triangles[t * 3 + 2]) - p0);
                 float shade = 0.3f + 0.7f * MathF.Abs(Vector3.Dot(Vector3.Normalize(n), toCamera));
+                if (byNormals)
+                {
+                    var sn = Vector3.Zero;
+                    for (int c = 0; c < 3; c++)
+                    {
+                        int k = part.Triangles[t * 3 + c];
+                        sn += new Vector3(m.Normals[k * 3], m.Normals[k * 3 + 1], m.Normals[k * 3 + 2]);
+                    }
+                    shade = sn.LengthSquared() < 1e-12f ? 0f : 0.1f + 0.9f * MathF.Max(0f, Vector3.Dot(Vector3.Normalize(sn), toCamera));
+                }
                 bool skin = Skin(i);
                 bool Side(int dx, int dy)
                 {
@@ -269,6 +285,146 @@ public class FitAroundScratchLocalTests(ITestOutputHelper output)
         }
     }
 
+    // For each PROTEUS_NORMALS model (split at '|'): per cloth vertex, the angle between its stored normal and the normal of
+    // its surface (area-weighted faces, welded by place); the count over 30, 60 and 90 degrees, and where the worst sit.
+    [Fact]
+    public void Normal_drift()
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_NORMALS") is not { Length: > 0 } spec) return;
+        foreach (var path in spec.Split('|'))
+        {
+            var m = ModelPartReader.Read(File.ReadAllBytes(path.Trim()))!;
+            int n = m.Positions.Length / 3;
+            Vector3 P(int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
+            Vector3 N(int v) => new(m.Normals[v * 3], m.Normals[v * 3 + 1], m.Normals[v * 3 + 2]);
+            var key = new (int, int, int)[n];
+            for (int v = 0; v < n; v++) key[v] = ((int)MathF.Round(P(v).X * 1e4f), (int)MathF.Round(P(v).Y * 1e4f), (int)MathF.Round(P(v).Z * 1e4f));
+            var sum = new Dictionary<(int, int, int), Vector3>();
+            var cloth = new HashSet<int>();
+            // PROTEUS_NORMALS_OF=skin measures the skin instead.
+            bool skinOnly = Environment.GetEnvironmentVariable("PROTEUS_NORMALS_OF") == "skin";
+            foreach (var part in m.Parts.Where(p => p.Island < 0 && (skinOnly ? SecondSkinWriter.IsBodySkinMaterial(p.Material) : FacePoke.IsCloth(p))))
+                for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                {
+                    int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
+                    var f = Vector3.Cross(P(b) - P(a), P(c) - P(a));
+                    foreach (int v in new[] { a, b, c }) { sum[key[v]] = sum.GetValueOrDefault(key[v]) + f; cloth.Add(v); }
+                }
+            var drift = cloth.Where(v => sum[key[v]].LengthSquared() > 1e-14f && N(v).LengthSquared() > 1e-8f)
+                             .Select(v => (V: v, Deg: MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(sum[key[v]]), Vector3.Normalize(N(v))), -1f, 1f)) * 180f / MathF.PI))
+                             .ToList();
+            output.WriteLine($"{path}: {drift.Count} cloth vertices; over 30 deg {drift.Count(d => d.Deg > 30)}, 60 {drift.Count(d => d.Deg > 60)}, 90 {drift.Count(d => d.Deg > 90)}");
+            foreach (var d in drift.OrderByDescending(d => d.Deg).Take(25))
+                output.WriteLine($"  {d.Deg:0} deg at {P(d.V).X:0.000},{P(d.V).Y:0.000},{P(d.V).Z:0.000} stored {N(d.V).X:0.00},{N(d.V).Y:0.00},{N(d.V).Z:0.00} surface {Vector3.Normalize(sum[key[d.V]]).X:0.00},{Vector3.Normalize(sum[key[d.V]]).Y:0.00},{Vector3.Normalize(sum[key[d.V]]).Z:0.00}");
+        }
+    }
+
+    // PROTEUS_FIT_TOP (a Rue+ top under PROTEUS_MODS) refitted onto RueXB+ PROTEUS_FIT_CHEST (default Puffy+Buff, Gen A
+    // hips) as Sorcha asks for it, its log printed, the model written to PROTEUS_RENDERS/fit.mdl, and its skin faces
+    // turned inside out counted (see TurnedSkin).
+    [Fact]
+    public void One_fit()
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_FIT_TOP") is not { Length: > 0 } top) return;
+        string mods = Environment.GetEnvironmentVariable("PROTEUS_MODS")!;
+        string target = Path.Combine(mods, "RUEXB+"), source = Path.Combine(mods, "Rue+");
+        string chest = Environment.GetEnvironmentVariable("PROTEUS_FIT_CHEST") ?? "Puffy+Buff";
+        var to = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
+        var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
+        var request = new SingleRefit.Request(top, "_top", "0201", source, null, null, target, to.Rel, null, TargetLegs: genA.Rel);
+        // PROTEUS_FIT_NOPRESS=1: without the skin press, to tell its folds from the refit's.
+        var tuning = new BodyRetarget.Tuning(NoSkinPress: Environment.GetEnvironmentVariable("PROTEUS_FIT_NOPRESS") == "1");
+        // PROTEUS_FIT_TUNING="NoNippleSmooth,NoRelax": any of the Tuning switches turned on.
+        foreach (var name in (Environment.GetEnvironmentVariable("PROTEUS_FIT_TUNING") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+            typeof(BodyRetarget.Tuning).GetProperty(name.Trim())!.SetValue(tuning, true);
+        output.WriteLine($"target {to.Rel}");
+        var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(request, null, output.WriteLine));
+        output.WriteLine(outcome.Message);
+        Assert.NotNull(outcome.Model);
+        string folder = Environment.GetEnvironmentVariable("PROTEUS_RENDERS") ?? Path.GetTempPath();
+        File.WriteAllBytes(Path.Combine(folder, Environment.GetEnvironmentVariable("PROTEUS_FIT_OUT") ?? "fit.mdl"), outcome.Model!);
+        output.WriteLine($"author: {TurnedSkin(ModelPartReader.Read(File.ReadAllBytes(top))!)} skin faces turned; fit: {TurnedSkin(ModelPartReader.Read(outcome.Model!)!)}");
+    }
+
+    // PROTEUS_TURN_BEFORE and PROTEUS_TURN_AFTER, one model in the same vertex order before and after a pass: each skin
+    // face turned after and not before, its corners before -> after, relative to the nearest of PROTEUS_TURN_TIPS
+    // ("x,y,z|x,y,z"), in mm.
+    [Fact]
+    public void Turned_by()
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_TURN_BEFORE") is not { Length: > 0 } b) return;
+        var before = ModelPartReader.Read(File.ReadAllBytes(b))!;
+        var after = ModelPartReader.Read(File.ReadAllBytes(Environment.GetEnvironmentVariable("PROTEUS_TURN_AFTER")!))!;
+        var tips = Environment.GetEnvironmentVariable("PROTEUS_TURN_TIPS")!.Split('|').Select(t => t.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray())
+                              .Select(f => new Vector3(f[0], f[1], f[2])).ToList();
+        Vector3 P(ModelParts m, int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
+        Vector3 N(ModelParts m, int v) => new(m.Normals[v * 3], m.Normals[v * 3 + 1], m.Normals[v * 3 + 2]);
+        bool Turned(ModelParts m, int a, int c, int d) => Vector3.Dot(Vector3.Cross(P(m, c) - P(m, a), P(m, d) - P(m, a)), N(m, a) + N(m, c) + N(m, d)) < 0f;
+        string F(Vector3 p) => $"{p.X * 1000:0.0},{p.Y * 1000:0.0},{p.Z * 1000:0.0}";
+        int shown = 0;
+        foreach (var part in after.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material)))
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+            {
+                int x = part.Triangles[t], y = part.Triangles[t + 1], z = part.Triangles[t + 2];
+                if (!Turned(after, x, y, z) || Turned(before, x, y, z) || shown++ >= 12) continue;
+                var tip = tips.MinBy(q => Vector3.DistanceSquared(q, P(before, x)));
+                output.WriteLine($"face {x},{y},{z}: " + string.Join("  ", new[] { x, y, z }.Select(v => $"{F(P(before, v) - tip)} -> {F(P(after, v) - tip)}")));
+            }
+        output.WriteLine($"{shown} newly turned");
+    }
+
+    // PROTEUS_PROFILE="a|b|...": the skin around the first model's proudest point on the +X breast, in 1 mm rings seen
+    // from the front: faces, mean depth below the tip, and how many are wound or normalled away from the front.
+    [Fact]
+    public void Nipple_profile()
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_PROFILE") is not { Length: > 0 } spec) return;
+        var models = spec.Split('|').Select(p => ModelPartReader.Read(File.ReadAllBytes(p.Trim()))!).ToList();
+        Vector3 P(ModelParts m, int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
+        Vector3 N(ModelParts m, int v) => new(m.Normals[v * 3], m.Normals[v * 3 + 1], m.Normals[v * 3 + 2]);
+        IEnumerable<ModelPart> Skin(ModelParts m) => m.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material));
+        foreach (var m in models)
+        {
+            var tip = Skin(m).SelectMany(p => p.Triangles).Select(v => P(m, v)).Where(q => q.X > 0.03f && q.Y > 1.0f && q.Y < 1.4f).MaxBy(q => q.Z);
+            output.WriteLine($"model, tip {tip.X:0.0000},{tip.Y:0.0000},{tip.Z:0.0000}");
+            var rows = new (int Faces, float Depth, int Wound, int Normalled)[16];
+            foreach (var part in Skin(m))
+                for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                {
+                    int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
+                    var centre = (P(m, a) + P(m, b) + P(m, c)) / 3f;
+                    if (centre.Z < tip.Z - 0.012f) continue;
+                    int ring = (int)(MathF.Sqrt((centre.X - tip.X) * (centre.X - tip.X) + (centre.Y - tip.Y) * (centre.Y - tip.Y)) * 1000f);
+                    if (ring >= rows.Length) continue;
+                    var f = Vector3.Cross(P(m, b) - P(m, a), P(m, c) - P(m, a));
+                    var r = rows[ring];
+                    rows[ring] = (r.Faces + 1, r.Depth + (tip.Z - centre.Z) * 1000f, r.Wound + (f.Z <= 0f ? 1 : 0),
+                                  r.Normalled + ((N(m, a) + N(m, b) + N(m, c)).Z <= 0f ? 1 : 0));
+                }
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i].Faces > 0)
+                    output.WriteLine($"  {i,2} mm: {rows[i].Faces,3} faces, {rows[i].Depth / rows[i].Faces,5:0.0} mm deep, {rows[i].Wound} wound away, {rows[i].Normalled} normalled away");
+        }
+    }
+
+    /// <summary>Skin triangles whose face points against the stored normals of its corners: drawn from behind, the
+    /// game culls them, and skin under a sheer garment shows a hole there.</summary>
+    internal static int TurnedSkin(ModelParts m)
+    {
+        int turned = 0;
+        Vector3 P(int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
+        Vector3 N(int v) => new(m.Normals[v * 3], m.Normals[v * 3 + 1], m.Normals[v * 3 + 2]);
+        foreach (var part in m.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material)))
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+            {
+                int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
+                var f = Vector3.Cross(P(b) - P(a), P(c) - P(a));
+                if (f.LengthSquared() < 1e-14f) continue;
+                if (Vector3.Dot(f, N(a) + N(b) + N(c)) < 0f) turned++;
+            }
+        return turned;
+    }
+
     /// <summary>Thighs turned at hip joints guessed from the crotch (9 cm out, 8 cm up, scaled), rigid legs, linear
     /// skinning: forward flexion and outward spread per side, in degrees. Positions are replaced in place.</summary>
     private static string PoseThighs(List<byte[]> bytes, List<ModelParts> models, float[] pose)
@@ -325,6 +481,8 @@ public class FitAroundScratchLocalTests(ITestOutputHelper output)
         Array.Fill(id, -1);
         var list = new List<(ModelParts, ModelPart, int)>();
         var s = new Vector3[3];
+        // PROTEUS_AROUND_CULL=1 leaves out faces wound away from the camera, as the game does.
+        bool cull = Environment.GetEnvironmentVariable("PROTEUS_AROUND_CULL") == "1";
         foreach (var m in models)
         foreach (var part in m.Parts.Where(p => p.Island < 0 && (only is null || only(p))))
         for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
@@ -335,6 +493,11 @@ public class FitAroundScratchLocalTests(ITestOutputHelper output)
                 var q = new Vector3(m.Positions[vi * 3], m.Positions[vi * 3 + 1], m.Positions[vi * 3 + 2]);
                 s[k] = new Vector3((Vector3.Dot(q, right) / Half + 1f) * 0.5f * Size,
                                    (1f - ((q.Y - CentreY) / Half + 1f) * 0.5f) * Size, Vector3.Dot(q, toCamera));
+            }
+            if (cull)
+            {
+                Vector3 W(int k) { int vi = part.Triangles[t + k]; return new(m.Positions[vi * 3], m.Positions[vi * 3 + 1], m.Positions[vi * 3 + 2]); }
+                if (Vector3.Dot(Vector3.Cross(W(1) - W(0), W(2) - W(0)), toCamera) <= 0f) continue;
             }
             list.Add((m, part, t / 3));
             int idx = list.Count - 1;

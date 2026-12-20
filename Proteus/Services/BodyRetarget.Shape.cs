@@ -123,6 +123,10 @@ internal static partial class BodyRetarget
     /// before slay-ride-bust-clip did (see <see cref="LaidOnDepth"/>).</param>
     /// <param name="LaidOnSnapped">Hold cloth the transfer snapped onto a body vertex as laid on the made-on skin when it was
     /// authored a hair inside it, as builds 1525–1528 did (see <see cref="LaidOnDepth"/>).</param>
+    /// <param name="NoSkinPress">Leave the skin where the refit put it, through the cloth or not (see
+    /// <see cref="SkinPress"/>).</param>
+    /// <param name="NoSealedHoles">Cut the new body's skin in a hole the author never made, closed all round by kept skin,
+    /// as refit IPC 1.14 and before did (see <see cref="SealedHoles"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -148,7 +152,7 @@ internal static partial class BodyRetarget
                                   bool NoAuthoredThroughHold = false,
                                   bool NoLaidOnHold = false, bool NoRootedCrossing = false,
                                   bool NoRootedCoverMargin = false, bool NoLaidOnSpreadGuard = false,
-                                  bool LaidOnSnapped = false);
+                                  bool LaidOnSnapped = false, bool NoSkinPress = false, bool NoSealedHoles = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
