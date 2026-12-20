@@ -398,6 +398,15 @@ internal static partial class BodyRetarget
         /// <summary>Node neighbours through shared triangle edges.</summary>
         public required List<int>[] Adj { get; init; }
 
+        /// <summary>
+        /// Cloth nodes on the open edges of two pieces, each the other's nearest within <see cref="RimSeamWeld"/>, that
+        /// <see cref="MaxLockedSpan"/> kept from joining: where a seam ends at a hem, the edges of both pieces bunch and
+        /// the joins already made there leave no room. The solve moves them apart like any two nodes, and is then made to
+        /// give both the same move (<see cref="CloseSeamsLeftApart"/>). Joined outright by a wider cap instead, the
+        /// larger nodes moved skin through the cloth of tops whose edges bunch over the bust. Neither node held.
+        /// </summary>
+        public required (int A, int B)[] SeamsLeftApart { get; init; }
+
         /// <summary>The mesh's own resolution, which the push-out's slope limit is expressed in.</summary>
         public required float MeanEdge { get; init; }
 
@@ -447,6 +456,19 @@ internal static partial class BodyRetarget
         internal const float SeamWeldWithinPiece = 2e-4f;
 
         /// <summary>
+        /// The same, between a point on the OPEN EDGE of a piece and the nearest open-edge point of another piece (1.6 mm):
+        /// two panels sewn together by placement alone, an edge laid along an edge. Authors leave those further apart
+        /// than they leave a strip touching a panel: "[TiraXIV] Tira's Basic Crop Top" meets its side panels 0.9 to
+        /// 1.6 mm off the front, and within <see cref="SeamWeld"/> alone the side seams under the bust opened up to
+        /// 13.5 mm onto a bigger chest, slits through the cloth in game. Open edges only, because a point inside a piece
+        /// is cloth another piece may lie over (a strap, a second layer), and that keeps <see cref="SeamWeld"/>. No
+        /// wider: edges 1.7 to 2 mm apart are as often a trim laid along a hem ("Elegy - Ivette Bra &amp; Panties"), and
+        /// joining those moved the crotch of a spread pose's fit through the skin. A pair the span cap refuses still
+        /// ends up together: see <see cref="SeamsLeftApart"/>.
+        /// </summary>
+        internal const float RimSeamWeld = 1.6e-3f;
+
+        /// <summary>
         /// The widest a locked node may end up (2 mm).
         /// <para/>
         /// Joining is transitive, so without a cap it has no scale of its own: a and b within a millimetre, b and c
@@ -465,10 +487,13 @@ internal static partial class BodyRetarget
         /// the tighter tolerance is unaffected. Skin is never merged with cloth — see the caller.
         /// </summary>
         /// <param name="pieceOf">Which piece each VERTEX belongs to; only points of different pieces are joined.</param>
+        /// <param name="onRim">Per vertex, whether it lies on an open edge of its piece (see <see cref="RimSeamWeld"/>).</param>
         /// <param name="nodeOf">Rewritten in place to the compacted numbering.</param>
         /// <param name="isSkin">Rewritten to match; a merged node is skin only if the nodes making it up were.</param>
+        /// <param name="leftApart">The open-edge pairs, as vertices, that the span cap kept from joining.</param>
         /// <returns>How many nodes there now are.</returns>
-        private static int LockSeams(Vec3[] vertAt, int[] pieceOf, int[] nodeOf, int nodeCount, ref bool[] isSkin)
+        private static int LockSeams(Vec3[] vertAt, int[] pieceOf, bool[] onRim, int[] nodeOf, int nodeCount,
+                                     ref bool[] isSkin, out List<(int A, int B)> leftApart)
         {
             var parent = new int[nodeCount];
             for (int n = 0; n < nodeCount; n++) parent[n] = n;
@@ -493,6 +518,24 @@ internal static partial class BodyRetarget
                                  MathF.Min(lo[n].Z, vertAt[i].Z));
                 hi[n] = new Vec3(MathF.Max(hi[n].X, vertAt[i].X), MathF.Max(hi[n].Y, vertAt[i].Y),
                                  MathF.Max(hi[n].Z, vertAt[i].Z));
+            }
+
+            // Joins the sets of two nodes unless that would spread the joined node past MaxLockedSpan.
+            void Join(int n, int m)
+            {
+                int a = Find(n), b = Find(m);
+                if (a == b) return;
+
+                var newLo = new Vec3(MathF.Min(lo[a].X, lo[b].X), MathF.Min(lo[a].Y, lo[b].Y),
+                                     MathF.Min(lo[a].Z, lo[b].Z));
+                var newHi = new Vec3(MathF.Max(hi[a].X, hi[b].X), MathF.Max(hi[a].Y, hi[b].Y),
+                                     MathF.Max(hi[a].Z, hi[b].Z));
+                float sx = newHi.X - newLo.X, sy = newHi.Y - newLo.Y, sz = newHi.Z - newLo.Z;
+                if (sx * sx + sy * sy + sz * sz > MaxLockedSpan * MaxLockedSpan) return;
+
+                parent[a] = b;
+                lo[b] = newLo;
+                hi[b] = newHi;
             }
 
             // A grid at the tolerance over VERTICES, so each one only has to look at itself and the 26 cells around it.
@@ -529,21 +572,60 @@ internal static partial class BodyRetarget
                                 float ddz = vertAt[i].Z - vertAt[j].Z;
                                 float reach = pieceOf[i] == pieceOf[j] ? withinPiece2 : tol2;
                                 if (ddx * ddx + ddy * ddy + ddz * ddz > reach) continue;
-                                int a = Find(n), b = Find(m);
-                                if (a == b) continue;
-
-                                var newLo = new Vec3(MathF.Min(lo[a].X, lo[b].X), MathF.Min(lo[a].Y, lo[b].Y),
-                                                     MathF.Min(lo[a].Z, lo[b].Z));
-                                var newHi = new Vec3(MathF.Max(hi[a].X, hi[b].X), MathF.Max(hi[a].Y, hi[b].Y),
-                                                     MathF.Max(hi[a].Z, hi[b].Z));
-                                float sx = newHi.X - newLo.X, sy = newHi.Y - newLo.Y, sz = newHi.Z - newLo.Z;
-                                if (sx * sx + sy * sy + sz * sz > MaxLockedSpan * MaxLockedSpan) continue;
-
-                                parent[a] = b;
-                                lo[b] = newLo;
-                                hi[b] = newHi;
+                                Join(n, m);
                             }
                         }
+            }
+
+            // Then each open-edge point with the NEAREST open-edge point of another piece within RimSeamWeld, closest
+            // pairs first. Nearest only: where one piece's edge runs dense beside another's, joining every pair in reach
+            // ties a point to whichever partner comes first, and the span cap then refuses its nearest, which is the
+            // one it has to move with.
+            var rimGrid = new Dictionary<(int, int, int), List<int>>();
+            (int, int, int) RimCell(Vec3 p) => ((int)MathF.Floor(p.X / RimSeamWeld),
+                                                (int)MathF.Floor(p.Y / RimSeamWeld),
+                                                (int)MathF.Floor(p.Z / RimSeamWeld));
+            for (int i = 0; i < vertAt.Length; i++)
+            {
+                if (!onRim[i]) continue;
+                var key = RimCell(vertAt[i]);
+                if (!rimGrid.TryGetValue(key, out var list)) rimGrid[key] = list = [];
+                list.Add(i);
+            }
+            var nearest = new List<(float D2, int I, int J)>();
+            float rim2 = RimSeamWeld * RimSeamWeld;
+            foreach (var list in rimGrid.Values)
+                foreach (int i in list)
+                {
+                    var (cx, cy, cz) = RimCell(vertAt[i]);
+                    int best = -1;
+                    float bestD2 = rim2;
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dy = -1; dy <= 1; dy++)
+                            for (int dz = -1; dz <= 1; dz++)
+                            {
+                                if (!rimGrid.TryGetValue((cx + dx, cy + dy, cz + dz), out var near)) continue;
+                                foreach (int j in near)
+                                {
+                                    if (pieceOf[i] == pieceOf[j] || isSkin[nodeOf[i]] != isSkin[nodeOf[j]]) continue;
+                                    float ddx = vertAt[i].X - vertAt[j].X;
+                                    float ddy = vertAt[i].Y - vertAt[j].Y;
+                                    float ddz = vertAt[i].Z - vertAt[j].Z;
+                                    float d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+                                    if (d2 > bestD2 || (d2 == bestD2 && j > best && best >= 0)) continue;
+                                    best = j;
+                                    bestD2 = d2;
+                                }
+                            }
+                    if (best >= 0) nearest.Add((bestD2, i, best));
+                }
+            // Ordered by distance, then by vertex, so the joins come out the same on every run.
+            nearest.Sort((x, y) => x.D2 != y.D2 ? x.D2.CompareTo(y.D2) : x.I != y.I ? x.I.CompareTo(y.I) : x.J.CompareTo(y.J));
+            leftApart = [];
+            foreach (var (_, i, j) in nearest)
+            {
+                Join(nodeOf[i], nodeOf[j]);
+                if (Find(nodeOf[i]) != Find(nodeOf[j])) leftApart.Add((i, j));
             }
 
             // Compact, keeping the order the nodes were first seen in so the numbering stays deterministic.
@@ -562,6 +644,49 @@ internal static partial class BodyRetarget
             for (int i = 0; i < nodeOf.Length; i++) nodeOf[i] = renumbered[nodeOf[i]];
             isSkin = merged;
             return next;
+        }
+
+        /// <summary>
+        /// Per vertex, whether it lies on an open edge: an edge of the welded nodes that one distinct triangle uses. Each
+        /// place counts once, because a submesh an attribute draws instead of another repeats every triangle of it.
+        /// </summary>
+        private static bool[] OnOpenEdge(ModelParts garment, int[] nodeOf, int vc)
+        {
+            var faces = new HashSet<(int, int, int)>();
+            foreach (var part in garment.Parts)
+            {
+                if (part.Island >= 0) continue;   // an island repeats triangles of its own submesh
+                for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                {
+                    int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
+                    if (a < 0 || b < 0 || c < 0 || a >= vc || b >= vc || c >= vc) continue;
+                    int x = nodeOf[a], y = nodeOf[b], z = nodeOf[c];
+                    if (x == y || y == z || x == z) continue;
+                    if (x > y) (x, y) = (y, x);
+                    if (y > z) (y, z) = (z, y);
+                    if (x > y) (x, y) = (y, x);
+                    faces.Add((x, y, z));
+                }
+            }
+
+            var uses = new Dictionary<(int, int), int>();
+            foreach (var (x, y, z) in faces)
+            {
+                uses[(x, y)] = uses.GetValueOrDefault((x, y)) + 1;
+                uses[(y, z)] = uses.GetValueOrDefault((y, z)) + 1;
+                uses[(x, z)] = uses.GetValueOrDefault((x, z)) + 1;
+            }
+            var openNode = new HashSet<int>();
+            foreach (var ((x, y), n) in uses)
+                if (n == 1)
+                {
+                    openNode.Add(x);
+                    openNode.Add(y);
+                }
+
+            var onRim = new bool[vc];
+            for (int v = 0; v < vc; v++) onRim[v] = openNode.Contains(nodeOf[v]);
+            return onRim;
         }
 
         /// <param name="held">Vertices of the parts the user has held; null or empty for none.</param>
@@ -637,7 +762,8 @@ internal static partial class BodyRetarget
                     foreach (int v in part.Triangles)
                         if (v >= 0 && v < vc && pieceOf[v] < 0) pieceOf[v] = part.Mesh << 16;
 
-            nodeCount = LockSeams(vertAt, pieceOf, nodeOf, nodeCount, ref isSkin);
+            nodeCount = LockSeams(vertAt, pieceOf, OnOpenEdge(garment, nodeOf, vc), nodeOf, nodeCount, ref isSkin,
+                                  out var rimLeftApart);
 
             var tris = new List<int>();
             foreach (var part in garment.Parts)
@@ -692,6 +818,13 @@ internal static partial class BodyRetarget
                 foreach (int v in held)
                     if (v >= 0 && v < vc) isHeld[nodeOf[v]] = true;
 
+            var seamsLeftApart = rimLeftApart
+                .Select(p => (A: nodeOf[p.A], B: nodeOf[p.B]))
+                .Where(p => p.A != p.B && !isSkin[p.A] && !isSkin[p.B] && !isHeld[p.A] && !isHeld[p.B])
+                .Select(p => p.A < p.B ? p : (A: p.B, B: p.A))
+                .Distinct()
+                .ToArray();
+
             var every = new int[nodeCount];
             for (int n = 0; n < nodeCount; n++) every[n] = n;
 
@@ -714,6 +847,7 @@ internal static partial class BodyRetarget
                 NodeAt = nodeAt,
                 NodeNormal = nodeNormal,
                 Adj = adj,
+                SeamsLeftApart = seamsLeftApart,
                 MeanEdge = MeshMath.MeanEdgeLength(nodeAt, adj, new List<int>(every)),
                 Tris = triArray,
                 AllNodes = all.ToArray(),
@@ -1355,6 +1489,9 @@ internal static partial class BodyRetarget
         if (LaidOnLiftTrace.Value is { } lift && faceCheck != null && drawn != null)
             lift(MeasureLaidOnLift(sets, faceCheck, drawn, nodeDelta));
 
+        // Last move of all: nothing after it may part a seam again.
+        CloseSeamsLeftApart(sets, nodeDelta);
+
         int vc = garment.Positions.Length / 3;
         var vertDelta = new Vec3[vc];
         for (int i = 0; i < vc; i++) vertDelta[i] = nodeDelta[sets.NodeOf[i]];
@@ -1376,6 +1513,52 @@ internal static partial class BodyRetarget
                           source.SmallclothesLanded, stage.Fallbacks, seamPin, kneeMoved, kneeWorst,
                           wholeLay?.SwapSet, wholeLay?.Refused ?? 0, wholeLay?.Unlanded ?? 0, wholeLay?.Refusals,
                           wholeLay?.Rounds ?? 0);
+    }
+
+    /// <summary>
+    /// Gives the nodes of each seam the span cap left apart (<see cref="Sets.SeamsLeftApart"/>) one move, so the two
+    /// edges keep the gap their author left between them: their mean along the cloth, and as far out along the group's
+    /// normal as the farthest of them, because the push-out has already moved each clear of the body and a plain mean
+    /// would sink the edge it moved further back through the skin. Pairs that share a node move as one group.
+    /// </summary>
+    internal static void CloseSeamsLeftApart(Sets sets, Vec3[] nodeDelta)
+    {
+        if (sets.SeamsLeftApart.Length == 0) return;
+        var parent = new Dictionary<int, int>();
+        int Find(int n)
+        {
+            parent.TryAdd(n, n);
+            while (parent[n] != n) n = parent[n] = parent[parent[n]];
+            return n;
+        }
+        foreach (var (a, b) in sets.SeamsLeftApart)
+        {
+            int ra = Find(a), rb = Find(b);
+            if (ra != rb) parent[ra] = rb;
+        }
+
+        foreach (var group in parent.Keys.ToList().GroupBy(Find))
+        {
+            var sum = Vector3.Zero;
+            var normal = Vector3.Zero;
+            int count = 0;
+            foreach (int n in group)
+            {
+                sum += new Vector3(nodeDelta[n].X, nodeDelta[n].Y, nodeDelta[n].Z);
+                normal += new Vector3(sets.NodeNormal[n].X, sets.NodeNormal[n].Y, sets.NodeNormal[n].Z);
+                count++;
+            }
+            var move = sum / count;
+            if (normal.LengthSquared() > 1e-12f)
+            {
+                normal = Vector3.Normalize(normal);
+                float outmost = float.MinValue;
+                foreach (int n in group)
+                    outmost = MathF.Max(outmost, Vector3.Dot(new Vector3(nodeDelta[n].X, nodeDelta[n].Y, nodeDelta[n].Z), normal));
+                move += normal * (outmost - Vector3.Dot(move, normal));
+            }
+            foreach (int n in group) nodeDelta[n] = new Vec3(move.X, move.Y, move.Z);
+        }
     }
 
     /// <summary>Why a mesh the loose rule admitted could not be laid whole (see <see cref="ConfirmWholeLay"/>).</summary>

@@ -126,9 +126,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// such as a tattoo shell on a ring, read off the outfit's top and legs (<see cref="SingleRefit.Request.OutfitTop"/>,
     /// <c>SingleRefit.Accessory.cs</c>). Version 1.17 presses skin standing out past a fold of coarse cloth, over no
     /// face, and skin triangles bridging a dimple the cloth makes on a nipple (<see cref="FacePoke"/>'s fold reading).
+    /// Version 1.18 holds cloth pieces sewn edge to edge by placement alone together, up to 1.6 mm apart
+    /// (<see cref="BodyRetarget.Sets.RimSeamWeld"/>), so their seams no longer open onto a bigger body.
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 17);
+    private static (int, int) ApiVersion() => (1, 18);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
