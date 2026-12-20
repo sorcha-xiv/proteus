@@ -648,7 +648,7 @@ public sealed class SupplyChainTests
     // [EDGE-security-scans-1]
     [Fact]
     public void RepoOwnedProjects_AreTheExpectedSet() =>
-        Assert.Equal(new[] { "Proteus.Refit/Proteus.Refit.csproj", "Proteus.Tests/Proteus.Tests.csproj", "Proteus/Proteus.csproj", "XivLiveMesh/XivLiveMesh.csproj" },
+        Assert.Equal(new[] { "Proteus.Refit/Proteus.Refit.csproj", "Proteus.Tests/Proteus.Tests.csproj", "Proteus/Proteus.csproj", "SorchaRefit/SorchaRefit.csproj", "XivLiveMesh/XivLiveMesh.csproj" },
             RepoOwnedProjects().Select(Rel).OrderBy(p => p, StringComparer.Ordinal).ToArray());
 
     // [AC-security-scans-3] [EDGE-security-scans-12]
