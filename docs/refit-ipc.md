@@ -5,6 +5,10 @@ nothing for it: no mod, no option, no setting. The caller decides where the mode
 installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs`; the refit is
 `Proteus/Services/SingleRefit.cs`.
 
+Sorcha Refit (`SorchaRefit/`, internal name `SorchaRefit`) is this refit alone as its own plugin, which runs beside
+any Proteus. It serves the same labels and versions with `SorchaRefit.` in place of `Proteus.Refit.`
+(`SorchaRefit.ApiVersion` and so on), so neither shadows the other's. Sorcha calls Sorcha Refit's.
+
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
 | `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 15)` |
