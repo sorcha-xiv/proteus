@@ -111,9 +111,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// checking skin edges and face centres as well as vertices. Version 1.12 protects fine triangles
     /// from folding during larger size changes and skin corrections. Version 1.13 presses skin around
     /// every located proud nipple, its curled areola rim included. Version 1.14 leaves the crotch of panties on the legs as
-    /// far as their author rigged it (<see cref="BodyRetarget.CrotchLegKept"/>). The minor rises with every
-    /// change to the models a refit makes, so a caller can tell a model an older Proteus made and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 14);
+    /// far as their author rigged it (<see cref="BodyRetarget.CrotchLegKept"/>). Version 1.15 draws the new body's skin
+    /// in a hole the author never made under cloth, a nipple far prouder than the one the garment was made on, laid flat
+    /// (<see cref="BodyRetarget.SealedHoleRadius"/>). The minor rises with every change to the models a refit makes, so
+    /// a caller can tell a model an older Proteus made and refit it.</summary>
+    private static (int, int) ApiVersion() => (1, 15);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

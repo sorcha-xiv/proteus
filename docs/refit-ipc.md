@@ -7,7 +7,7 @@ installed through Penumbra. The provider is `Proteus/Interop/RefitIpcProvider.cs
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 14)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 15)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -20,7 +20,9 @@ gloves refitted by their legs and arms; 1.7: skin pressed by the cloth faces' ri
 layer pressed too, small faces included). Version 1.10 preserves cut and full torso options. Version 1.11 also keeps
 paired full torsos and legs. Version 1.12 reduces folds on these shapes during larger size changes and skin
 corrections. Version 1.13 presses skin around proud nipples more completely. Version 1.14 leaves the crotch of panties
-on the legs as far as their author rigged it. Callers can record the version with each model and refit it when the minor increases.
+on the legs as far as their author rigged it. Version 1.15 draws a nipple far prouder than the garment's body pressed
+flat under the cloth instead of leaving a hole there. Callers can record the version with each model and refit it when
+the minor increases.
 
 ## Calls
 
