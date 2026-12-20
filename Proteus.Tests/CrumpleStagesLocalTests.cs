@@ -39,7 +39,18 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         ("no-weight-smooth", new(NoWeightSmooth: true)),
         ("no-coarse-sag", new(NoCoarseSag: true)),
         ("no-open-edge-fit", new(NoOpenEdgeFit: true)),
+        ("no-give-up", new(NoGiveUp: true)),
+        ("no-give-up-reach", new(NoGiveUpReach: true)),
     ];
+
+    /// <summary>The size word <c>PROTEUS_CRUMPLE_HINT</c> holds; null when it is unset or empty.</summary>
+    private static string? Hint()
+        => Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_HINT") is { Length: > 0 } hint ? hint : null;
+
+    /// <summary>The switch <c>PROTEUS_CRUMPLE_TUNING</c> names among <see cref="Off"/>, else the refit as shipped.</summary>
+    private static BodyRetarget.Tuning Named()
+        => Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_TUNING") is { Length: > 0 } name
+            ? Off.Single(o => o.Name == name).Tuning : Off[0].Tuning;
 
     /// <summary>The body the garment was made on: the mod <c>PROTEUS_CRUMPLE_SOURCE</c> names, else Rue+.</summary>
     private static string Source()
@@ -57,7 +68,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
     {
         string garment = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_GARMENT")
                          ?? throw new InvalidOperationException("set PROTEUS_CRUMPLE_GARMENT");
-        string? hint = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_HINT");
+        string? hint = Hint();
         string chest = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_CHEST") ?? "Puffy+Buff";
         string target = LocalData.Path(RefitCorpus.RueXb), source = Source();
         var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
@@ -82,6 +93,91 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The garment's fit drawn with the target's Gen A legs at their crotch, from the front, underneath and behind, under
+    /// its author's model drawn with the source legs <c>PROTEUS_CRUMPLE_SOURCE_LEGS</c> names (a path; none leaves that
+    /// row out). With <c>PROTEUS_CRUMPLE_OUTFIT_LEGS</c> (a path), the refit reads the hips the garment was made on off
+    /// that model instead of the garment's hem. Prints the skin pixels showing through the cloth within 10 cm of the
+    /// crotch, per view.
+    /// </summary>
+    [LocalDataFact(RefitCorpus.Rue, RefitCorpus.RueXb)]
+    public void Crotch_views()
+    {
+        string garment = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_GARMENT")
+                         ?? throw new InvalidOperationException("set PROTEUS_CRUMPLE_GARMENT");
+        string chest = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_CHEST") ?? "Puffy+Buff";
+        string? outfitLegs = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_OUTFIT_LEGS") is { Length: > 0 } o ? o : null;
+        string? sourceLegs = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_SOURCE_LEGS") is { Length: > 0 } s ? s : null;
+        string target = LocalData.Path(RefitCorpus.RueXb), source = Source();
+        var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
+        var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
+        var request = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, size.Rel, null,
+                                              TargetLegs: genA.Rel, OutfitLegs: outfitLegs, SourceHint: Hint());
+        var outcome = BodyRetarget.WithTuning(Named(), () => SingleRefit.Run(request, Maps()));
+        output.WriteLine($"refit: {outcome.Message}");
+        Assert.NotNull(outcome.Model);
+
+        var legsBytes = File.ReadAllBytes(System.IO.Path.Combine(target, genA.Rel));
+        var legs = RefitCorpus.Read(legsBytes);
+        var crotch = BodyRetarget.FindCrotch([(legs, ModelSkinReader.Read(legsBytes, null, null)!)])
+                     ?? throw new InvalidOperationException("no crotch on the target legs");
+        var rows = new List<(string Name, ModelParts Model)> { ("fit", Merge(RefitCorpus.Read(outcome.Model!), legs)) };
+        if (sourceLegs != null)
+            rows.Insert(0, ("author", Merge(RefitCorpus.Read(File.ReadAllBytes(garment)), RefitCorpus.Read(File.ReadAllBytes(sourceLegs)))));
+
+        (float Yaw, float Pitch)[] angles = [(0f, -20f), (0f, -75f), (180f, -20f)];
+        int width = ClothRender.Size * angles.Length;
+        var rgb = ClothRender.Blank(width, ClothRender.Size * rows.Count);
+        for (int r = 0; r < rows.Count; r++)
+            for (int a = 0; a < angles.Length; a++)
+            {
+                var view = ClothRender.Draw(rows[r].Model, new ClothRender.Camera(crotch.At, 0.17f, angles[a].Yaw, angles[a].Pitch), clothBeneath: true);
+                var through = ClothRender.Through(view).Where(p => System.Numerics.Vector3.Distance(view.CentreAt(p), crotch.At) < 0.10f).ToHashSet();
+                output.WriteLine($"{rows[r].Name} view {a}: {through.Count} skin px through the cloth near the crotch");
+                ClothRender.Paint(view, through, rgb, width, a * ClothRender.Size, r * ClothRender.Size);
+            }
+        ClothRender.WritePng(rgb, width, ClothRender.Size * rows.Count, "crotch");
+    }
+
+    /// <summary>Two models as one to draw, the second's vertices after the first's, every part kept.</summary>
+    private static ModelParts Merge(ModelParts a, ModelParts b)
+    {
+        int na = a.Positions.Length / 3;
+        var parts = a.Parts.ToList();
+        parts.AddRange(b.Parts.Select(p => new ModelPart
+        {
+            Mesh = p.Mesh, Submesh = p.Submesh, Island = p.Island, Label = p.Label, Material = p.Material,
+            Triangles = [.. p.Triangles.Select(t => t + na)], Ordinals = p.Ordinals, AttributeMask = p.AttributeMask,
+            Min = p.Min, Max = p.Max, Toggleable = p.Toggleable,
+        }));
+        return new ModelParts
+        {
+            Positions = [.. a.Positions, .. b.Positions], Normals = [.. a.Normals, .. b.Normals], MeshSpans = a.MeshSpans,
+            Parts = parts, AttributeNames = a.AttributeNames, Min = System.Numerics.Vector3.Min(a.Min, b.Min),
+            Max = System.Numerics.Vector3.Max(a.Max, b.Max), ShatteredSubmeshes = a.ShatteredSubmeshes,
+        };
+    }
+
+    /// <summary>Triangles the moves turn over against the garment as authored, as the refit's unfold counts them.</summary>
+    private static int Folded(BodyRetarget.Sets sets, SecondSkinWriter.Vec3[] d)
+    {
+        System.Numerics.Vector3 At(int n, bool moved) => new System.Numerics.Vector3(sets.NodeAt[n].X, sets.NodeAt[n].Y, sets.NodeAt[n].Z)
+            + (moved ? new System.Numerics.Vector3(d[n].X, d[n].Y, d[n].Z) : default);
+        int folded = 0;
+        for (int t = 0; t + 2 < sets.Tris.Length; t += 3)
+        {
+            int va = sets.Tris[t], vb = sets.Tris[t + 1], vc = sets.Tris[t + 2];
+            if (va < 0 || vb < 0 || vc < 0) continue;
+            int a = sets.NodeOf[va], b = sets.NodeOf[vb], c = sets.NodeOf[vc];
+            if (a == b || b == c || c == a) continue;
+            var n0 = System.Numerics.Vector3.Cross(At(b, false) - At(a, false), At(c, false) - At(a, false));
+            if (n0.Length() <= 1e-12f) continue;
+            var n1 = System.Numerics.Vector3.Cross(At(b, true) - At(a, true), At(c, true) - At(a, true));
+            if (System.Numerics.Vector3.Dot(n0, n1) < 0f) folded++;
+        }
+        return folded;
+    }
+
+    /// <summary>
     /// After each solve stage, how far the cloth's moves near the cleavage are out of line with their neighbours': the
     /// mean and 95th percentile, in mm, of each node's move minus its neighbours' mean move, over the cloth nodes in front
     /// of the sternum between the breasts and under them (as authored, |x| under 7 cm, 1.00 to 1.25 m up).
@@ -91,7 +187,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
     {
         string garment = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_GARMENT")
                          ?? throw new InvalidOperationException("set PROTEUS_CRUMPLE_GARMENT");
-        string? hint = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_HINT");
+        string? hint = Hint();
         string chest = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_CHEST") ?? "Puffy+Buff";
         string target = LocalData.Path(RefitCorpus.RueXb), source = Source();
         var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
@@ -99,11 +195,11 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         var request = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, size.Rel, null,
                                               TargetLegs: genA.Rel, SourceHint: hint);
         var runs = new List<List<(string Stage, SecondSkinWriter.Vec3[] Delta)>>();
-        var outcome = SingleRefit.Run(request, Maps(), trace: (stage, delta) =>
+        var outcome = BodyRetarget.WithTuning(Named(), () => SingleRefit.Run(request, Maps(), trace: (stage, delta) =>
         {
             if (stage == "transfer") runs.Add([]);
             runs[^1].Add((stage, delta));
-        });
+        }));
         output.WriteLine($"refit: {outcome.Message}");
         Assert.NotEmpty(runs);
         var sets = BodyRetarget.Sets.From(RefitCorpus.Read(File.ReadAllBytes(garment)));
@@ -134,7 +230,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
                 return MathF.Sqrt(MathF.Pow(d[n].X - x / c, 2) + MathF.Pow(d[n].Y - y / c, 2) + MathF.Pow(d[n].Z - z / c, 2)) * 1000f;
             }).Order().ToArray();
             float move = region.Average(n => MathF.Sqrt(d[n].X * d[n].X + d[n].Y * d[n].Y + d[n].Z * d[n].Z)) * 1000f;
-            output.WriteLine($"{stage,-14} rough mean {off.Average():0.00} mm  p95 {off[(int)(off.Length * 0.95)]:0.00} mm  max {off[^1]:0.00} mm  (mean move {move:0.0} mm)");
+            output.WriteLine($"{stage,-14} rough mean {off.Average():0.00} mm  p95 {off[(int)(off.Length * 0.95)]:0.00} mm  max {off[^1]:0.00} mm  (mean move {move:0.0} mm)  folded {Folded(sets, d)}");
         }
 
         // The points most out of line after the transfer and at the end of the solve.

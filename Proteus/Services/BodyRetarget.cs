@@ -179,6 +179,24 @@ internal static partial class BodyRetarget
     /// </summary>
     internal const int UnfoldAnchorRounds = 128;
 
+    /// <summary>
+    /// How far the give-up may take a corner standing clear of the skin (see <see cref="UnfoldGiveUpFree"/>) from its own
+    /// movement (3 mm). A fold of small parts (a bead, a chain link, a pleat's edge) clears within that. Where the movement
+    /// itself changes steeply, as under a breast that grows downward, the smoothed movement lies tens of millimetres off,
+    /// and taking folded corners of a panel spanning the cleavage all the way there dragged whole patches off their
+    /// neighbours, which folded in turn, ring after ring: the panel came out crumpled, its hem toothed, to clear a few
+    /// dozen triangles. Such a fold is left to the relax and the face settle after it.
+    /// </summary>
+    internal const float UnfoldGiveUpReach = 0.003f;
+
+    /// <summary>
+    /// How far off the skin drawn under the garment a corner has to stand, as the unfolding finds it, for the give-up to
+    /// hold it to <see cref="UnfoldGiveUpReach"/> (5 mm). Cloth lying on the skin is given up all the way, as before:
+    /// held there too, a fold over a fuller breast stayed where the press and the face settle after it read the skin
+    /// coming through, and tight tops onto RueXB+ Puffy showed far more skin.
+    /// </summary>
+    internal const float UnfoldGiveUpFree = 0.005f;
+
     /// <summary>How much deeper into the drawn skin unfolding may take a cloth point than the push-out left it (0.1 mm):
     /// enough for rounding, and no more.</summary>
     internal const float UnfoldBuryTolerance = 1e-4f;
@@ -1868,17 +1886,20 @@ internal static partial class BodyRetarget
         // step of it may take a cloth point into the skin, or deeper than the push-out left it. The skin's own points
         // lie ON the skin and are not judged.
         Func<int, Vec3, bool>? mayGo = null;
+        Func<int, bool>? standsOff = null;
         if (signedOff != null)
         {
             var entry = (Vec3[])nodeDelta.Clone();
             var entryOff = new float[sets.NodeCount];
             Array.Fill(entryOff, float.NaN);
-            mayGo = (n, d) =>
+            float EntryOff(int n)
             {
-                if (isSkin[n]) return true;
                 if (float.IsNaN(entryOff[n])) entryOff[n] = signedOff(Placed(sets, entry, n));
-                return signedOff(ToVector(sets.NodeAt[n]) + ToVector(d)) >= MathF.Min(entryOff[n], 0f) - UnfoldBuryTolerance;
-            };
+                return entryOff[n];
+            }
+            mayGo = (n, d) => isSkin[n]
+                || signedOff(ToVector(sets.NodeAt[n]) + ToVector(d)) >= MathF.Min(EntryOff(n), 0f) - UnfoldBuryTolerance;
+            if (!Tuned.NoGiveUpReach) standsOff = n => EntryOff(n) >= UnfoldGiveUpFree;
         }
 
         var flagged = new bool[sets.NodeCount];
@@ -1916,7 +1937,7 @@ internal static partial class BodyRetarget
 
         return folded == 0 || Tuned.NoGiveUp
             ? folded
-            : GiveUpFolds(sets, nodeDelta, GiveUpFixed(sets, isSkin), flagged, folded, mayGo);
+            : GiveUpFolds(sets, nodeDelta, GiveUpFixed(sets, isSkin), flagged, folded, mayGo, standsOff);
     }
 
     /// <summary>
@@ -1976,9 +1997,12 @@ internal static partial class BodyRetarget
     /// <param name="mayGo">Whether a node may take a delta — see <see cref="Unfold"/>: a corner is never given up into
     /// the skin. Where the next step would bury it, it keeps the step it has and its fold stays. Null gives up without
     /// looking.</param>
+    /// <param name="standsOff">Whether a node stood clear of the skin when the unfolding began (see
+    /// <see cref="UnfoldGiveUpFree"/>): such a corner is given up no further than <see cref="UnfoldGiveUpReach"/>. Null
+    /// gives every corner up all the way.</param>
     /// <returns>Triangles still folded — never more than <paramref name="folded"/>.</returns>
     internal static int GiveUpFolds(Sets sets, Vec3[] nodeDelta, bool[] isSkin, bool[] flagged, int folded,
-                                    Func<int, Vec3, bool>? mayGo = null)
+                                    Func<int, Vec3, bool>? mayGo = null, Func<int, bool>? standsOff = null)
     {
         var full = (Vec3[])nodeDelta.Clone();
         var anchor = Smoothed(sets, full, UnfoldAnchorRounds);
@@ -1999,7 +2023,7 @@ internal static partial class BodyRetarget
                 // The skin has to stay ON the body, and a held point where the user left it; neither is ours to undo.
                 if (!flagged[n] || isSkin[n] || stuck[n]) continue;
                 float g = give[n] * UnfoldGiveUpRate;
-                var step = Toward(anchor[n], full[n], g);
+                var step = Toward(anchor[n], full[n], g, Reach(n));
                 if (mayGo != null && !mayGo(n, step))
                 {
                     stuck[n] = true;
@@ -2023,15 +2047,22 @@ internal static partial class BodyRetarget
             for (int n = 0; n < sets.NodeCount; n++)
             {
                 float g = bestGive?[n] ?? 1f;
-                nodeDelta[n] = g >= 1f ? full[n] : Toward(anchor[n], full[n], g);
+                nodeDelta[n] = g >= 1f ? full[n] : Toward(anchor[n], full[n], g, Reach(n));
             }
             folded = Folded(sets, nodeDelta, flagged);
         }
         return folded;
 
-        static Vec3 Toward(Vec3 anchor, Vec3 full, float give)
-            => new(anchor.X + (full.X - anchor.X) * give, anchor.Y + (full.Y - anchor.Y) * give,
-                   anchor.Z + (full.Z - anchor.Z) * give);
+        float Reach(int n) => standsOff != null && standsOff(n) ? UnfoldGiveUpReach : float.PositiveInfinity;
+
+        // From the corner's own movement toward the anchor, by 1 - give of the way, but never further than reach.
+        static Vec3 Toward(Vec3 anchor, Vec3 full, float give, float reach)
+        {
+            var to = new Vec3(anchor.X + (full.X - anchor.X) * give, anchor.Y + (full.Y - anchor.Y) * give,
+                              anchor.Z + (full.Z - anchor.Z) * give);
+            var step = ToVector(to) - ToVector(full);
+            return step.LengthSquared() <= reach * reach ? to : ToVec(ToVector(full) + step * (reach / step.Length()));
+        }
     }
 
     /// <summary>
