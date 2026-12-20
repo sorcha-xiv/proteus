@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 15)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 16)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -25,7 +25,8 @@ layer pressed too, small faces included). Version 1.10 preserves cut and full to
 paired full torsos and legs. Version 1.12 reduces folds on these shapes during larger size changes and skin
 corrections. Version 1.13 presses skin around proud nipples more completely. Version 1.14 leaves the crotch of panties
 on the legs as far as their author rigged it. Version 1.15 draws a nipple far prouder than the garment's body pressed
-flat under the cloth instead of leaving a hole there. Callers can record the version with each model and refit it when
+flat under the cloth instead of leaving a hole there. Version 1.16 refits a piece on an accessory slot that lies on the
+skin, such as a tattoo carried by a ring. Callers can record the version with each model and refit it when
 the minor increases.
 
 ## Calls
@@ -68,11 +69,16 @@ The request is a JSON object; property names are case-insensitive.
 - `targetBody`: full path of the body mod folder to refit onto; the same folder as `sourceBody` refits between its sizes.
 - `targetSize`: the `Rel` of the size to refit onto: for a shoe a `_dwn` size, for a glove a `_top` size (1.6).
 - `targetSelected`: the target body mod's ticked options, or null for its defaults.
-- `targetLegs` (1.1, `_top` only): the `Rel` of the target body's `_dwn` size the top's hem moves onto, or null to leave
-  the hips out as 1.0 did.
-- `outfitLegs` (1.1, with `targetLegs`): full path of the legs model worn with the top, as the game draws it. The hips
-  the top was made on are read off that model's own body mesh; null reads them off the top's hem, which is a weaker
-  reading.
+- `targetLegs` (1.1, `_top` only; 1.16, an accessory too): the `Rel` of the target body's `_dwn` size the top's hem, or
+  the accessory, moves onto, or null to leave the hips out as 1.0 did.
+- `outfitLegs` (1.1, with `targetLegs`): full path of the legs model worn with the top or accessory, as the game draws
+  it. The hips the top was made on are read off that model's own body mesh; null reads them off the top's hem, which is
+  a weaker reading.
+- `outfitTop` (1.16, an accessory only): full path of the chest model worn with it, as the game draws it, whose own body
+  mesh tells the chest size it was made on.
+
+An accessory (1.16, `slot` one of `_nek`, `_ear`, `_wrs`, `_rir`, `_ril`) names `targetSize` as a `_top` size, and
+`targetLegs` as a `_dwn` size when it brings `outfitLegs`. It needs `outfitTop` or `outfitLegs`, and no `sourceSize`.
 
 ## What the refit does
 
@@ -130,6 +136,13 @@ size is read off the leg's or arm's skin, else off how its cloth sits on the sou
 differ only where it does not reach (legs parting above the knee, a body's arms alike at every chest size) take the
 closest, as a top's hem does. A piece that reaches no leg or arm (a plain shoe) is refused: it keeps its own shape and
 there is nothing to refit. The skin press runs on it too.
+
+A piece on an accessory slot (1.16) is refitted when it lies on the skin: authors put tattoos, body paint and decals on a
+ring or bracelet slot as a thin skinless shell over the body they made the outfit on, and a wider body's skin rises
+through it. Its sizes are read off the outfit's top and legs. At least 90% of its cloth points must lie within 3 mm of
+that body's skin, the forearm and hand left out, and each part with 5% of them or more moves it with its body pair, as
+Proteus's automatic refit moves an accessory garment (cloth cleared of the new body wherever it is buried). A piece that
+does not lie on the skin, such as real jewellery, is refused and keeps its shape.
 
 It does not yet bring
 along the hands, a legs garment's chest, or the racial bake, so the garment and the target body must be for the same

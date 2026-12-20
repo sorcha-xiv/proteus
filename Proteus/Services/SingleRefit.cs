@@ -24,7 +24,9 @@ internal static partial class SingleRefit
 {
     /// <summary>What to refit. Paths are absolute; sizes are <see cref="BodyOption.Rel"/> as <see cref="Sizes"/> lists them.</summary>
     /// <param name="Garment">The model file to refit, as the game draws it (Penumbra's resolved path for the player).</param>
-    /// <param name="Slot">The garment's slot: <c>_top</c>, <c>_dwn</c>, <c>_glv</c> or <c>_sho</c>.</param>
+    /// <param name="Slot">The garment's slot: <c>_top</c>, <c>_dwn</c>, <c>_glv</c> or <c>_sho</c>, or an accessory slot
+    /// (<see cref="AutoRefitDecisions.AccessorySlots"/>) for a piece lying on the skin (<c>SingleRefit.Accessory.cs</c>),
+    /// whose <paramref name="TargetSize"/> is a <c>_top</c> size and <paramref name="TargetLegs"/> a <c>_dwn</c> one.</param>
     /// <param name="Race">The wearer's model race code, <c>0201</c> for a Midlander woman.</param>
     /// <param name="SourceBody">The folder of the body mod the garment was made on.</param>
     /// <param name="SourceSize">The size it was made on; null reads it off the garment's own body mesh, as the Studio does.
@@ -34,7 +36,8 @@ internal static partial class SingleRefit
     /// <param name="TargetBody">The folder of the body mod to refit onto (the same folder refits between its sizes).</param>
     /// <param name="TargetSize">The size to refit onto.</param>
     /// <param name="TargetSelected">The target body mod's ticked options; null reads its defaults.</param>
-    /// <param name="TargetLegs">A top only: the legs size of the target body its hem moves onto; null leaves the hips out.</param>
+    /// <param name="TargetLegs">A top or an accessory: the legs size of the target body its hem, or the piece, moves onto;
+    /// null leaves the hips out.</param>
     /// <param name="OutfitLegs">With <paramref name="TargetLegs"/>: the legs model worn with the top (the same outfit's
     /// <c>_dwn</c>, as the game draws it). The hips the top was made on are read off that model's own body mesh, which
     /// tells them far better than the top's hem; null reads the hem.</param>
@@ -42,10 +45,12 @@ internal static partial class SingleRefit
     /// word (<c>M</c>, <c>Medium</c>, <c>XL</c>), read by the caller off its options, name or description ("Rue+ M").
     /// Used only when the body mesh cannot tell its best size from another, to pick among those it cannot tell apart; a
     /// clear reading wins over it, and a hint none of them carries changes nothing.</param>
+    /// <param name="OutfitTop">An accessory only: the chest model worn with it, whose own body mesh tells the chest size
+    /// it was made on, as <paramref name="OutfitLegs"/> tells the legs.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
                                    Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
-                                   string? OutfitLegs = null, string? SourceHint = null);
+                                   string? OutfitLegs = null, string? SourceHint = null, string? OutfitTop = null);
 
     /// <summary>The refitted model, or null and why not. A refit's message names the sizes it went from and onto.</summary>
     internal sealed record Outcome(byte[]? Model, string Message);
@@ -57,7 +62,9 @@ internal static partial class SingleRefit
     internal static string? Refusal(Request? r)
     {
         if (r == null) return "The request is empty.";
-        if (Array.IndexOf(Slots, r.Slot) < 0) return $"Slot must be one of {string.Join(", ", Slots)}.";
+        bool accessory = AutoRefitDecisions.IsAccessory(r.Slot);
+        if (Array.IndexOf(Slots, r.Slot) < 0 && !accessory)
+            return $"Slot must be one of {string.Join(", ", Slots.Concat(AutoRefitDecisions.AccessorySlots))}.";
         if (r.Race is not { Length: 4 } || RefitCore.RaceNumber(r.Race) == null) return "Race must be a model race code such as 0201.";
         if (string.IsNullOrWhiteSpace(r.TargetSize)) return "A target size is required.";
         if (r.SourceSize is { Length: 0 }) return "A source size, when given, must not be empty.";
@@ -67,7 +74,14 @@ internal static partial class SingleRefit
             return "The garment must be the full path of an existing .mdl file.";
         if (!IsFullPath(r.SourceBody) || !Directory.Exists(r.SourceBody)) return "The source body must be the full path of a mod folder.";
         if (!IsFullPath(r.TargetBody) || !Directory.Exists(r.TargetBody)) return "The target body must be the full path of a mod folder.";
-        if (r.TargetLegs != null && r.Slot != "_top") return "Target legs are for a _top garment only.";
+        if (r.TargetLegs != null && r.Slot != "_top" && !accessory) return "Target legs are for a _top garment or an accessory only.";
+        if (r.OutfitTop != null && !accessory) return "An outfit top is for an accessory only.";
+        if (accessory && r.OutfitTop == null && r.OutfitLegs == null)
+            return "An accessory needs the outfit's top or legs model, to read the body it was made on.";
+        if (accessory && r.SourceSize != null) return "An accessory's sizes are read off the outfit's models; name no source size.";
+        if (r.OutfitTop != null && (!IsFullPath(r.OutfitTop) || !r.OutfitTop.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
+                                    || !File.Exists(r.OutfitTop)))
+            return "The outfit top must be the full path of an existing .mdl file.";
         if (r.TargetLegs is { Length: 0 } || (r.TargetLegs is null && r.OutfitLegs != null))
             return "Outfit legs need target legs, and target legs, when given, must not be empty.";
         if (r.OutfitLegs != null && (!IsFullPath(r.OutfitLegs) || !r.OutfitLegs.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
@@ -100,6 +114,8 @@ internal static partial class SingleRefit
         var garmentBytes = File.ReadAllBytes(request.Garment);
         if (ModelPartReader.Read(garmentBytes) is not { } garment)
             return new Outcome(null, "The garment could not be read as a model.");
+        if (AutoRefitDecisions.IsAccessory(slot))
+            return RunAccessory(request, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel);
         if (AutoRefitDecisions.LimbOf(slot) is { } limb)
             return RunEnds(request, limb, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel);
 

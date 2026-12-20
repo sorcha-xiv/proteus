@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 15), g.VersionFunc!());
+        Assert.Equal((1, 16), g.VersionFunc!());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RefitIpcProviderTests : IDisposable
 
         Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
                      g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
-        Assert.Equal((1, 15), g.VersionFunc!());
+        Assert.Equal((1, 16), g.VersionFunc!());
     }
 
     [Fact]
@@ -354,6 +354,23 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "" }));
         Assert.NotNull(SingleRefit.Refusal(top with { OutfitLegs = garment }));
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl", OutfitLegs = Path.Combine(root, "missing.mdl") }));
+    }
+
+    /// <summary>1.16's accessory lying on the skin: its sizes come from the outfit's own top or legs, so it needs one of
+    /// them and names no source size; an outfit top is for an accessory alone.</summary>
+    [Fact]
+    public void Refusal_takes_an_accessory_with_the_outfit_it_is_read_by()
+    {
+        var ring = new SingleRefit.Request(garment, "_rir", "0201", source, null, null, target, "chest/small.mdl", null);
+        Assert.NotNull(SingleRefit.Refusal(ring));
+        Assert.Null(SingleRefit.Refusal(ring with { OutfitTop = garment }));
+        Assert.Null(SingleRefit.Refusal(ring with { TargetLegs = "legs/a.mdl", OutfitLegs = garment }));
+        Assert.Null(SingleRefit.Refusal(ring with { OutfitTop = garment, TargetLegs = "legs/a.mdl", OutfitLegs = garment }));
+        Assert.NotNull(SingleRefit.Refusal(ring with { OutfitLegs = garment }));
+        Assert.NotNull(SingleRefit.Refusal(ring with { OutfitTop = garment, SourceSize = "chest/small.mdl" }));
+        Assert.NotNull(SingleRefit.Refusal(ring with { OutfitTop = Path.Combine(root, "missing.mdl") }));
+        Assert.NotNull(SingleRefit.Refusal(ring with { Slot = "_top", OutfitTop = garment }));
+        Assert.NotNull(SingleRefit.Refusal(ring with { Slot = "_xyz", OutfitTop = garment }));
     }
 
     /// <summary>1.3's source hint is one size word: "M", "Medium" and "extra large" read as the size a label carries;
