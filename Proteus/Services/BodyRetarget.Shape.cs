@@ -127,6 +127,8 @@ internal static partial class BodyRetarget
     /// <see cref="SkinPress"/>).</param>
     /// <param name="NoSealedHoles">Cut the new body's skin in a hole the author never made, closed all round by kept skin,
     /// as refit IPC 1.14 and before did (see <see cref="SealedHoles"/>).</param>
+    /// <param name="NoGiveUpReach">Let the fold give-up take a corner all the way to the smoothed movement, however far, as
+    /// refit IPC 1.18 and before did (see <see cref="UnfoldGiveUpReach"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -152,7 +154,8 @@ internal static partial class BodyRetarget
                                   bool NoAuthoredThroughHold = false,
                                   bool NoLaidOnHold = false, bool NoRootedCrossing = false,
                                   bool NoRootedCoverMargin = false, bool NoLaidOnSpreadGuard = false,
-                                  bool LaidOnSnapped = false, bool NoSkinPress = false, bool NoSealedHoles = false);
+                                  bool LaidOnSnapped = false, bool NoSkinPress = false, bool NoSealedHoles = false,
+                                  bool NoGiveUpReach = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
