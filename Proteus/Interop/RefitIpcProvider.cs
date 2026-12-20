@@ -22,10 +22,13 @@ namespace Proteus.Interop;
 /// and the caller polls Result. A finished job is handed over once, then forgotten. Cancel forgets a job the caller no
 /// longer wants: a queued one never runs, and a running one stops at its next stage, so the next job is not held behind
 /// a refit nobody will collect.
+/// <para/>
+/// Proteus serves the labels under <see cref="ProteusPrefix"/>; Sorcha Refit (the SorchaRefit project, this refit
+/// alone under its own internal name) serves the same labels under its own prefix, so it runs beside any Proteus.
 /// </summary>
 public sealed class RefitIpcProvider : IDisposable
 {
-    private const string Prefix = "Proteus.Refit.";
+    internal const string ProteusPrefix = "Proteus.Refit.";
 
     internal const string Queued  = "queued";
     internal const string Running = "running";
@@ -71,33 +74,39 @@ public sealed class RefitIpcProvider : IDisposable
     private readonly ICallGateProvider<int, bool> cancel;
 
     public RefitIpcProvider(IDalamudPluginInterface pluginInterface, UVRemapService uvRemap, Configuration config, IPluginLog log)
+        : this(pluginInterface, uvRemap, () => config.PluginEnabled, log, ProteusPrefix)
+    {
+    }
+
+    /// <summary>The refit on the thread pool, served under <paramref name="prefix"/>.</summary>
+    internal RefitIpcProvider(IDalamudPluginInterface pluginInterface, UVRemapService uvRemap, Func<bool> enabled, IPluginLog log, string prefix)
         : this(pluginInterface, (request, stop) => SingleRefit.Run(request, uvRemap, cancel: stop), work => Task.Run(work),
-               () => config.PluginEnabled, log)
+               enabled, log, prefix)
     {
     }
 
     /// <summary>The provider over a plain refit and scheduler, so a test can run jobs on its own thread, in its own order.</summary>
     internal RefitIpcProvider(IDalamudPluginInterface pluginInterface, Func<SingleRefit.Request, CancellationToken, SingleRefit.Outcome> run,
-                              Action<Action> schedule, Func<bool> enabled, IPluginLog log)
+                              Action<Action> schedule, Func<bool> enabled, IPluginLog log, string prefix = ProteusPrefix)
     {
         this.run      = run;
         this.schedule = schedule;
         this.enabled  = enabled;
         this.log      = log;
 
-        apiVersion = pluginInterface.GetIpcProvider<(int, int)>(Prefix + "ApiVersion");
+        apiVersion = pluginInterface.GetIpcProvider<(int, int)>(prefix + "ApiVersion");
         apiVersion.RegisterFunc(ApiVersion);
 
-        listSizes = pluginInterface.GetIpcProvider<string, string, string, List<(string Rel, string Group, string Section, string Name)>>(Prefix + "ListSizes");
+        listSizes = pluginInterface.GetIpcProvider<string, string, string, List<(string Rel, string Group, string Section, string Name)>>(prefix + "ListSizes");
         listSizes.RegisterFunc(ListSizes);
 
-        start = pluginInterface.GetIpcProvider<string, (int Job, string Message)>(Prefix + "Start");
+        start = pluginInterface.GetIpcProvider<string, (int Job, string Message)>(prefix + "Start");
         start.RegisterFunc(Start);
 
-        result = pluginInterface.GetIpcProvider<int, (string State, string Message, byte[]? Model)>(Prefix + "Result");
+        result = pluginInterface.GetIpcProvider<int, (string State, string Message, byte[]? Model)>(prefix + "Result");
         result.RegisterFunc(Result);
 
-        cancel = pluginInterface.GetIpcProvider<int, bool>(Prefix + "Cancel");
+        cancel = pluginInterface.GetIpcProvider<int, bool>(prefix + "Cancel");
         cancel.RegisterFunc(Cancel);
     }
 
