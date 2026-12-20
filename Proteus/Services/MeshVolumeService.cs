@@ -263,7 +263,8 @@ internal static partial class MeshVolumeService
             if (spares.Contains(((long)span.Mesh << 32) | (uint)k)) continue;
 
             var d = solve.DeltaAt(span.BaseVertex + k);
-            if (d.X == 0f && d.Y == 0f && d.Z == 0f) continue;
+            bool still = d.X == 0f && d.Y == 0f && d.Z == 0f;
+            if (still && !solve.NormalsWhereStill) continue;
 
             int pa = (int)(src.Vb + vbo[pe.Stream]) + k * bs[pe.Stream] + pe.Offset;
             if (pa < 0 || pa + 16 > o.Length) continue;
@@ -271,8 +272,11 @@ internal static partial class MeshVolumeService
             // Read the stored position and add the displacement, rather than writing the solve's own idea of
             // where the vertex started. They agree today — the solve decoded these very bytes — but only one
             // of the two is what the game will read, and a half-float position round-trips lossily.
-            SecondSkinWriter.ReadTyped(o, pa, pe.Type, tmp);
-            SecondSkinWriter.WriteXYZ(o, pa, pe.Type, tmp[0] + d.X, tmp[1] + d.Y, tmp[2] + d.Z);
+            if (!still)
+            {
+                SecondSkinWriter.ReadTyped(o, pa, pe.Type, tmp);
+                SecondSkinWriter.WriteXYZ(o, pa, pe.Type, tmp[0] + d.X, tmp[1] + d.Y, tmp[2] + d.Z);
+            }
 
             // Normals too. A stale normal does not merely mis-shade: anything that cuts a shell from this
             // surface offsets along it, so the garment above would splay where the normal still describes
@@ -378,10 +382,14 @@ internal static partial class MeshVolumeService
 
                 carried.Add(key);
                 var d = solve.DeltaAt(span.BaseVertex + baseVertex);
-                if (d.X == 0f && d.Y == 0f && d.Z == 0f) continue;
+                bool still = d.X == 0f && d.Y == 0f && d.Z == 0f;
+                if (still && !solve.NormalsWhereStill) continue;
 
-                SecondSkinWriter.ReadTyped(o, pa, pe.Type, tmp);
-                SecondSkinWriter.WriteXYZ(o, pa, pe.Type, tmp[0] + d.X, tmp[1] + d.Y, tmp[2] + d.Z);
+                if (!still)
+                {
+                    SecondSkinWriter.ReadTyped(o, pa, pe.Type, tmp);
+                    SecondSkinWriter.WriteXYZ(o, pa, pe.Type, tmp[0] + d.X, tmp[1] + d.Y, tmp[2] + d.Z);
+                }
 
                 if (nrmEl is not { } ne || ne.Stream > 2 || bs[ne.Stream] == 0) continue;
                 int na = (int)(src.Vb + vbo[ne.Stream]) + replace * bs[ne.Stream] + ne.Offset;
