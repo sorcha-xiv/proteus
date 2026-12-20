@@ -193,6 +193,28 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
         Assert.Empty(none);
     }
 
+    /// <summary>The share of its nipple each smoothed side is asked to lose: short of the whole while the margin leaves
+    /// some of it standing, and the whole of it (1) once the margin reaches that far, where a wider margin smooths the
+    /// same body again (<see cref="BodyRetarget.Report.NippleMarginSpent"/>).</summary>
+    [Fact]
+    public void A_margin_past_the_whole_nipple_asks_for_no_more_than_it()
+    {
+        var garment = ModelPartReader.Read(Garment(0.002f, 0.002f, BothCups))!;
+        var pair = Pair(Body(0.002f, 0.002f), Body(Nipple, Nipple));
+        var part = new List<float>();
+        BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, margin: 0.001f, shares: part);
+        Assert.Equal(2, part.Count);
+        Assert.All(part, share => Assert.InRange(share, 0.01f, 0.99f));
+
+        var whole = new List<float>();
+        var wider = new List<float>();
+        var first = BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, margin: 1f, shares: whole)[0];
+        var second = BodyRetarget.SmoothCoveredNipples(garment, [pair], out _, margin: 2f, shares: wider)[0];
+        Assert.Equal([1f, 1f], whole);
+        Assert.Equal([1f, 1f], wider);
+        Assert.Equal(first.TargetModel, second.TargetModel);
+    }
+
     /// <summary>[AC-refit-nipple-smooth-4] [EDGE-refit-nipple-smooth-4] Cloth over the right breast only: the left keeps
     /// the new body's exact shape, the right is smoothed, and both are located and framed as with both covered.</summary>
     [Fact]
