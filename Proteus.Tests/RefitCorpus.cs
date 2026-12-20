@@ -16,9 +16,11 @@ namespace Proteus.Tests;
 /// What the corpus gates share. Every Rue+ garment of one slot installed under <c>PROTEUS_MODS</c> is refitted through
 /// the refit IPC onto several RueXB+ sizes and read beside its author's own model on Rue+; a <see cref="Gate{TAuthor,
 /// TFit}"/> says which sizes, how a model is read and what fails. A garment is any <c>c0201e*</c> model of the slot
-/// whose path inside its mod names Rue and not RueXB, once per file content; the body mods, the fits Sorcha installed
-/// and Proteus's backups are left out. A garment the refit refuses (not made on Rue+, or a size it cannot tell) is
-/// listed, not failed.
+/// whose path inside its mod names Rue and not RueXB, or names no body while its mod's description names Rue and no
+/// other body (Sorcha reads "[Pocky] Laced in Leather" so: "Fit for RUE M WC"), once per file content; the body mods,
+/// the fits Sorcha installed and Proteus's backups are left out. Its size hint is the size word after Rue where Rue is
+/// named, as Sorcha sends it. A garment the refit refuses (not made on Rue+, or a size it cannot tell) is listed, not
+/// failed.
 /// <para/>
 /// With <c>PROTEUS_RENDERS</c> set, a run leaves there the gate's result file, one line per fit, to compare two runs by
 /// (what shows, a hash of the fitted model that tells whether a change to the refit moved anything, and where the
@@ -35,7 +37,9 @@ internal static class RefitCorpus
     /// the other.</summary>
     internal const string Collection = "Refit corpus";
 
-    internal sealed record Garment(string Mod, string Rel, string Path);
+    /// <summary>One garment: its mod, its path inside the mod and on disk, and the size its mod names for it
+    /// (<see cref="SingleRefit.Request.SourceHint"/>).</summary>
+    internal sealed record Garment(string Mod, string Rel, string Path, string? Hint);
 
     /// <summary>What a fit shows beside its author's model, whether that fails it, and the gate's own columns of the
     /// result file, split at tabs.</summary>
@@ -180,18 +184,43 @@ internal static class RefitCorpus
             string mod = Path.GetFileName(dir);
             // The body mods themselves, and the fits Sorcha installed from these garments.
             if (mod is "Rue+" or "RUEXB+" || mod.Contains(" on RueXB+", StringComparison.OrdinalIgnoreCase)) continue;
+            var described = new Lazy<(bool Rue, string? Hint)>(() => DescribedRue(dir));
             foreach (var path in Directory.EnumerateFiles(dir, $"c0201e*{slot}.mdl", SearchOption.AllDirectories)
                                           .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
             {
                 string rel = Path.GetRelativePath(dir, path).Replace('\\', '/');
                 string lower = rel.ToLowerInvariant();
-                if (!lower.Contains("rue") || lower.Contains("ruexb") || lower.StartsWith("proteus/")
+                if (lower.Contains("ruexb") || lower.StartsWith("proteus/")
                     || lower.Contains("meshvolume-backup") || lower.Contains("/e0000/")) continue;
+                string? hint;
+                if (lower.Contains("rue")) hint = SingleRefitSweepLocalTests.Hint(rel);
+                else if (!OtherBody.IsMatch(lower) && described.Value.Rue) hint = described.Value.Hint;
+                else continue;
                 if (only != null && !only.Any(part => $"{mod}/{rel}".Contains(part, StringComparison.OrdinalIgnoreCase))) continue;
                 if (!seen.Add(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))) continue;
-                yield return new Garment(mod, rel, path);
+                yield return new Garment(mod, rel, path, hint);
             }
         }
+    }
+
+    /// <summary>Body names other than Rue+ a path or description may carry, RueXB+ among them.</summary>
+    private static readonly System.Text.RegularExpressions.Regex OtherBody = new(
+        @"(?<!\p{L})(bibo|yab|tbse|the body|gen ?3|tf3|tre|lavabod|larue|neolithe|yanilla|rue ?xb)(?!\p{L})",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex RueWord = new(
+        @"(?<!\p{L})rue(?!\p{L})",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Whether a mod's description names Rue and no other body, and the size word it names after Rue.</summary>
+    private static (bool Rue, string? Hint) DescribedRue(string dir)
+    {
+        string meta = Path.Combine(dir, "meta.json");
+        if (!File.Exists(meta)) return (false, null);
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(meta));
+        string text = doc.RootElement.TryGetProperty("Description", out var d) && d.ValueKind == System.Text.Json.JsonValueKind.String
+            ? d.GetString()! : string.Empty;
+        return RueWord.IsMatch(text) && !OtherBody.IsMatch(text) ? (true, SingleRefitSweepLocalTests.SizeWord(text)) : (false, null);
     }
 
     internal static ModelParts Read(byte[] model) => ModelPartReader.Read(model) ?? throw new InvalidDataException("unreadable model");
