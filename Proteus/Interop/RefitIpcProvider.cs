@@ -124,9 +124,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// in a hole the author never made under cloth, a nipple far prouder than the one the garment was made on, laid flat
     /// (<see cref="BodyRetarget.SealedHoleRadius"/>). Version 1.16 refits a piece on an accessory slot lying on the skin,
     /// such as a tattoo shell on a ring, read off the outfit's top and legs (<see cref="SingleRefit.Request.OutfitTop"/>,
-    /// <c>SingleRefit.Accessory.cs</c>). The minor rises with every change to the models a refit makes, so
-    /// a caller can tell a model an older Proteus made and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 16);
+    /// <c>SingleRefit.Accessory.cs</c>). Version 1.17 presses skin standing out past a fold of coarse cloth, over no
+    /// face, and skin triangles bridging a dimple the cloth makes on a nipple (<see cref="FacePoke"/>'s fold reading).
+    /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
+    /// and refit it.</summary>
+    private static (int, int) ApiVersion() => (1, 17);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
