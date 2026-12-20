@@ -33,6 +33,10 @@ internal interface IMeshEdit
     /// <summary>Vertex <paramref name="vertex"/>'s normal AFTER the edit.</summary>
     Vec3 NormalAt(int vertex);
 
+    /// <summary>Write <see cref="NormalAt"/> for a vertex that did not move, too. Off, as every edit but the skin swap's
+    /// laid holes has it: a vertex the edit left where it was keeps its normal.</summary>
+    bool NormalsWhereStill => false;
+
     /// <summary>Vertex <paramref name="vertex"/>'s wind, 0..1. Only read when <see cref="WindEdited"/>.</summary>
     float WindAt(int vertex);
 }
