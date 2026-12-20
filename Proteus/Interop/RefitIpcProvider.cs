@@ -110,9 +110,10 @@ public sealed class RefitIpcProvider : IDisposable
     /// switched cut and full torsos are fitted separately. Version 1.11 also keeps paired full torsos and legs,
     /// checking skin edges and face centres as well as vertices. Version 1.12 protects fine triangles
     /// from folding during larger size changes and skin corrections. Version 1.13 presses skin around
-    /// every located proud nipple, its curled areola rim included. The minor rises with every
+    /// every located proud nipple, its curled areola rim included. Version 1.14 leaves the crotch of panties on the legs as
+    /// far as their author rigged it (<see cref="BodyRetarget.CrotchLegKept"/>). The minor rises with every
     /// change to the models a refit makes, so a caller can tell a model an older Proteus made and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 13);
+    private static (int, int) ApiVersion() => (1, 14);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

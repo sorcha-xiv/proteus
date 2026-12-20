@@ -45,8 +45,10 @@ internal static class SyntheticCrotch
     /// <param name="physics">Give each thigh a physics bone beside it, as body mods do (<c>ya_daitai_phys_*</c>).</param>
     /// <param name="kosi">False rigs the hips to <c>j_sebo_a</c> instead: a rig without <c>j_kosi</c>.</param>
     /// <param name="split">Split the crotch hard down the midline, each side on its own thigh alone, as The Body SE does.</param>
+    /// <param name="crotchLegs">The share of its thigh weight the hips and the perineum carry, the rest on the hips: below
+    /// 1, a body whose crotch the hips hold more.</param>
     internal static (string Bone, float W)[] Bones(Part part, Vector3 p, bool physics = false, bool kosi = true,
-                                                   bool split = false)
+                                                   bool split = false, float crotchLegs = 1f)
     {
         float LeftShare(float x) => split ? (x >= 0f ? 1f : 0f) : SyntheticCrotch.LeftShare(x);
         string hip = kosi ? "j_kosi" : "j_sebo_a";
@@ -61,7 +63,7 @@ internal static class SyntheticCrotch
         {
             case Part.Hips:
             {
-                float legs = Math.Clamp((0.88f - p.Y) / 0.08f, 0f, 1f) * 0.6f;
+                float legs = Math.Clamp((0.88f - p.Y) / 0.08f, 0f, 1f) * 0.6f * crotchLegs;
                 float l = LeftShare(p.X);
                 w.Add((hip, 1f - legs));
                 // Physics on a sided vertex only, so no vertex needs more than the four a synthetic mesh carries.
@@ -82,10 +84,10 @@ internal static class SyntheticCrotch
             }
             default:
             {
-                float l = LeftShare(p.X);
-                w.Add((hip, 0.4f));
-                w.Add(("j_asi_a_l", 0.6f * l));
-                w.Add(("j_asi_a_r", 0.6f * (1 - l)));
+                float l = LeftShare(p.X), legs = 0.6f * crotchLegs;
+                w.Add((hip, 1f - legs));
+                w.Add(("j_asi_a_l", legs * l));
+                w.Add(("j_asi_a_r", legs * (1 - l)));
                 break;
             }
         }
@@ -94,8 +96,9 @@ internal static class SyntheticCrotch
 
     /// <summary>The body's surfaces, 1 cm apart, scaled by <paramref name="scale"/> about the floor.</summary>
     /// <param name="crotch">False rigs the hips and the perineum to the hips alone: a body with no skin on both thighs.</param>
+    /// <param name="crotchLegs">See <see cref="Bones"/>.</param>
     internal static Surface Build(bool physics = false, bool kosi = true, float scale = 1f, bool perineum = true,
-                                  bool crotch = true, bool split = false)
+                                  bool crotch = true, bool split = false, float crotchLegs = 1f)
     {
         var pos = new List<Vector3>();
         var nrm = new List<Vector3>();
@@ -146,7 +149,7 @@ internal static class SyntheticCrotch
         }
 
         var weights = pos.Select((p, i) => crotch || of[i] is Part.LegL or Part.LegR
-                                               ? Bones(of[i], p, physics, kosi, split)
+                                               ? Bones(of[i], p, physics, kosi, split, crotchLegs)
                                                : [(kosi ? "j_kosi" : "j_sebo_a", 1f)]).ToArray();
         var scaled = pos.Select(p => p * scale).ToArray();
         return new Surface(scaled, [.. nrm], weights, [.. of], [.. tris]);
@@ -155,9 +158,9 @@ internal static class SyntheticCrotch
     /// <summary>A body model of <see cref="Build"/>'s surfaces, and optionally a pouch below the crotch on a material of
     /// its own, rigged mostly to its own bone and a little to each thigh — the way a male body mod's is.</summary>
     internal static byte[] Body(bool physics = false, bool kosi = true, float scale = 1f, bool pouch = false,
-                                bool perineum = true, bool crotch = true, bool split = false)
+                                bool perineum = true, bool crotch = true, bool split = false, float crotchLegs = 1f)
     {
-        var s = Build(physics, kosi, scale, perineum, crotch, split);
+        var s = Build(physics, kosi, scale, perineum, crotch, split, crotchLegs);
         var meshes = new List<SyntheticModel.SurfaceMesh>
         {
             new(Skin, s.Pos, s.Nrm, s.Pos.Select(p => new Vector2(p.X + 0.5f, p.Y)).ToArray(),
@@ -195,11 +198,13 @@ internal static class SyntheticCrotch
     /// is sewn onto the nearest cloth of the surfaces it names, so the garment is one sheet, as a real pair of pants is.
     /// </summary>
     /// <param name="skin">Also carry the body's own skin where this holds, as a garment's body mesh.</param>
+    /// <param name="crotchLegs">Copy the weights of a body whose crotch carries this share of its thigh weight (see
+    /// <see cref="Bones"/>); the garment's skin mesh, if any, is rigged so too.</param>
     internal static byte[] Garment(Piece[] pieces, Func<Part, bool>? stitch = null, float scale = 1f, bool physics = false,
                                    bool kosi = true, IReadOnlyList<SyntheticModel.SurfaceMesh>? extra = null,
-                                   Func<Part, Vector3, bool>? skin = null, bool split = false)
+                                   Func<Part, Vector3, bool>? skin = null, bool split = false, float crotchLegs = 1f)
     {
-        var s = Build(physics, kosi, scale, split: split);
+        var s = Build(physics, kosi, scale, split: split, crotchLegs: crotchLegs);
         var cp = new List<Vector3>();
         var cn = new List<Vector3>();
         var cw = new List<(string, float)[]?>();
@@ -263,7 +268,8 @@ internal static class SyntheticCrotch
         }
         foreach (var piece in pieces.Where(p => p.OwnMesh))
         {
-            var own = Garment([piece with { OwnMesh = false }], scale: scale, physics: physics, kosi: kosi, split: split);
+            var own = Garment([piece with { OwnMesh = false }], scale: scale, physics: physics, kosi: kosi, split: split,
+                              crotchLegs: crotchLegs);
             meshes.Add(MeshOf(own));
         }
         if (skin != null)
