@@ -466,6 +466,17 @@ internal static partial class BodyRetarget
         internal const float SeamWeld = 1e-3f;
 
         /// <summary>
+        /// How far past its millimetre <see cref="SeamWeld"/> still joins (1 um), so points laid exactly 1 mm apart are
+        /// joined however their stored positions round. "[TiraXIV] Tira's Basic Crop Top" tucks its front panel's
+        /// neckline 1 mm inside both layers of its neckband and lays it 1 mm off its hem band and side panels, which as
+        /// stored lie 1000.0 to 1000.2 um apart; left apart, the panel's edge came 3-9 mm out of the band onto RueXB+
+        /// Puffy+Buff, a slit of skin along the neckline. No wider: the nearest pieces past the millimetre otherwise lie
+        /// 11 um or more beyond it (the rings and buckles of "[alee] Sloppy Fiend- Rue SML"), and joining those up to
+        /// 1.6 mm tore its cloth open over the nipples.
+        /// </summary>
+        internal const float SeamWeldSlack = 1e-6f;
+
+        /// <summary>
         /// The same, within ONE piece (0.2 mm): near-exact, and there only to catch what the bucketed weld misses —
         /// two points a micron apart with a bucket boundary between them. A piece's interior is connected geometry the
         /// knit already holds, so it needs nothing wider, and giving it <see cref="SeamWeld"/> would weld a panel
@@ -590,6 +601,44 @@ internal static partial class BodyRetarget
                                 float ddz = vertAt[i].Z - vertAt[j].Z;
                                 float reach = pieceOf[i] == pieceOf[j] ? withinPiece2 : tol2;
                                 if (ddx * ddx + ddy * ddy + ddz * ddz > reach) continue;
+                                Join(n, m);
+                            }
+                        }
+            }
+
+            // Then points of different pieces within SeamWeldSlack past SeamWeld, after the rest, so every join within
+            // SeamWeld is made in the same order, and a garment with none in that sliver fits as before. Its own grid, since a pair
+            // just past SeamWeld along one axis can lie two of the other grid's cells apart.
+            float weld = SeamWeld + SeamWeldSlack;
+            float weld2 = weld * weld;
+            var slackGrid = new Dictionary<(int, int, int), List<int>>(vertAt.Length);
+            (int, int, int) SlackCell(Vec3 p) => ((int)MathF.Floor(p.X / weld),
+                                                  (int)MathF.Floor(p.Y / weld),
+                                                  (int)MathF.Floor(p.Z / weld));
+            for (int i = 0; i < vertAt.Length; i++)
+            {
+                var key = SlackCell(vertAt[i]);
+                if (!slackGrid.TryGetValue(key, out var list)) slackGrid[key] = list = [];
+                list.Add(i);
+            }
+            for (int i = 0; i < vertAt.Length; i++)
+            {
+                var (cx, cy, cz) = SlackCell(vertAt[i]);
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dz = -1; dz <= 1; dz++)
+                        {
+                            if (!slackGrid.TryGetValue((cx + dx, cy + dy, cz + dz), out var list)) continue;
+                            foreach (int j in list)
+                            {
+                                if (j <= i || pieceOf[i] == pieceOf[j]) continue;
+                                int n = nodeOf[i], m = nodeOf[j];
+                                if (n == m || isSkin[n] != isSkin[m]) continue;
+                                float ddx = vertAt[i].X - vertAt[j].X;
+                                float ddy = vertAt[i].Y - vertAt[j].Y;
+                                float ddz = vertAt[i].Z - vertAt[j].Z;
+                                float d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+                                if (d2 <= tol2 || d2 > weld2) continue;
                                 Join(n, m);
                             }
                         }
