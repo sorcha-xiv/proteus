@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 20)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 21)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -30,8 +30,9 @@ skin, such as a tattoo carried by a ring. Version 1.17 presses skin standing out
 body, between its faces, as at a nipple under a loose dress. Version 1.18 keeps cloth panels whose edges meet without
 sharing points sewn together, so their seams no longer open. Version 1.19 keeps a panel spanning the cleavage from
 crumpling where the body's change folds it. Version 1.20 keeps a crotch panel rigged like the skin following the
-body's middle instead of one thigh, so the skin no longer shows through it when seated. Callers can record the version with each model and refit
-it when the minor increases.
+body's middle instead of one thigh, so the skin no longer shows through it when seated. Version 1.21 keeps cloth pieces
+laid exactly 1 mm apart together, such as a neckline sewn inside its neckband, so no slit of skin opens along it.
+Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
 
