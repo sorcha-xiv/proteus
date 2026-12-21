@@ -36,19 +36,29 @@ internal sealed class BodySurface
     internal readonly record struct Hit(int A, int B, int C, float U, float V, float W,
                                         Vector3 Point, Vector3 Normal, float Distance);
 
+    /// <summary>A triangle of the index: its corners, as indices into the body's positions, and its bounding box. No part
+    /// of a triangle is nearer a point than its box is, which tells most of the triangles a query meets from the nearest
+    /// without measuring them.</summary>
+    private readonly record struct Triangle(int A, int B, int C, Vector3 Lo, Vector3 Hi);
+
     private readonly Vector3[] pos;
     private readonly Vector3[] nrm;
-    private readonly List<int> tris = [];
-    private readonly Dictionary<(int, int, int), List<int>> cells = [];
+    private readonly Triangle[] triangles;
     private readonly float cell;
 
     /// <summary>The occupied cells' bounding box, inclusive. Every cell outside it is empty, so a query skips it.</summary>
     private int minX = int.MaxValue, minY = int.MaxValue, minZ = int.MaxValue;
     private int maxX = int.MinValue, maxY = int.MinValue, maxZ = int.MinValue;
 
-    /// <summary>Each triangle's bounding box, by its index in <see cref="tris"/>: no part of a triangle is nearer a point
-    /// than its box is, which tells most of the triangles a query meets from the nearest without measuring them.</summary>
-    private readonly List<Vector3> boxLo = [], boxHi = [];
+    /// <summary>
+    /// The grid: a triangle is filed under every cell its box touches, and only the cells holding one are kept, sorted
+    /// by x, then y, then z, so a query steps from one occupied cell to the next in the order a walk of every cell would
+    /// meet them, never looking an empty cell up. The columns (distinct y) of cell x are
+    /// <c>columnY[xStart[x - minX] .. xStart[x - minX + 1])</c>; column c's cells (distinct z) are
+    /// <c>cellZ[columnStart[c] .. columnStart[c + 1])</c>; cell k's triangles are
+    /// <c>cellTriangles[cellStart[k] .. cellStart[k + 1])</c>, by ascending index in <see cref="triangles"/>.
+    /// </summary>
+    private readonly int[] xStart, columnY, columnStart, cellZ, cellStart, cellTriangles;
 
     /// <summary>The share of a cell kept back from how far a query trusts its own cell's walls to be, against the
     /// rounding of the cell arithmetic.</summary>
@@ -61,7 +71,7 @@ internal sealed class BodySurface
     public IReadOnlyList<int> SkinVertices { get; }
 
     /// <summary>True when the model had no body-skin geometry at all, so every query misses.</summary>
-    public bool IsEmpty => tris.Count == 0;
+    public bool IsEmpty => triangles.Length == 0;
 
     /// <summary>Where a vertex of the body sits — the snap builds its haystack out of these.</summary>
     public Vector3 PositionOf(int vertex) => pos[vertex];
@@ -122,6 +132,8 @@ internal sealed class BodySurface
         }
 
         cell = cellSize;
+        var filed = new List<Triangle>();
+        var cells = new Dictionary<(int X, int Y, int Z), List<int>>();
         var indexed = new HashSet<int>();
         foreach (var part in body.Parts)
         {
@@ -135,7 +147,7 @@ internal sealed class BodySurface
                 int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
                 if (a < 0 || b < 0 || c < 0 || a >= vc || b >= vc || c >= vc) continue;
                 if (over != null && !isSkin && !(over[a] && over[b] && over[c])) continue;
-                Add(a, b, c);
+                Add(a, b, c, filed, cells);
                 indexed.Add(a);
                 indexed.Add(b);
                 indexed.Add(c);
@@ -145,6 +157,8 @@ internal sealed class BodySurface
         var list = new List<int>(indexed);
         list.Sort();
         SkinVertices = list;
+        triangles = [.. filed];
+        (xStart, columnY, columnStart, cellZ, cellStart, cellTriangles) = Sorted(cells);
     }
 
     /// <summary>
@@ -153,16 +167,12 @@ internal sealed class BodySurface
     /// </summary>
     public static float CellFor(float meanEdge) => Math.Clamp(meanEdge * 2f, 0.005f, 0.03f);
 
-    private void Add(int a, int b, int c)
+    private void Add(int a, int b, int c, List<Triangle> filed, Dictionary<(int X, int Y, int Z), List<int>> cells)
     {
-        int index = tris.Count / 3;
-        tris.Add(a);
-        tris.Add(b);
-        tris.Add(c);
+        int index = filed.Count;
         var lo = Vector3.Min(pos[a], Vector3.Min(pos[b], pos[c]));
         var hi = Vector3.Max(pos[a], Vector3.Max(pos[b], pos[c]));
-        boxLo.Add(lo);
-        boxHi.Add(hi);
+        filed.Add(new Triangle(a, b, c, lo, hi));
         var (x0, y0, z0) = Cell(lo);
         var (x1, y1, z1) = Cell(hi);
         minX = Math.Min(minX, x0); minY = Math.Min(minY, y0); minZ = Math.Min(minZ, z0);
@@ -176,6 +186,68 @@ internal sealed class BodySurface
         }
     }
 
+    /// <summary>The grid's arrays (see <see cref="cellTriangles"/>) out of each occupied cell's triangles.</summary>
+    private (int[] XStart, int[] ColumnY, int[] ColumnStart, int[] CellZ, int[] CellStart, int[] CellTriangles) Sorted(
+        Dictionary<(int X, int Y, int Z), List<int>> cells)
+    {
+        var keys = new (int X, int Y, int Z)[cells.Count];
+        var buckets = new List<int>[cells.Count];
+        cells.Keys.CopyTo(keys, 0);
+        cells.Values.CopyTo(buckets, 0);
+        Array.Sort(keys, buckets);
+
+        int filed = 0;
+        foreach (var bucket in buckets) filed += bucket.Count;
+        var xStart = new int[keys.Length == 0 ? 1 : maxX - minX + 2];
+        var columnY = new List<int>();
+        var columnStart = new List<int>();
+        var cellZ = new int[keys.Length];
+        var cellStart = new int[keys.Length + 1];
+        var cellTriangles = new int[filed];
+        int at = 0;
+        for (int k = 0; k < keys.Length; k++)
+        {
+            var (x, y, z) = keys[k];
+            if (k == 0 || x != keys[k - 1].X || y != keys[k - 1].Y)
+            {
+                columnY.Add(y);
+                columnStart.Add(k);
+                xStart[x - minX + 1]++;
+            }
+            cellZ[k] = z;
+            cellStart[k] = at;
+            buckets[k].CopyTo(cellTriangles, at);
+            at += buckets[k].Count;
+        }
+        cellStart[keys.Length] = at;
+        columnStart.Add(keys.Length);
+        for (int i = 1; i < xStart.Length; i++) xStart[i] += xStart[i - 1];
+        return (xStart, [.. columnY], [.. columnStart], cellZ, cellStart, cellTriangles);
+    }
+
+    /// <summary>The first of <c>sorted[from .. to)</c> at least <paramref name="value"/>, or <paramref name="to"/>.</summary>
+    private static int FirstAtLeast(int[] sorted, int from, int to, int value)
+    {
+        while (from < to)
+        {
+            int mid = (from + to) >>> 1;
+            if (sorted[mid] < value) from = mid + 1;
+            else to = mid;
+        }
+        return from;
+    }
+
+    /// <summary>Cell (x, y, z)'s index in <see cref="cellZ"/>, or -1 when it holds no triangle.</summary>
+    private int CellAt(int x, int y, int z)
+    {
+        if (x < minX || x > maxX) return -1;
+        int end = xStart[x - minX + 1];
+        int column = FirstAtLeast(columnY, xStart[x - minX], end, y);
+        if (column == end || columnY[column] != y) return -1;
+        int k = FirstAtLeast(cellZ, columnStart[column], columnStart[column + 1], z);
+        return k < columnStart[column + 1] && cellZ[k] == z ? k : -1;
+    }
+
     private (int, int, int) Cell(Vector3 p)
         => ((int)MathF.Floor(p.X / cell), (int)MathF.Floor(p.Y / cell), (int)MathF.Floor(p.Z / cell));
 
@@ -187,9 +259,9 @@ internal sealed class BodySurface
     {
         if (sides == null) avoid = 0;
         hit = default;
-        if (tris.Count == 0) return false;
+        if (triangles.Length == 0) return false;
 
-        int count = tris.Count / 3;
+        int count = triangles.Length;
         if (stamp.Length < count) stamp = new int[Math.Max(count, stamp.Length * 2)];
         if (++query == int.MaxValue)
         {
@@ -224,37 +296,45 @@ internal sealed class BodySurface
         for (int r = startRing; r <= maxRing; r++)
         {
             // This ring's shell only, clipped to the occupied box, in the same x, y, z order as a walk of the whole
-            // cube: a face of the shell takes every z; inside it, only the two z caps.
+            // cube: a face of the shell takes every z; inside it, only the two z caps. Only occupied cells are met
+            // (see cellTriangles), in that same order, so which of two equally near triangles wins stays the same.
             int xlo = Math.Max(cx - r, minX), xhi = Math.Min(cx + r, maxX);
             int ylo = Math.Max(cy - r, minY), yhi = Math.Min(cy + r, maxY);
             int zlo = Math.Max(cz - r, minZ), zhi = Math.Min(cz + r, maxZ);
             for (int x = xlo; x <= xhi; x++)
-            for (int y = ylo; y <= yhi; y++)
             {
-                bool face = Math.Abs(x - cx) == r || Math.Abs(y - cy) == r;
-                int zStep = face ? 1 : 2 * r;
-                for (int z = face ? zlo : cz - r; z <= (face ? zhi : cz + r); z += zStep)
+                int columnEnd = xStart[x - minX + 1];
+                for (int column = FirstAtLeast(columnY, xStart[x - minX], columnEnd, ylo); column < columnEnd; column++)
                 {
-                if (z < zlo || z > zhi) continue;
-                if (!cells.TryGetValue((x, y, z), out var bucket)) continue;
-                foreach (int t in bucket)
-                {
-                    if (stamp[t] == query) continue;
-                    stamp[t] = query;
-                    var gap = Vector3.Max(Vector3.Max(boxLo[t] - p, p - boxHi[t]), Vector3.Zero);
-                    if (!(gap.LengthSquared() < best)) continue;
-                    int ta = tris[t * 3], tb = tris[t * 3 + 1], tc = tris[t * 3 + 2];
-                    if (avoid != 0 && (sides![ta] == avoid || sides[tb] == avoid || sides[tc] == avoid)) continue;
-                    var q = BrushTransfer.ClosestOnTriangle(p, pos[ta], pos[tb], pos[tc],
-                                                            out float tu, out float tv, out float tw);
-                    float d2 = Vector3.DistanceSquared(p, q);
-                    if (!(d2 < best)) continue;   // so a NaN never wins
-                    best = d2;
-                    found = true;
-                    ba = ta; bb = tb; bc = tc;
-                    bu = tu; bv = tv; bw = tw;
-                    landing = q;
-                }
+                    int y = columnY[column];
+                    if (y > yhi) break;
+                    bool face = Math.Abs(x - cx) == r || Math.Abs(y - cy) == r;
+                    for (int k = columnStart[column], cellEnd = columnStart[column + 1]; k < cellEnd; k++)
+                    {
+                        int z = cellZ[k];
+                        if (z > zhi) break;
+                        if (z < zlo || !face && z != cz - r && z != cz + r) continue;
+                        for (int i = cellStart[k], end = cellStart[k + 1]; i < end; i++)
+                        {
+                            int t = cellTriangles[i];
+                            if (stamp[t] == query) continue;
+                            stamp[t] = query;
+                            ref readonly var tri = ref triangles[t];
+                            var gap = Vector3.Max(Vector3.Max(tri.Lo - p, p - tri.Hi), Vector3.Zero);
+                            if (!(gap.LengthSquared() < best)) continue;
+                            int ta = tri.A, tb = tri.B, tc = tri.C;
+                            if (avoid != 0 && (sides![ta] == avoid || sides[tb] == avoid || sides[tc] == avoid)) continue;
+                            var q = BrushTransfer.ClosestOnTriangle(p, pos[ta], pos[tb], pos[tc],
+                                                                    out float tu, out float tv, out float tw);
+                            float d2 = Vector3.DistanceSquared(p, q);
+                            if (!(d2 < best)) continue;   // so a NaN never wins
+                            best = d2;
+                            found = true;
+                            ba = ta; bb = tb; bc = tc;
+                            bu = tu; bv = tv; bw = tw;
+                            landing = q;
+                        }
+                    }
                 }
             }
             // A triangle is filed under every cell its box touches, so one not met yet lies wholly outside the cube
@@ -281,9 +361,9 @@ internal sealed class BodySurface
     {
         if (sides == null) avoid = 0;
         hit = default;
-        if (tris.Count == 0) return false;
+        if (triangles.Length == 0) return false;
 
-        int count = tris.Count / 3;
+        int count = triangles.Length;
         if (stamp.Length < count) stamp = new int[Math.Max(count, stamp.Length * 2)];
         if (++query == int.MaxValue)
         {
@@ -307,12 +387,15 @@ internal sealed class BodySurface
             for (int y = cy - 1; y <= cy + 1; y++)
             for (int z = cz - 1; z <= cz + 1; z++)
             {
-                if (!seen.Add((x, y, z)) || !cells.TryGetValue((x, y, z), out var bucket)) continue;
-                foreach (int t in bucket)
+                int k;
+                if (!seen.Add((x, y, z)) || (k = CellAt(x, y, z)) < 0) continue;
+                for (int j = cellStart[k], end = cellStart[k + 1]; j < end; j++)
                 {
+                    int t = cellTriangles[j];
                     if (stamp[t] == query) continue;
                     stamp[t] = query;
-                    int ta = tris[t * 3], tb = tris[t * 3 + 1], tc = tris[t * 3 + 2];
+                    ref readonly var tri = ref triangles[t];
+                    int ta = tri.A, tb = tri.B, tc = tri.C;
                     if (avoid != 0 && (sides![ta] == avoid || sides[tb] == avoid || sides[tc] == avoid)) continue;
                     if (!Crosses(origin, direction, pos[ta], pos[tb], pos[tc], out float along, out float u, out float v))
                         continue;
