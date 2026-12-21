@@ -10,8 +10,8 @@ using Proteus.Services;
 namespace SorchaRefit;
 
 /// <summary>
-/// Sorcha Refit: Proteus's body refit IPC under the <see cref="Prefix"/> labels, and the UV maps the refit reads across
-/// body families, downloaded into this plugin's own config folder like Proteus does. Nothing else of Proteus starts, so it
+/// Sorcha Refit: Proteus's body refit IPC and its skin texture conversion under the <see cref="Prefix"/> labels, and the
+/// UV maps both read across body families, downloaded into this plugin's own config folder like Proteus does. Nothing else of Proteus starts, so it
 /// runs beside any Proteus, which keeps its own labels, maps and settings. Its Open and Settings buttons in the plugin
 /// installer open Sorcha's studio, since it has no window of its own.
 /// </summary>
@@ -29,6 +29,7 @@ public sealed class RefitPlugin : IDalamudPlugin
     private readonly UVMapDownloadService mapDownloads;
     private readonly UvMapsCoordinator maps;
     private readonly RefitIpcProvider refit;
+    private readonly SkinTextureIpcProvider skinTextures;
 
     public RefitPlugin(IDalamudPluginInterface pluginInterface, IPluginLog log, INotificationManager notifications)
     {
@@ -46,6 +47,7 @@ public sealed class RefitPlugin : IDalamudPlugin
         maps = new UvMapsCoordinator(uvRemap, mapDownloads, () => false, () => { });
         mapDownloads.EnsureMapsAsync();
         refit = new RefitIpcProvider(pluginInterface, uvRemap, () => true, log, Prefix);
+        skinTextures = new SkinTextureIpcProvider(pluginInterface, uvRemap, log, Prefix);
     }
 
     private void OpenSorcha()
@@ -69,6 +71,7 @@ public sealed class RefitPlugin : IDalamudPlugin
         ui.OpenMainUi -= OpenSorcha;
         ui.OpenConfigUi -= OpenSorcha;
         refit.Dispose();
+        skinTextures.Dispose();
         maps.Dispose();
         mapDownloads.Dispose();
     }

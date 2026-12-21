@@ -78,6 +78,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Gui.WhatsNewWindow whatsNewWindow;
     private readonly IpcProvider ipcProvider;
     private readonly RefitIpcProvider refitIpc;
+    private readonly SkinTextureIpcProvider skinTextureIpc;
     private readonly SphereMapPreview spherePreview;
     private readonly TilePreview tilePreview;
     private readonly Gui.PartViewport partViewport;
@@ -195,6 +196,8 @@ public sealed class Plugin : IDalamudPlugin
         ipcProvider = new IpcProvider(pluginInterface, compositor, discovery, config, log);
         // Body refit for other plugins (docs/refit-ipc.md): reads files the caller names, writes nothing.
         refitIpc = new RefitIpcProvider(pluginInterface, uvRemap, config, log);
+        // Skin textures carried between body layouts for other plugins (docs/refit-ipc.md, "Skin textures").
+        skinTextureIpc = new SkinTextureIpcProvider(pluginInterface, uvRemap, log);
 
         // Sphere-map thumbnails for the colour table editor.
         spherePreview = new SphereMapPreview(TextureProvider, log);
@@ -690,6 +693,7 @@ public sealed class Plugin : IDalamudPlugin
         fonts.Dispose();
         ipcProvider.Dispose();
         refitIpc.Dispose();
+        skinTextureIpc.Dispose();
         designWatcher.Dispose();
         modMoves.Dispose();   // before every service it calls
         gearBindings.Dispose();   // before the services it subscribes to

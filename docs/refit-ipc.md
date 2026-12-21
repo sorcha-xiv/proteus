@@ -154,4 +154,21 @@ beside the model.
 
 A `done` job's message names the sizes it went from and onto, and how each was read.
 
+## Skin textures
+
+One more label carries a skin texture, such as a tattoo mod's body texture, from the body layout it was drawn for to the
+one a character wears. It is served beside the refit, under the same prefix, by
+`Proteus/Interop/SkinTextureIpcProvider.cs`. It does not change the refit API's version: a caller tells whether a build
+offers it by whether the label is registered.
+
+| Label | Kind | Arguments | Returns |
+|---|---|---|---|
+| `Proteus.Refit.ConvertSkinTexture` | Func | `byte[] rgba, int width, int height, string from, string to` | `(byte[]? Rgba, int Width, int Height, string Message)` |
+
+`ConvertSkinTexture` takes red, green, blue and alpha bytes, `width` pixels a row, and two layouts: `bibo` (the body
+material `_bibo`), `gen3` (`_b` or `_eve` under `/obj/body/`) or `gen2` (the vanilla body's `_a`). It answers a 4096 square texture, or 2048 by 4096 for the vanilla layout, with every channel moved as it is (a mask
+kept in alpha moves with the picture) and pixels no map reaches left transparent black. It answers null and the reason
+when the pixels do not match the size or no downloaded map joins the two layouts. It runs on the caller's thread for
+seconds, the first call for a pair longer while its map loads, so call it off the framework thread.
+
 Content made this way is covered by Part 1, section B of the Proteus Licence, like everything else Proteus makes.
