@@ -230,7 +230,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
                 return MathF.Sqrt(MathF.Pow(d[n].X - x / c, 2) + MathF.Pow(d[n].Y - y / c, 2) + MathF.Pow(d[n].Z - z / c, 2)) * 1000f;
             }).Order().ToArray();
             float move = region.Average(n => MathF.Sqrt(d[n].X * d[n].X + d[n].Y * d[n].Y + d[n].Z * d[n].Z)) * 1000f;
-            output.WriteLine($"{stage,-14} rough mean {off.Average():0.00} mm  p95 {off[(int)(off.Length * 0.95)]:0.00} mm  max {off[^1]:0.00} mm  (mean move {move:0.0} mm)  folded {Folded(sets, d)}");
+            output.WriteLine($"{stage,-14} rough mean {off.Average():0.00} mm  p95 {off[(int)(off.Length * 0.95)]:0.00} mm  max {off[^1]:0.00} mm  (mean move {move:0.0} mm)  folded {Folded(sets, d)}  creases {Creases.Count(sets, d)}  teeth {Creases.Teeth(sets, d)}  densest {Creases.Densest(sets, d, 0.01f)}");
         }
 
         // The points most out of line after the transfer and at the end of the solve.

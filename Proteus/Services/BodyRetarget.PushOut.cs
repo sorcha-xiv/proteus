@@ -347,6 +347,10 @@ internal static partial class BodyRetarget
     /// call, as <see cref="Tuned"/>; null for every refit.</summary>
     internal static readonly System.Threading.AsyncLocal<Action<LaidOnLift>?> LaidOnLiftTrace = new();
 
+    /// <summary>For a diagnostic: called once per solve with its nodes and their moves as written, which it may read but
+    /// not keep. Per logical call, as <see cref="Tuned"/>; null for every refit.</summary>
+    internal static readonly System.Threading.AsyncLocal<Action<Sets, Vec3[]>?> SolvedTrace = new();
+
     /// <summary>For a diagnostic: called once per <see cref="FaceCheck"/> built (see <see cref="HeldReport"/>). Per
     /// logical call, as <see cref="Tuned"/>; null for every refit.</summary>
     internal static readonly System.Threading.AsyncLocal<Action<HeldReport>?> HeldTrace = new();
