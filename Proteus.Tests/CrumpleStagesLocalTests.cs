@@ -120,22 +120,191 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         var legs = RefitCorpus.Read(legsBytes);
         var crotch = BodyRetarget.FindCrotch([(legs, ModelSkinReader.Read(legsBytes, null, null)!)])
                      ?? throw new InvalidOperationException("no crotch on the target legs");
-        var rows = new List<(string Name, ModelParts Model)> { ("fit", Merge(RefitCorpus.Read(outcome.Model!), legs)) };
+        var rows = new List<(string Name, ModelParts Model)>
+        {
+            ("fit", Merge(RefitCorpus.Read(outcome.Model!), legs)), ("fit alone", RefitCorpus.Read(outcome.Model!)),
+        };
+        rows.Insert(0, ("author alone", RefitCorpus.Read(File.ReadAllBytes(garment))));
+        foreach (var (name, model) in new[] { ("legs", legs), ("fit", RefitCorpus.Read(outcome.Model!)) })
+            foreach (var part in model.Parts.Where(p => p.Island < 0))
+                output.WriteLine($"part {name}: {part.Material} label {part.Label} tris {part.Triangles.Length / 3} attrs {part.AttributeMask:X} " +
+                                 $"skin {SecondSkinWriter.IsBodySkinMaterial(part.Material)} cloth {FacePoke.IsCloth(part)}");
         if (sourceLegs != null)
             rows.Insert(0, ("author", Merge(RefitCorpus.Read(File.ReadAllBytes(garment)), RefitCorpus.Read(File.ReadAllBytes(sourceLegs)))));
 
+        // How far the fit's own skin around the crotch lies off the target legs' skin.
+        var legsSkin = new SkinDepth([legs]);
+        var fitModel = RefitCorpus.Read(outcome.Model!);
+        var own = fitModel.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material))
+            .SelectMany(p => p.Triangles).Distinct()
+            .Select(v => new System.Numerics.Vector3(fitModel.Positions[v * 3], fitModel.Positions[v * 3 + 1], fitModel.Positions[v * 3 + 2]))
+            .Where(p => System.Numerics.Vector3.Distance(p, crotch.At) < 0.15f).Select(legsSkin.Depth).Where(float.IsFinite).Order().ToArray();
+        if (own.Length > 0)
+            output.WriteLine($"own skin off the legs skin near the crotch: {own.Length} vertices, p5 {own[own.Length / 20] * 1000:0.0} mm, " +
+                             $"median {own[own.Length / 2] * 1000:0.0} mm, p95 {own[own.Length * 19 / 20] * 1000:0.0} mm; " +
+                             $"{own.Count(d => MathF.Abs(d) < 0.0003f)} within 0.3 mm");
+
+        float half = float.TryParse(Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_HALF"), System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : 0.17f;
         (float Yaw, float Pitch)[] angles = [(0f, -20f), (0f, -75f), (180f, -20f)];
         int width = ClothRender.Size * angles.Length;
         var rgb = ClothRender.Blank(width, ClothRender.Size * rows.Count);
         for (int r = 0; r < rows.Count; r++)
             for (int a = 0; a < angles.Length; a++)
             {
-                var view = ClothRender.Draw(rows[r].Model, new ClothRender.Camera(crotch.At, 0.17f, angles[a].Yaw, angles[a].Pitch), clothBeneath: true);
+                var view = ClothRender.Draw(rows[r].Model, new ClothRender.Camera(crotch.At, half, angles[a].Yaw, angles[a].Pitch), clothBeneath: true);
                 var through = ClothRender.Through(view).Where(p => System.Numerics.Vector3.Distance(view.CentreAt(p), crotch.At) < 0.10f).ToHashSet();
                 output.WriteLine($"{rows[r].Name} view {a}: {through.Count} skin px through the cloth near the crotch");
                 ClothRender.Paint(view, through, rgb, width, a * ClothRender.Size, r * ClothRender.Size);
             }
         ClothRender.WritePng(rgb, width, ClothRender.Size * rows.Count, "crotch");
+    }
+
+    /// <summary>
+    /// Where the cloth around the target's crotch goes under its skin: for the cloth nodes that end within 10 cm of the
+    /// crotch, after each solve stage, how many lie over 1 mm under the target's skin (its chest and Gen A legs) and how
+    /// deep; how many lay under the source legs <c>PROTEUS_CRUMPLE_SOURCE_LEGS</c> names as authored; and why the push
+    /// left their faces (<see cref="BodyRetarget.FaceTrace"/>) and what it asked of them (<see cref="BodyRetarget.PushTrace"/>).
+    /// </summary>
+    [LocalDataFact(RefitCorpus.Rue, RefitCorpus.RueXb)]
+    public void Crotch_depth()
+    {
+        string garment = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_GARMENT")
+                         ?? throw new InvalidOperationException("set PROTEUS_CRUMPLE_GARMENT");
+        string chest = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_CHEST") ?? "Puffy+Buff";
+        string? sourceLegs = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_SOURCE_LEGS") is { Length: > 0 } s ? s : null;
+        string? outfitLegs = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_OUTFIT_LEGS") is { Length: > 0 } o ? o : null;
+        string target = LocalData.Path(RefitCorpus.RueXb), source = Source();
+        var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
+        var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
+        var request = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, size.Rel, null,
+                                              TargetLegs: genA.Rel, OutfitLegs: outfitLegs, SourceHint: Hint());
+
+        int plan = -1;
+        var runs = new List<List<(string Stage, SecondSkinWriter.Vec3[] Delta)>>();
+        var faces = new List<(int Plan, (int, int, int) Face, string Tag)>();
+        var needs = new List<(int Plan, string Key, float[] Need)>();
+        BodyRetarget.Sets? solvedSets = null;
+        BodyRetarget.FaceTrace.Value = (face, tag) => { lock (faces) faces.Add((plan, face, tag)); };
+        BodyRetarget.PushTrace.Value = (key, need) => { lock (needs) needs.Add((plan, key, need)); };
+        BodyRetarget.SolvedTrace.Value = (sets, _) => solvedSets ??= sets;
+        SingleRefit.Outcome outcome;
+        try
+        {
+            outcome = BodyRetarget.WithTuning(Named(), () => SingleRefit.Run(request, Maps(), trace: (stage, delta) =>
+            {
+                if (stage == "transfer") { runs.Add([]); plan++; }
+                runs[^1].Add((stage, delta));
+            }));
+        }
+        finally
+        {
+            BodyRetarget.FaceTrace.Value = null;
+            BodyRetarget.PushTrace.Value = null;
+            BodyRetarget.SolvedTrace.Value = null;
+        }
+        output.WriteLine($"refit: {outcome.Message}");
+        Assert.NotNull(solvedSets);
+        var sets = solvedSets!;
+        int kept = outcome.Message.Contains("flattened further", StringComparison.Ordinal) ? runs.Count - 1 : 0;
+        var stages = runs[kept];
+
+        var legsBytes = File.ReadAllBytes(System.IO.Path.Combine(target, genA.Rel));
+        var legs = RefitCorpus.Read(legsBytes);
+        var crotch = BodyRetarget.FindCrotch([(legs, ModelSkinReader.Read(legsBytes, null, null)!)])
+                     ?? throw new InvalidOperationException("no crotch on the target legs");
+        var skin = new SkinDepth([legs, RefitCorpus.Read(File.ReadAllBytes(System.IO.Path.Combine(target, size.Rel)))]);
+        var final = stages[^1].Delta;
+        System.Numerics.Vector3 At(int n, SecondSkinWriter.Vec3[] d)
+            => new(sets.NodeAt[n].X + d[n].X, sets.NodeAt[n].Y + d[n].Y, sets.NodeAt[n].Z + d[n].Z);
+        // PROTEUS_CRUMPLE_BAND=belly: the front of the belly 3 to 20 cm above the crotch instead.
+        bool belly = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_BAND") == "belly";
+        var region = sets.ClothNodes.Where(n => At(n, final) is var p && (belly
+            ? p.Y - crotch.At.Y is > 0.03f and < 0.20f && p.Z > crotch.At.Z && MathF.Abs(p.X) < 0.12f
+            : System.Numerics.Vector3.Distance(p, crotch.At) < 0.10f)).ToArray();
+        var inRegion = new bool[sets.NodeCount];
+        foreach (int n in region) inRegion[n] = true;
+        output.WriteLine($"{runs.Count} plan(s), plan {kept} kept; {region.Length} cloth nodes end {(belly ? "on the belly" : "within 10 cm of the crotch")}");
+
+        if (sourceLegs != null)
+        {
+            var authorSkin = new SkinDepth([RefitCorpus.Read(File.ReadAllBytes(sourceLegs))]);
+            var zero = new SecondSkinWriter.Vec3[sets.NodeCount];
+            var depths = region.Select(n => authorSkin.Depth(At(n, zero))).Where(float.IsFinite).ToArray();
+            output.WriteLine($"as authored, against the source legs: {depths.Count(d => d < -0.001f)} over 1 mm under, " +
+                             $"{depths.Count(d => d is >= -0.001f and < 0f)} within 1 mm under, {depths.Count(d => d >= 0f)} outside");
+            // The cloth that ends under the target skin, by how it was authored, and what the push asked of it.
+            var ends = region.Where(n => skin.Depth(At(n, final)) < -0.0002f).ToArray();
+            var guarded = needs.LastOrDefault(x => x.Plan == kept && x.Key == "need-guarded").Need;
+            var direct = needs.LastOrDefault(x => x.Plan == kept && x.Key == "need-direct").Need;
+            foreach (var (label, test) in new (string, Func<float, bool>)[]
+                     {
+                         ("authored outside", d => d >= 0f), ("authored within 1 mm under", d => d is >= -0.001f and < 0f),
+                         ("authored 1 to 8 mm under", d => d is >= -0.008f and < -0.001f), ("authored deeper", d => d < -0.008f),
+                         ("authored off the legs", d => !float.IsFinite(d)),
+                     })
+            {
+                var these = ends.Where(n => test(authorSkin.Depth(At(n, zero)))).ToArray();
+                if (these.Length == 0) continue;
+                output.WriteLine($"ends under, {label}: {these.Length}, mean end depth {-these.Average(n => skin.Depth(At(n, final))) * 1000:0.0} mm; " +
+                                 $"pushed directly {these.Count(n => direct?[n] > 0f)}, after the guard {these.Count(n => guarded?[n] > 0f)}; " +
+                                 $"mean y {these.Average(n => At(n, final).Y):0.000} z-crotch {these.Average(n => At(n, final).Z - crotch.At.Z) * 1000:0} mm");
+            }
+        }
+        foreach (var (stage, d) in stages)
+        {
+            var depths = region.Select(n => skin.Depth(At(n, d))).Where(float.IsFinite).ToArray();
+            var under = depths.Where(x => x < -0.001f).ToArray();
+            output.WriteLine($"{stage,-14} {under.Length,5} over 1 mm under the target skin" +
+                             (under.Length > 0 ? $", mean {-under.Average() * 1000:0.0} mm, worst {-under.Min() * 1000:0.0} mm" : ""));
+        }
+
+        foreach (var group in faces.Where(f => f.Plan == kept && inRegion[f.Face.Item1] && inRegion[f.Face.Item2] && inRegion[f.Face.Item3])
+                                   .GroupBy(f => f.Tag).OrderByDescending(g => g.Count()))
+            output.WriteLine($"faces {group.Key}: {group.Count()}");
+        foreach (var (_, key, need) in needs.Where(x => x.Plan == kept && x.Need.Length == sets.NodeCount))
+        {
+            var mine = region.Select(n => need[n]).ToArray();
+            output.WriteLine($"push {key}: {mine.Count(x => x > 0f)} nodes, most {mine.DefaultIfEmpty().Max() * 1000:0.0}");
+        }
+    }
+
+    /// <summary>How far a point lies out of a body's skin along the normal of the skin vertex nearest it (within 3 cm;
+    /// NaN beyond), negative under it. Rough, for a diagnostic.</summary>
+    private sealed class SkinDepth
+    {
+        private const float Cell = 0.01f;
+        private readonly Dictionary<(int, int, int), List<(System.Numerics.Vector3 At, System.Numerics.Vector3 Normal)>> cells = new();
+
+        internal SkinDepth(IEnumerable<ModelParts> models)
+        {
+            foreach (var m in models)
+                for (int v = 0; v * 3 + 2 < m.Positions.Length; v++)
+                {
+                    var at = new System.Numerics.Vector3(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
+                    var normal = new System.Numerics.Vector3(m.Normals[v * 3], m.Normals[v * 3 + 1], m.Normals[v * 3 + 2]);
+                    if (normal.LengthSquared() < 1e-12f) continue;
+                    var key = Key(at);
+                    if (!cells.TryGetValue(key, out var list)) cells[key] = list = [];
+                    list.Add((at, System.Numerics.Vector3.Normalize(normal)));
+                }
+        }
+
+        private static (int, int, int) Key(System.Numerics.Vector3 p)
+            => ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell), (int)MathF.Floor(p.Z / Cell));
+
+        internal float Depth(System.Numerics.Vector3 p)
+        {
+            var (x, y, z) = Key(p);
+            float best = 0.03f * 0.03f, depth = float.NaN;
+            for (int i = -3; i <= 3; i++)
+                for (int j = -3; j <= 3; j++)
+                    for (int k = -3; k <= 3; k++)
+                        if (cells.TryGetValue((x + i, y + j, z + k), out var list))
+                            foreach (var (at, normal) in list)
+                                if (System.Numerics.Vector3.DistanceSquared(p, at) is var d2 && d2 < best)
+                                    (best, depth) = (d2, System.Numerics.Vector3.Dot(p - at, normal));
+            return depth;
+        }
     }
 
     /// <summary>Two models as one to draw, the second's vertices after the first's, every part kept.</summary>
