@@ -14,8 +14,12 @@ namespace Proteus.Tests;
 /// Basic Crop Top" builds its front and side panels as separate pieces whose open edges meet 0.9 to 1.6 mm apart. Its
 /// "Rue M" top onto RueXB+ Puffy+Buff with Gen A legs opened the side seams under the bust by up to 12 mm, seen in game
 /// as slits through the cloth, because the seam lock (<see cref="BodyRetarget.Sets.SeamWeld"/>) joined only points
-/// within 1 mm. Measures each open-edge point against the nearest open-edge point of another piece within
-/// <see cref="BodyRetarget.Sets.RimSeamWeld"/> as made, and how much further apart the refit left them.
+/// within 1 mm. Its front panel's neckline is tucked 1 mm inside both layers of its neckband, far from the band's own
+/// open edges; stored 1000.0 to 1000.2 um apart, just past <see cref="BodyRetarget.Sets.SeamWeld"/> (see
+/// <see cref="BodyRetarget.Sets.SeamWeldSlack"/>), the panel's edge came 3-9 mm out of the band in its "rue m yas - buff"
+/// option onto Puffy+Buff, a slit of skin along the neckline. Measures each open-edge point against the nearest open-edge
+/// point of another piece within <see cref="BodyRetarget.Sets.RimSeamWeld"/> as made, or failing one, the nearest point
+/// of another piece of any kind within that weld and its slack, and how much further apart the refit left them.
 /// </summary>
 [Trait("Speed", "Slow")]
 public class SeamJoinLocalTests(ITestOutputHelper output)
@@ -27,14 +31,16 @@ public class SeamJoinLocalTests(ITestOutputHelper output)
     /// <summary>How much further apart a join may end up than as made (0.2 mm): a seam held as one moves as one.</summary>
     private const float OpensAtMost = 2e-4f;
 
-    [LocalDataFact(CropTop, Rue, RueXb)]
+    [LocalDataTheory(CropTop, Rue, RueXb)]
     [Trait("Suite", "Diagnostic")]
-    public void Crop_top_side_seams_stay_closed_onto_RueXB()
+    [InlineData("rue m")]
+    [InlineData("rue m yas - buff")]
+    public void Crop_top_seams_stay_closed_onto_RueXB(string option)
     {
         string target = LocalData.Path(RueXb);
         var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
         var chest = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" Puffy+Buff"));
-        string top = Path.Combine(LocalData.Path(CropTop), "rue", "rue m", "chara", "equipment", "e6024", "model",
+        string top = Path.Combine(LocalData.Path(CropTop), "rue", option, "chara", "equipment", "e6024", "model",
                                   "c0201e6024_top.mdl");
 
         var outcome = SingleRefit.Run(new SingleRefit.Request(top, "_top", "0201", LocalData.Path(Rue), null, null, target,
@@ -51,17 +57,17 @@ public class SeamJoinLocalTests(ITestOutputHelper output)
         Assert.Equal(madeCloth.Count, fittedCloth.Count);
         var rank = madeCloth.Select((v, i) => (v, i)).ToDictionary(x => x.v, x => x.i);
         float FittedDistance(int a, int b) => Vector3.Distance(At(fitted, fittedCloth[rank[a]]), At(fitted, fittedCloth[rank[b]]));
-        var opened = Joins(made).Select(j => (j.A, j.B, Grew: FittedDistance(j.A, j.B) - Distance(made, j.A, j.B)))
+        var opened = Joins(made).Select(j => (j.A, j.B, j.Tucked, Grew: FittedDistance(j.A, j.B) - Distance(made, j.A, j.B)))
                                 .OrderByDescending(j => j.Grew).ToList();
-        output.WriteLine($"{opened.Count} joins between pieces; opened past {OpensAtMost * 1000:0.0} mm: "
-                         + $"{opened.Count(j => j.Grew > OpensAtMost)}, most {opened[0].Grew * 1000:0.00} mm");
-        foreach (var (a, b, grew) in opened.Take(8))
+        Assert.NotEmpty(opened);
+        output.WriteLine($"{opened.Count} joins between pieces ({opened.Count(j => j.Tucked)} tucked); opened past "
+                         + $"{OpensAtMost * 1000:0.0} mm: {opened.Count(j => j.Grew > OpensAtMost)}, most {opened[0].Grew * 1000:0.00} mm");
+        foreach (var (a, b, tucked, grew) in opened.Take(8))
         {
             var p = At(made, a);
             output.WriteLine($"  +{grew * 1000:0.00} mm at x {p.X:+0.000;-0.000} y {p.Y:0.000} z {p.Z:+0.000;-0.000}, "
-                             + $"{Distance(made, a, b) * 1000:0.00} mm apart as made");
+                             + $"{Distance(made, a, b) * 1000:0.00} mm apart as made{(tucked ? ", tucked" : "")}");
         }
-        Assert.NotEmpty(opened);
         Assert.DoesNotContain(opened, j => j.Grew > OpensAtMost);
     }
 
@@ -71,9 +77,10 @@ public class SeamJoinLocalTests(ITestOutputHelper output)
                 .SelectMany(p => p.Triangles).Distinct().Order().ToList();
 
     /// <summary>Each cloth point on an open edge with the nearest open-edge point of another piece within
-    /// <see cref="BodyRetarget.Sets.RimSeamWeld"/>, by vertex index. Nearest only: points further along a seam spread as
-    /// the cloth stretches, held or not.</summary>
-    private static List<(int A, int B)> Joins(ModelParts model)
+    /// <see cref="BodyRetarget.Sets.RimSeamWeld"/>, or failing one, the nearest point of another piece of any kind within
+    /// <see cref="BodyRetarget.Sets.SeamWeld"/> and its slack (tucked), by vertex index. Nearest only: points further along a seam spread as the cloth stretches, held or not.
+    /// </summary>
+    private static List<(int A, int B, bool Tucked)> Joins(ModelParts model)
     {
         var pieceOf = new Dictionary<int, int>();
         foreach (var part in model.Parts.Where(p => p.Island >= 0 && !SecondSkinWriter.IsBodySkinMaterial(p.Material)))
@@ -100,13 +107,11 @@ public class SeamJoinLocalTests(ITestOutputHelper output)
         var open = uses.Where(e => e.Value == 1).SelectMany(e => new[] { e.Key.Item1, e.Key.Item2 }).ToHashSet();
         var rim = pieceOf.Keys.Where(v => open.Contains(Key(v))).ToList();
 
-        float reach = BodyRetarget.Sets.RimSeamWeld;
-        var joins = new List<(int, int)>();
-        foreach (int a in rim)
+        int Nearest(int a, IEnumerable<int> among, float reach)
         {
             int nearest = -1;
             float best = reach;
-            foreach (int b in rim)
+            foreach (int b in among)
             {
                 if (pieceOf[a] == pieceOf[b]) continue;
                 float d = Distance(model, a, b);
@@ -114,7 +119,14 @@ public class SeamJoinLocalTests(ITestOutputHelper output)
                 best = d;
                 nearest = b;
             }
-            if (nearest >= 0) joins.Add((a, nearest));
+            return nearest;
+        }
+        var joins = new List<(int, int, bool)>();
+        foreach (int a in rim)
+        {
+            if (Nearest(a, rim, BodyRetarget.Sets.RimSeamWeld) is >= 0 and var edge) joins.Add((a, edge, false));
+            else if (Nearest(a, pieceOf.Keys, BodyRetarget.Sets.SeamWeld + BodyRetarget.Sets.SeamWeldSlack) is >= 0 and var inside)
+                joins.Add((a, inside, true));
         }
         return joins;
     }
