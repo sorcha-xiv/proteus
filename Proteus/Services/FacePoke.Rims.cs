@@ -94,7 +94,7 @@ internal static partial class FacePoke
         /// <summary>Each skin point out past a fold, as its own face read: the way out is from the fold to it.</summary>
         internal IEnumerable<FaceThrough> Through(IReadOnlyList<SkinPoint> skin)
         {
-            var folds = new HashSet<(Corner, Corner)>();
+            var folds = new HashSet<(Corner, Corner)>(edges.Count);
             var unfolded = new HashSet<Corner>();
             foreach (var (edge, sharing) in edges)
                 if (sharing.Count == 2 && GoesOn(sharing.First, sharing.Second, edge) && GoesOn(sharing.Second, sharing.First, edge))
@@ -146,7 +146,7 @@ internal static partial class FacePoke
         /// <summary>Whether a face runs along <paramref name="edge"/> from its first corner to its second.</summary>
         private static bool Runs(Face face, (Corner, Corner) edge)
         {
-            Corner[] corners = [Key(face.A), Key(face.B), Key(face.C)];
+            ReadOnlySpan<Corner> corners = [Key(face.A), Key(face.B), Key(face.C)];
             for (int k = 0; k < 3; k++)
                 if (corners[k] == edge.Item1) return corners[(k + 1) % 3] == edge.Item2;
             return false;
@@ -188,7 +188,7 @@ internal static partial class FacePoke
         /// <summary>A face's corners on an edge, then its corner off it.</summary>
         private static (Vector3 P, Vector3 Q, Vector3 Far) Split(Face face, (Corner, Corner) edge)
         {
-            Vector3[] corners = [face.A, face.B, face.C];
+            ReadOnlySpan<Vector3> corners = [face.A, face.B, face.C];
             Vector3? p = null, q = null, far = null;
             foreach (var corner in corners)
             {
