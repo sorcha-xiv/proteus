@@ -21,8 +21,25 @@ namespace Proteus.Services;
 /// the original face for full skin variants to avoid turning a triangle over. A vertex sewn to
 /// the cloth stays put. At an open skin edge only a direct crossing moves the edge.
 /// </summary>
-internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinVariants? variants)
+internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinVariants? variants, SkinPress.Models models)
 {
+    /// <summary>The models one press parses, each once: a round's result is read to measure it and again as the next
+    /// round's start, and the press reads its start and its end once more; parsing was most of what it allocated. Held
+    /// weakly by the array's reference, as <see cref="SecondSkinWriter"/> holds its parses, so a round left behind takes
+    /// its parse with it. Sound because the press writes each model into a new array, never into one it has read.</summary>
+    internal sealed class Models
+    {
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], ModelParts> parsed = new();
+
+        internal ModelParts? Read(byte[] model)
+        {
+            if (parsed.TryGetValue(model, out var parts)) return parts;
+            var read = ModelPartReader.Read(model);
+            if (read != null) parsed.AddOrUpdate(model, read);
+            return read;
+        }
+    }
+
     /// <summary>A face whose skin comes through by less than this (0.5 mm) is left to the fine pass.</summary>
     internal const float Floor = BodyRetarget.ExcessFloor;
 
@@ -59,7 +76,7 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
 
     // Exclude the other option from both measurements and welds.
     private ModelParts? Read(byte[] model)
-        => ModelPartReader.Read(model) is { } parts ? BodyRetarget.Without(parts, hidden) : null;
+        => models.Read(model) is { } parts ? BodyRetarget.Without(parts, hidden) : null;
 
     /// <summary>The model with its skin pressed under every face it comes through by <see cref="Floor"/> or more, again
     /// while some still does, up to <see cref="Rounds"/> times, keeping the round that leaves least showing; then the fine
@@ -74,30 +91,31 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
     internal static Pressed? Press(byte[] model, Action<string>? log = null, IReadOnlyList<Vector3>? nipples = null,
                                    BodyRetarget.SkinVariants? pair = null)
     {
-        var done = PressWith(model, log, nipples, pair);
+        var models = new Models();
+        var done = PressWith(model, log, nipples, pair, models);
         // Skin still deeper through than any face is read elsewhere is cloth the refit left inside the breast, not a
         // nipple under it: pressing toward it only digs into the breast. The breast is then pressed as the rest of the
         // body is.
         if (nipples is { Count: > 0 } && done is { Left: > FacePoke.Reach })
         {
             log?.Invoke($"skin press: {done.Left * 1000:0.0} mm still showed by the nipples, pressed without reading them deeper");
-            done = PressWith(model, log, null, pair);
+            done = PressWith(model, log, null, pair, models);
         }
         return done;
     }
 
     private static Pressed? PressWith(byte[] model, Action<string>? log, IReadOnlyList<Vector3>? nipples,
-                                      BodyRetarget.SkinVariants? pair)
+                                      BodyRetarget.SkinVariants? pair, Models models)
     {
-        var done = new SkinPress(pair?.Bare, pair).PressVisible(model, log, nipples);
+        var done = new SkinPress(pair?.Bare, pair, models).PressVisible(model, log, nipples);
         if (pair != null)
         {
             // Shared cloth can cross the bare skin even with the bra or stockings off.
-            var bare = new SkinPress(pair.Covered, pair).PressVisible(done?.Model ?? model, log, nipples);
+            var bare = new SkinPress(pair.Covered, pair, models).PressVisible(done?.Model ?? model, log, nipples);
             done = bare ?? done;
         }
         if (done is null) return null;
-        if (ModelPartReader.Read(model) is not { } from || ModelPartReader.Read(done.Model) is not { } to
+        if (models.Read(model) is not { } from || models.Read(done.Model) is not { } to
             || from.Positions.Length != to.Positions.Length)
             return done;
         if (pair != null)
