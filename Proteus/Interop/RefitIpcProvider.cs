@@ -129,10 +129,12 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.18 holds cloth pieces sewn edge to edge by placement alone together, up to 1.6 mm apart
     /// (<see cref="BodyRetarget.Sets.RimSeamWeld"/>), so their seams no longer open onto a bigger body. Version 1.19
     /// gives up no more than 3 mm of a folded corner's movement where the cloth stands clear of the skin
-    /// (<see cref="BodyRetarget.UnfoldGiveUpReach"/>), so a panel spanning the cleavage no longer crumples.
+    /// (<see cref="BodyRetarget.UnfoldGiveUpReach"/>), so a panel spanning the cleavage no longer crumples. Version 1.20
+    /// reads the new body's weights for cloth rigged as its own skin where that skin now lies, not at the cloth, so a
+    /// crotch panel no longer follows one thigh and lets the skin through when seated.
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 19);
+    private static (int, int) ApiVersion() => (1, 20);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
