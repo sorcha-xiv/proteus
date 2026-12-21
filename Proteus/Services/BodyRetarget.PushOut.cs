@@ -2047,13 +2047,29 @@ internal static partial class BodyRetarget
         var foldedBefore = new bool[tris.Count];
         for (int t = 0; t < tris.Count; t++) foldedBefore[t] = TurnedOver(tris[t]);
 
+        // Each region node's last reading, kept while the node has not moved: after the smoothing rounds a push moves
+        // only the cloth still inside, and every node of the rings around it would otherwise be read again, unchanged.
+        var readAt = new Vector3[region.Count];
+        var readNeed = new float[region.Count];
+        var readNormal = new Vector3[region.Count];
+        var read = new bool[region.Count];
+
         // Push everything in the region still inside out along the skin's normal; whether anything was.
         bool Push()
         {
             bool inside = false;
-            foreach (int n in region)
+            for (int i = 0; i < region.Count; i++)
             {
-                float need = Need(n, out var normal);
+                int n = region[i];
+                var p = Placed(sets, nodeDelta, n);
+                if (!read[i] || !SameBits(p, readAt[i]))
+                {
+                    readNeed[i] = Need(n, out readNormal[i]);
+                    readAt[i] = p;
+                    read[i] = true;
+                }
+                float need = readNeed[i];
+                var normal = readNormal[i];
                 if (need <= 0f) continue;
                 inside = true;
                 nodeDelta[n] = new Vec3(nodeDelta[n].X + normal.X * need, nodeDelta[n].Y + normal.Y * need,
@@ -2129,6 +2145,12 @@ internal static partial class BodyRetarget
             if (pushedBy[n] > worst) worst = pushedBy[n];
         }
         return newlyPushed;
+
+        // Bit for bit, so a kept reading is exactly the one a new one would give.
+        static bool SameBits(Vector3 a, Vector3 b)
+            => BitConverter.SingleToInt32Bits(a.X) == BitConverter.SingleToInt32Bits(b.X)
+               && BitConverter.SingleToInt32Bits(a.Y) == BitConverter.SingleToInt32Bits(b.Y)
+               && BitConverter.SingleToInt32Bits(a.Z) == BitConverter.SingleToInt32Bits(b.Z);
 
         // Facing the other way from how the author drew it — the push's own test.
         bool TurnedOver((int A, int B, int C) t)
