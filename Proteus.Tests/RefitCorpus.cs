@@ -102,7 +102,13 @@ internal static class RefitCorpus
             var (file, onto, author) = (files[garment], sizes[size], made[garment].Value);
             SingleRefit.Outcome outcome;
             var stages = new List<string>();
+            // Each plan's creases and teeth, as it solved.
+            var solved = new List<(int Creases, int Teeth)>();
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            BodyRetarget.SolvedTrace.Value = (sets, delta) =>
+            {
+                lock (solved) solved.Add((Creases.Count(sets, delta) ?? 0, Creases.Teeth(sets, delta) ?? 0));
+            };
             try
             {
                 outcome = SingleRefit.Run(gate.Request(file, onto), null, line =>
@@ -112,13 +118,18 @@ internal static class RefitCorpus
                 });
             }
             catch (Exception ex) { outcome = new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"); }
+            finally { BodyRetarget.SolvedTrace.Value = null; }
             double seconds = clock.Elapsed.TotalSeconds;
             var fit = outcome.Model is { } bytes ? gate.Fit(author, bytes) : null;
             var reading = fit is null ? null : gate.Read(author, fit);
             string hash = outcome.Model is { } fitted ? Convert.ToHexString(SHA256.HashData(fitted))[..12] : string.Empty;
+            // The refit keeps its second plan (the nipples flattened further) only when it says so.
+            (int Creases, int Teeth)? kept = outcome.Model is null || solved.Count == 0 ? null
+                : outcome.Message.Contains("flattened further", StringComparison.Ordinal) ? solved[^1] : solved[0];
             fits[garment][size] = (new Row(file, onto.FullLabel.Split('·').Last().Trim(), reading?.Shown,
                                            reading?.Author ?? gate.AuthorShown(author), reading?.Fails ?? false, seconds,
-                                           outcome.Message, hash, string.Join(" | ", stages), reading?.More ?? ""), fit);
+                                           outcome.Message, hash, kept?.Creases, kept?.Teeth, string.Join(" | ", stages),
+                                           reading?.More ?? ""), fit);
             if (Interlocked.Decrement(ref left[garment]) > 0) return;
             // Failing garments sort first in the folder.
             gate.Sheet(author, [.. fits[garment].Select(f => f.Fit)], (fits[garment].Any(f => f.Row.Fails) ? "FAIL-" : "")
@@ -149,8 +160,8 @@ internal static class RefitCorpus
             File.WriteAllLines(Path.Combine(folder, gate.ResultFile), rows.Select(r => string.Join('\t',
                 r.Result, r.File.Mod, r.File.Rel, r.Onto, r.Shown, r.Author,
                 r.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), r.Message.ReplaceLineEndings(" ").Replace('\t', ' '),
-                r.Hash, r.Stages) + (r.More.Length > 0 ? "\t" + r.More : ""))
-                .Prepend($"result\tmod\tfile\t{gate.SizeColumn}\tshown\tauthor\tseconds\tmessage\thash\tstages"
+                r.Hash, r.Creases, r.Teeth, r.Stages) + (r.More.Length > 0 ? "\t" + r.More : ""))
+                .Prepend($"result\tmod\tfile\t{gate.SizeColumn}\tshown\tauthor\tseconds\tmessage\thash\tcreases\tteeth\tstages"
                          + (gate.MoreColumns.Length > 0 ? "\t" + gate.MoreColumns : "")));
         }
         Assert.True(fitted > 0, $"none of the Rue+ {gate.Kind} was refitted");
@@ -158,10 +169,10 @@ internal static class RefitCorpus
     }
 
     /// <summary>One garment onto one size: the skin it shows (null when the refit refused it) beside its author's, how
-    /// long the refit took while the others ran, the start of the fitted model's SHA-256 (empty when refused), the
-    /// refit's own account of its stages and the gate's own columns.</summary>
+    /// long the refit took while the others ran, the start of the fitted model's SHA-256 (empty when refused), its creased
+    /// cloth edges and sharpened hem corners (<see cref="Creases"/>; null when refused), the refit's own account of its stages and the gate's own columns.</summary>
     private sealed record Row(Garment File, string Onto, int? Shown, int Author, bool Fails, double Seconds, string Message,
-                              string Hash, string Stages, string More)
+                              string Hash, int? Creases, int? Teeth, string Stages, string More)
     {
         public string Result => Shown is null ? "refused" : Fails ? "FAIL" : "ok";
     }

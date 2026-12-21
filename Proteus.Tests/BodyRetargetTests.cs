@@ -1477,6 +1477,35 @@ public partial class BodyRetargetTests
     }
 
     /// <summary>A flat two-triangle quad of side <paramref name="side"/> in the XY plane, facing +Z.</summary>
+    /// <summary>A flat panel bent sharply along its diagonal counts one crease; bent gently, none, and a move within its
+    /// plane none.</summary>
+    [Fact]
+    public void A_sharp_bend_counts_as_a_crease_and_a_gentle_one_does_not()
+    {
+        var sets = BodyRetarget.Sets.From(Quad(0.01f));
+        var delta = new SecondSkinWriter.Vec3[sets.NodeCount];
+        delta[sets.NodeOf[3]] = new SecondSkinWriter.Vec3(0f, 0f, 0.01f);
+        Assert.Equal(1, Creases.Count(sets, delta));
+        delta[sets.NodeOf[3]] = new SecondSkinWriter.Vec3(0f, 0f, 0.002f);
+        Assert.Equal(0, Creases.Count(sets, delta));
+        delta[sets.NodeOf[3]] = new SecondSkinWriter.Vec3(-0.01f, 0.01f, 0f);
+        Assert.Equal(0, Creases.Count(sets, delta));
+        Assert.Null(Creases.Count(sets, new SecondSkinWriter.Vec3[sets.NodeCount + 1]));
+    }
+
+    /// <summary>A hem corner pulled out to a point counts one tooth; the corners it opens count none.</summary>
+    [Fact]
+    public void A_hem_corner_pulled_to_a_point_counts_as_a_tooth()
+    {
+        var sets = BodyRetarget.Sets.From(Quad(0.01f));
+        var delta = new SecondSkinWriter.Vec3[sets.NodeCount];
+        Assert.Equal(0, Creases.Teeth(sets, delta));
+        // From 90 degrees to 37.
+        delta[sets.NodeOf[1]] = new SecondSkinWriter.Vec3(0.01f, -0.01f, 0f);
+        Assert.Equal(1, Creases.Teeth(sets, delta));
+        Assert.Equal(0, Creases.Count(sets, delta));
+    }
+
     private static ModelParts Quad(float side)
     {
         float[] pos = [0f, 0f, 0f, side, 0f, 0f, side, side, 0f, 0f, side, 0f];
