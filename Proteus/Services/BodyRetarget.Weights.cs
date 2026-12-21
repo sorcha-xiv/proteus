@@ -253,6 +253,11 @@ internal static partial class BodyRetarget
                     // change is: the new body has to be under the cloth too, or a stocking refitted on the feet slot
                     // alone would take the ankle's weights half a metre up the thigh (see WeightReach).
                     far = MathF.Max(far, ownFar);
+                    // The new body read where that skin point now lies (see OwnSkinNow), not at the cloth: the cloth's
+                    // own nearest point can be up the flank of a crease the skin lies along the bottom of.
+                    if (!tuned.NoCopyAtSkin && OwnSkinNow(ownSkin!, was, side, model.Positions) is { } skinNow
+                        && Nearest(targets, skinNow, side, out _, legs) is { Length: > 0 } atSkin)
+                        body = atSkin;
                 }
                 else
                 {
@@ -521,6 +526,26 @@ internal static partial class BodyRetarget
         foreach (var (bone, weight) in newBody) w[bone] = w.GetValueOrDefault(bone) + share * weight;
         foreach (var (bone, weight) in oldBody) w[bone] = w.GetValueOrDefault(bone) - share * weight;
         return w.Where(p => p.Value > 1e-4f).Select(p => (p.Key, p.Value)).ToList();
+    }
+
+    /// <summary>
+    /// Where the garment's own skin point nearest <paramref name="was"/> as authored lies in the refitted garment: the skin
+    /// a cloth vertex was rigged off, wherever the refit carried it. Null when no skin of the vertex's side is within
+    /// <see cref="WeightReach"/>, as <see cref="Nearest"/> reads it.
+    /// <para/>
+    /// Cloth rigged as that skin has to take what that skin takes. Read at the cloth itself, the new body answers for its
+    /// nearest point, which over a groove is up the groove's flank: Virgin Slayer's slops, refitted Rue+ to RueXB+ Gen B,
+    /// stand 3 to 5 mm off the crotch, whose skin RueXB+ rigs 0.75 to the hips; read at the cloth, their nearest point is
+    /// the inside of a thigh, rigged 0.57 to it, and seated the skin rises 14 mm through the cloth.
+    /// </summary>
+    /// <param name="now">The refitted garment's positions, in the authored garment's vertex order.</param>
+    private static Vector3? OwnSkinNow(List<(BodySurface Surface, XivLiveMesh.SkinnedMesh Skin)> ownSkin, Vector3 was,
+                                       int side, float[] now)
+    {
+        var (surface, skin) = ownSkin[0];
+        if (!surface.Nearest(was, WeightReach, out var hit, side != 0 ? BodySides(skin) : null, -side)) return null;
+        Vector3 At(int v) => new(now[v * 3], now[v * 3 + 1], now[v * 3 + 2]);
+        return At(hit.A) * hit.U + At(hit.B) * hit.V + At(hit.C) * hit.W;
     }
 
     /// <summary>Vertices of the garment's own body mesh — every whole submesh drawn with a skin material.</summary>
