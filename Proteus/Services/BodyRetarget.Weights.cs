@@ -592,7 +592,11 @@ internal static partial class BodyRetarget
             int bone = skin.BoneIndices[v * XivLiveMesh.SkinnedMesh.MaxInfluences + k];
             if (bone >= skin.BoneNames.Length) continue;
             string name = skin.BoneNames[bone];
-            int at = list.FindIndex(i => i.Bone == name);
+            // A loop, not FindIndex with a lambda: this runs for every vertex of every lookup, and the lambda's closure
+            // was the refit's largest allocation.
+            int at = -1;
+            for (int i = 0; i < list.Count && at < 0; i++)
+                if (list[i].Bone == name) at = i;
             if (at >= 0) list[at] = (name, list[at].W + w);
             else list.Add((name, w));
         }
@@ -1279,14 +1283,22 @@ internal static partial class BodyRetarget
         for (int round = 0; round < WeightSmoothRounds; round++)
         {
             var next = new List<(string Bone, float W)>?[nodes];
+            // Each node's shape, read once a round: every neighbour asks for it, and now[] changes only between rounds.
+            var shapes = new Dictionary<string, float>?[nodes];
+            var shaped = new bool[nodes];
+            Dictionary<string, float>? ShapeOf(int m)
+            {
+                if (!shaped[m]) (shapes[m], shaped[m]) = (Shape(now[m]), true);
+                return shapes[m];
+            }
             for (int n = 0; n < nodes; n++)
             {
-                if (!moves[n] || adj[n].Count == 0 || Shape(now[n]) is not { } mine) continue;
+                if (!moves[n] || adj[n].Count == 0 || ShapeOf(n) is not { } mine) continue;
                 var mean = new Dictionary<string, float>(StringComparer.Ordinal);
                 int counted = 0;
                 foreach (int m in adj[n])
                 {
-                    if (Shape(now[m]) is not { } theirs) continue;
+                    if (ShapeOf(m) is not { } theirs) continue;
                     foreach (var (bone, w) in theirs) mean[bone] = mean.GetValueOrDefault(bone) + w;
                     counted++;
                 }
@@ -1319,12 +1331,30 @@ internal static partial class BodyRetarget
     }
 
     /// <summary>Summed absolute difference between two vertices' influences, by bone name.</summary>
+    /// <remarks>Without a dictionary, as it runs for many vertex pairs: each bone once, in the order it first appears in
+    /// <paramref name="a"/> then <paramref name="b"/>, its weights added then taken off in list order and the absolute
+    /// values summed in double, as a dictionary and <c>Sum</c> did, so the result is the same to the bit.</remarks>
     private static float Difference(List<(string Bone, float W)> a, List<(string Bone, float W)> b)
     {
-        var d = new Dictionary<string, float>(StringComparer.Ordinal);
-        foreach (var (bone, w) in a) d[bone] = d.GetValueOrDefault(bone) + w;
-        foreach (var (bone, w) in b) d[bone] = d.GetValueOrDefault(bone) - w;
-        return d.Values.Sum(MathF.Abs);
+        double sum = 0;
+        for (int i = 0; i < a.Count; i++)
+            if (!Seen(a, i, a[i].Bone)) sum += MathF.Abs(Net(a[i].Bone));
+        for (int i = 0; i < b.Count; i++)
+            if (!Seen(a, a.Count, b[i].Bone) && !Seen(b, i, b[i].Bone)) sum += MathF.Abs(Net(b[i].Bone));
+        return (float)sum;
+
+        float Net(string bone)
+        {
+            float d = 0f;
+            foreach (var (name, w) in a) if (name == bone) d += w;
+            foreach (var (name, w) in b) if (name == bone) d -= w;
+            return d;
+        }
+        static bool Seen(List<(string Bone, float W)> list, int before, string bone)
+        {
+            for (int k = 0; k < before; k++) if (list[k].Bone == bone) return true;
+            return false;
+        }
     }
 
     /// <summary>How much of the change a cloth vertex this far from the bodies takes: whole within
