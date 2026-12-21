@@ -9,7 +9,7 @@ internal static partial class FacePoke
     /// <summary>
     /// Skin standing out past a fold of the cloth, read by the nearest cloth point (<see cref="Through"/> feeds it every
     /// face: <see cref="Share"/>, then <see cref="Add"/> for a face that reads skin or <see cref="Block"/> for one that
-    /// does not, or reads less far than a fold is read). A face reads only skin straight over it,
+    /// does not, or reads less far than a fold is read; both take the face last shared). A face reads only skin straight over it,
     /// and where coarse cloth bends over the body, at an edge or a corner between faces, the space just outside the bend
     /// lies over none of them: skin rising there is outside the cloth and no face reads it. "[Pocky] Laced in Leather"
     /// (Rue+ M) onto RueXB+ Puffy+Buff kept such spots by one nipple, 2-6 mm out of 45-54 mm faces whose shared corner
@@ -27,7 +27,9 @@ internal static partial class FacePoke
         private readonly List<Face> faces = [];
         private readonly List<Vector3> outs = [];
         private readonly Dictionary<(Corner, Corner), Sharing> edges = [];
-        private readonly Dictionary<(int, int, int), List<Face>> blocking = [];
+        /// <summary>The blocking faces filed under every cell their box touches, by index in <see cref="faces"/>: a large
+        /// face touches hundreds of cells, so copying the face itself into each made this the press's costliest step.</summary>
+        private readonly Dictionary<(int, int, int), List<int>> blocking = [];
 
         /// <summary>A skin point's nearest reading cloth: the face, the point on it, the corners of the edge or the corner it
         /// lies on (none inside the face), and how deep and at what facing that face reads.</summary>
@@ -50,9 +52,11 @@ internal static partial class FacePoke
             Share(kc, ka, index);
         }
 
-        /// <summary>A face that reads no fold but covers one nearer than the face that does.</summary>
-        internal void Block(Face face)
+        /// <summary>The face last shared reads no fold but covers one nearer than the face that does.</summary>
+        internal void Block()
         {
+            int index = faces.Count - 1;
+            var face = faces[index];
             var (x0, y0, z0) = FacePoke.Key(Vector3.Min(face.A, Vector3.Min(face.B, face.C)));
             var (x1, y1, z1) = FacePoke.Key(Vector3.Max(face.A, Vector3.Max(face.B, face.C)));
             for (int x = x0; x <= x1; x++)
@@ -60,7 +64,7 @@ internal static partial class FacePoke
             for (int z = z0; z <= z1; z++)
             {
                 if (!blocking.TryGetValue((x, y, z), out var list)) blocking[(x, y, z)] = list = [];
-                list.Add(face);
+                list.Add(index);
             }
         }
 
@@ -158,8 +162,11 @@ internal static partial class FacePoke
             for (int z = z0; z <= z1; z++)
             {
                 if (!blocking.TryGetValue((x, y, z), out var list)) continue;
-                foreach (var face in list)
+                foreach (int index in list)
+                {
+                    var face = faces[index];
                     if (Vector3.Distance(Closest(face.A, face.B, face.C, p).At, p) < distance) return true;
+                }
             }
             return false;
         }
