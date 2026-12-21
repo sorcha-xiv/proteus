@@ -137,7 +137,7 @@ internal static partial class FacePoke
             rims?.Share(face);
             if (longest <= MinEdge && !small)
             {
-                rims?.Block(face);
+                rims?.Block();
                 continue;
             }
             n = Vector3.Normalize(n);
@@ -147,7 +147,7 @@ internal static partial class FacePoke
             float reach = longest <= MinEdge ? SmallReach : nearTip ? NippleDepth : Reach;
             float facing = nearTip ? NippleFacing : Facing;
             // A face that reads less far than a fold is read still covers one behind it.
-            if (reach < Reach) rims?.Block(face);
+            if (reach < Reach) rims?.Block();
 
             near.Clear();
             var (x0, y0, z0) = Key(Vector3.Min(a, Vector3.Min(b, c)) - new Vector3(reach));
@@ -166,7 +166,7 @@ internal static partial class FacePoke
             if (side < 0f) n = -n;
             if (MathF.Abs(side) < 1e-9f || Under(a, near, skin) && Under(b, near, skin) && Under(c, near, skin))
             {
-                rims?.Block(face);
+                rims?.Block();
                 continue;
             }
             rims?.Add(face, n, near, skin, reach, facing);
