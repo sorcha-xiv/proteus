@@ -148,15 +148,27 @@ internal static partial class BodyRetarget
             authored[i] = Vector3.Cross(ToVector(sets.NodeAt[b]) - ToVector(sets.NodeAt[a]),
                                         ToVector(sets.NodeAt[c]) - ToVector(sets.NodeAt[a]));
         }
+        // Each reading kept by the point's exact bits: a corner is read once per face it has, and a face whose corners
+        // did not move reads the same points every round.
+        var offs = new Dictionary<(int, int, int), (float Off, Vector3 Normal)>();
         float Off(Vector3 p, out Vector3 normal)
         {
+            var key = (BitConverter.SingleToInt32Bits(p.X), BitConverter.SingleToInt32Bits(p.Y),
+                       BitConverter.SingleToInt32Bits(p.Z));
+            if (offs.TryGetValue(key, out var known))
+            {
+                normal = known.Normal;
+                return known.Off;
+            }
+            float off = float.PositiveInfinity;
+            normal = default;
             if (drawn.Deepest(p, PushProbeRange, out var hit))
             {
                 normal = hit.Normal;
-                return Vector3.Dot(p - hit.Point, hit.Normal);
+                off = Vector3.Dot(p - hit.Point, hit.Normal);
             }
-            normal = default;
-            return float.PositiveInfinity;
+            offs[key] = (off, normal);
+            return off;
         }
 
         var lifted = new HashSet<int>();
