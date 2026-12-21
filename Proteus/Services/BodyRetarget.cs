@@ -1508,6 +1508,7 @@ internal static partial class BodyRetarget
 
         // Last move of all: nothing after it may part a seam again.
         CloseSeamsLeftApart(sets, nodeDelta);
+        SolvedTrace.Value?.Invoke(sets, nodeDelta);
 
         int vc = garment.Positions.Length / 3;
         var vertDelta = new Vec3[vc];
