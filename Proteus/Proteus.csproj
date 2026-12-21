@@ -11,15 +11,22 @@
 
   <!-- Stamp the compile time into the assembly so the chat line on load can prove WHICH build is
        running. Dalamud loads plugins from a stream, so Assembly.Location is empty at runtime and the
-       DLL's file timestamp is unreachable — this has to be baked in at compile time. Re-evaluated on
-       every build; when MSBuild skips the compile because nothing changed, the old stamp is retained,
-       which is correct because the assembly genuinely didn't change. -->
-  <ItemGroup>
-    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-      <_Parameter1>BuildStamp</_Parameter1>
-      <_Parameter2>$([System.DateTime]::Now.ToString('MM-dd HH:mm:ss'))</_Parameter2>
-    </AssemblyAttribute>
-  </ItemGroup>
+       DLL's file timestamp is unreachable — this has to be baked in at compile time. The stamp is its
+       own source file, rewritten only when an input of the compile is newer than it: a stamp taken on
+       every build would itself be a changed input, so no build could skip the compile (of this
+       project, and then of everything that references it). -->
+  <Target Name="WriteProteusBuildStamp"
+          Inputs="@(Compile);@(ReferencePath);@(EmbeddedResource);$(MSBuildAllProjects)"
+          Outputs="$(IntermediateOutputPath)Proteus.BuildStamp.cs">
+    <WriteLinesToFile File="$(IntermediateOutputPath)Proteus.BuildStamp.cs" Overwrite="true"
+                      Lines="[assembly: System.Reflection.AssemblyMetadata(&quot;BuildStamp&quot;, &quot;$([System.DateTime]::Now.ToString('MM-dd HH:mm:ss'))&quot;)]" />
+  </Target>
+  <Target Name="AddProteusBuildStamp" BeforeTargets="CoreCompile" DependsOnTargets="WriteProteusBuildStamp">
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Proteus.BuildStamp.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)Proteus.BuildStamp.cs" />
+    </ItemGroup>
+  </Target>
 
   <PropertyGroup>
     <Version>$(ProteusVersion)</Version>
