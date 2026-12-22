@@ -137,9 +137,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// faces over the new skin to <see cref="SkinPress"/>, so a finely drawn top no longer crumples over the breasts, and
     /// keeps whichever of its two presses by the nipples shows less skin (<see cref="ClothView.NearTips"/>).
     /// Version 1.23 spans the stretch over covered tips in the cloth transfer while keeping the skin's own landings.
+    /// Version 1.24 keeps a top outside the legs worn with it wherever its author had it outside, coarse cloth included
+    /// (<see cref="BodyRetarget.KeepOutfitOrder"/>), and draws the new body's skin in an open hole the author never made.
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 23);
+    private static (int, int) ApiVersion() => (1, 24);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
