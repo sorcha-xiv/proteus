@@ -535,7 +535,24 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
                                      System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    /// <summary>[EDGE-refit-nipple-smooth-8] New-body skin with no source landing near it is not covered.</summary>
+    [Fact]
+    public void A_gap_surrounded_by_covered_skin_stays_covered()
+    {
+        var garment = ModelPartReader.Read(Garment(Nipple, Nipple, BothCups))!;
+        var pair = Pair(Body(Nipple, Nipple, piercing: true), Body(Nipple, Nipple));
+        var source = pair.Correspondence.Source;
+        var holed = pair with
+        {
+            Correspondence = new Holed(pair.Correspondence, s =>
+                Vector2.Distance(new Vector2(P(source, s).X, P(source, s).Y), Tip(true)) < 0.02f),
+        };
+        var covered = BodyRetarget.CoveredTargetSkin(garment, holed, out var landings);
+        int tip = TipVertex(true);
+        Assert.Null(landings.Nearest(P(pair.Target, tip), BodyRetarget.NippleLandingMatch));
+        Assert.True(covered[tip]);
+    }
+
+    /// <summary>[EDGE-refit-nipple-smooth-8] A gap reaching the edge has no enclosing cloth to imply coverage.</summary>
     [Fact]
     [Trait("Plan", "EDGE-refit-nipple-smooth-8")]
     public void Target_skin_far_from_any_landing_is_uncovered()
