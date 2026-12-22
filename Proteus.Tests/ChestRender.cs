@@ -19,13 +19,7 @@ internal static class ChestRender
 
     /// <summary><see cref="ClothView.NearTips"/> by the skin's most forward point on each side at chest height.</summary>
     internal static int BustShowing(ModelParts model)
-        => ClothView.NearTips(model, Tips(model));
-
-    internal static Vector3[] Tips(ModelParts model)
-        => new[] { 1, -1 }
-            .Select(side => FacePoke.SkinOf(model).Where(s => s.At.Y is > 1.1f and < 1.3f && s.At.X * side > 0.02f)
-                                                  .Select(s => (Vector3?)s.At).MaxBy(p => p!.Value.Z))
-            .OfType<Vector3>().ToArray();
+        => ClothView.BustShowing(model);
 
     /// <summary>Writes one row per model, its three views side by side, clipping highlighted over grey and blue, as
     /// <paramref name="name"/>.png into <see cref="ClothRender.Folder"/>, and returns its path; null when that is not
