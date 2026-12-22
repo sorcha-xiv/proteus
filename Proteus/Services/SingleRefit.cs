@@ -220,6 +220,7 @@ internal static partial class SingleRefit
             && planned.Report.Smoothed > 0 && ExcessShowing(garment, delivered) is { } seen)
         {
             cancel.ThrowIfCancellationRequested();
+            log?.Invoke($"refit coverage: {seen} px before correction");
             pairs[0] = SpanCovered(pair, uvRemap, male);
             var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), description, log);
             if (ShowsLess(corrected, seen)) delivered = corrected with { PlanIndex = lastPlan + 1 };
