@@ -599,7 +599,9 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
         /// one coordinate, so it is a line in the texture with no area — and Neolithe's neck opening is a whole ring of
         /// them. A collapsed triangle has no barycentrics; treating it as "its first corner" put a neck vertex 29 mm from
         /// where it belonged. So it is handled as the segments it really is, and where several places share one uv
-        /// every one of them is offered, for the caller to choose the nearest in space.
+        /// every one of them is offered, for the caller to choose the nearest in space. A sliver too thin for its weights
+        /// to be worked out is one too: read as its first corner it answered for every uv near it, and one in the duct of
+        /// RueXB+ Puffy's nipple took the whole of Rue+'s nipple to the duct's end, 32 mm inside the breast.
         /// </summary>
         private void Candidates((int A, int B, int C) tri, Vector2 at, List<(Vector3, float)> into)
         {
@@ -611,9 +613,8 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
             var e1 = uc - ua;
             float area = e0.X * e1.Y - e0.Y * e1.X;
 
-            if (MathF.Abs(area) > 1e-12f)
+            if (MathF.Abs(area) > 1e-12f && Barycentric(at, ua, ub, uc, out float u, out float v, out float w))
             {
-                Barycentric(at, ua, ub, uc, out float u, out float v, out float w);
                 if (MathF.Min(u, MathF.Min(v, w)) >= -InsideSlack)
                 {
                     into.Add((pos[a] * u + pos[b] * v + pos[c] * w, 0f));
@@ -649,7 +650,8 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
 
         private static int Side(float x) => x > Midline ? 1 : x < -Midline ? -1 : 0;
 
-        private static void Barycentric(Vector2 p, Vector2 a, Vector2 b, Vector2 c,
+        /// <summary>The weights of <paramref name="p"/> in a uv triangle; false when it is too thin to have any.</summary>
+        private static bool Barycentric(Vector2 p, Vector2 a, Vector2 b, Vector2 c,
                                         out float u, out float v, out float w)
         {
             var v0 = b - a;
@@ -660,12 +662,13 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
             float denom = d00 * d11 - d01 * d01;
             if (MathF.Abs(denom) < 1e-20f)
             {
-                u = 1f; v = 0f; w = 0f;   // a degenerate uv triangle: only its first corner means anything
-                return;
+                u = v = w = 0f;
+                return false;
             }
             v = (d11 * d20 - d01 * d21) / denom;
             w = (d00 * d21 - d01 * d20) / denom;
             u = 1f - v - w;
+            return true;
         }
 
         private static (float, float, float) Clamp(float u, float v, float w)

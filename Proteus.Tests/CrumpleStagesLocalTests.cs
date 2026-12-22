@@ -60,12 +60,11 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
 
     /// <summary>The texture-layout maps in the plugin folder <c>PROTEUS_CRUMPLE_UVMAPS</c> names (its <c>uvmaps</c>), for a
     /// garment made on a body of another layout; null without it.</summary>
-    private static UVRemapService? Maps()
+    internal static UVRemapService? Maps()
         => Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_UVMAPS") is { Length: > 0 } folder
             ? new UVRemapService(NSubstitute.Substitute.For<Dalamud.Plugin.Services.IPluginLog>(), folder) : null;
 
-    [LocalDataFact(RefitCorpus.Rue, RefitCorpus.RueXb)]
-    public void Each_stage_off()
+    internal static SingleRefit.Request TopRequest()
     {
         string garment = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_GARMENT")
                          ?? throw new InvalidOperationException("set PROTEUS_CRUMPLE_GARMENT");
@@ -74,8 +73,16 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         string target = LocalData.Path(RefitCorpus.RueXb), source = Source();
         var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
         var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
-        var request = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, size.Rel, null,
-                                              TargetLegs: genA.Rel, SourceHint: hint);
+        return new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, size.Rel, null,
+                                              TargetLegs: genA.Rel, SourceHint: hint,
+                                              OutfitLegs: Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_OUTFIT_LEGS"));
+    }
+
+    [LocalDataFact(RefitCorpus.Rue, RefitCorpus.RueXb)]
+    public void Each_stage_off()
+    {
+        var request = TopRequest();
+        string garment = request.Garment;
         var fits = new ModelParts?[Off.Length];
         var hashes = new string[Off.Length];
         var counts = new string[Off.Length];
@@ -358,15 +365,8 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
     [LocalDataFact(RefitCorpus.Rue, RefitCorpus.RueXb)]
     public void Stage_roughness()
     {
-        string garment = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_GARMENT")
-                         ?? throw new InvalidOperationException("set PROTEUS_CRUMPLE_GARMENT");
-        string? hint = Hint();
-        string chest = Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_CHEST") ?? "Puffy+Buff";
-        string target = LocalData.Path(RefitCorpus.RueXb), source = Source();
-        var size = SingleRefit.Sizes(target, "_top", "0201").First(o => o.FullLabel.EndsWith(" " + chest));
-        var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
-        var request = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, size.Rel, null,
-                                              TargetLegs: genA.Rel, SourceHint: hint);
+        var request = TopRequest();
+        string garment = request.Garment;
         var runs = new List<List<(string Stage, SecondSkinWriter.Vec3[] Delta)>>();
         var outcome = BodyRetarget.WithTuning(Named(), () => SingleRefit.Run(request, Maps(), trace: (stage, delta) =>
         {

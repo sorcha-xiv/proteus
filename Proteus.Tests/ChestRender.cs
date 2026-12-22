@@ -10,7 +10,7 @@ namespace Proteus.Tests;
 /// 360 px over 0.34 m (about 1 mm a pixel). <see cref="BustShowing"/> counts the skin a viewer sees through the cloth
 /// near the nipples; <see cref="Write"/> saves the pictures. <see cref="FacePoke"/> and <see cref="SkinPress"/> read skin
 /// points through cloth faces and missed RueXB+ Puffy's areola rim standing 2-7 mm through a top made for Rue+, which
-/// these pictures showed as pink arcs. Poses are not drawn.
+/// these pictures showed as arcs. Poses are not drawn.
 /// </summary>
 internal static class ChestRender
 {
@@ -19,12 +19,15 @@ internal static class ChestRender
 
     /// <summary><see cref="ClothView.NearTips"/> by the skin's most forward point on each side at chest height.</summary>
     internal static int BustShowing(ModelParts model)
-        => ClothView.NearTips(model, new[] { 1, -1 }
+        => ClothView.NearTips(model, Tips(model));
+
+    internal static Vector3[] Tips(ModelParts model)
+        => new[] { 1, -1 }
             .Select(side => FacePoke.SkinOf(model).Where(s => s.At.Y is > 1.1f and < 1.3f && s.At.X * side > 0.02f)
                                                   .Select(s => (Vector3?)s.At).MaxBy(p => p!.Value.Z))
-            .OfType<Vector3>().ToList());
+            .OfType<Vector3>().ToArray();
 
-    /// <summary>Writes one row per model, its three views side by side, skin pink and cloth blue, as
+    /// <summary>Writes one row per model, its three views side by side, clipping highlighted over grey and blue, as
     /// <paramref name="name"/>.png into <see cref="ClothRender.Folder"/>, and returns its path; null when that is not
     /// set. A null model leaves its row blank, so the rows of two sheets line up.</summary>
     internal static string? Write(IReadOnlyList<ModelParts?> models, string name)
@@ -37,7 +40,7 @@ internal static class ChestRender
             if (models[row] is not { } model) continue;
             var centre = ChestCentre(model);
             for (int v = 0; v < Angles.Length; v++)
-                ClothRender.Paint(ClothView.Draw(model, new ClothView.Camera(centre, Half, Angles[v])), null, rgb, width,
+                ClothRender.Paint(ClothView.Draw(model, new ClothView.Camera(centre, Half, Angles[v]), clothBeneath: true), null, rgb, width,
                                   v * ClothView.Size, row * ClothView.Size);
         }
         return ClothRender.WritePng(rgb, width, ClothView.Size * models.Count, name);

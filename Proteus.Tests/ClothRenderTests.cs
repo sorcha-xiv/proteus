@@ -73,6 +73,27 @@ public class ClothRenderTests
     }
 
     [Fact]
+    public void Inspection_shows_depth_only_where_skin_breaks_through()
+    {
+        static byte[] Centre(float z)
+        {
+            var view = ClothView.Draw(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.02f, z, true)),
+                                      Front, clothBeneath: true);
+            const int size = ClothView.Size, pixel = (size / 2 * size + size / 2) * 3;
+            var rgb = ClothRender.Blank(size, size);
+            ClothRender.Paint(view, null, rgb, size, 0, 0);
+            return rgb[pixel..(pixel + 3)];
+        }
+        Assert.Equal(new byte[] { 70, 105, 215 }, Centre(-0.002f));
+        Assert.Equal(new byte[] { 190, 195, 200 }, Centre(0.02f));
+        var shallow = Centre(0.002f);
+        var deep = Centre(0.008f);
+        Assert.Equal(255, shallow[0]);
+        Assert.Equal(255, deep[0]);
+        Assert.True(deep[1] < shallow[1]);
+    }
+
+    [Fact]
     public void Skin_through_the_cloth_counts_by_a_nipple_only()
     {
         var model = Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true));
