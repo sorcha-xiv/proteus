@@ -36,9 +36,35 @@ public partial class BodyRetargetTests
         Assert.All(over, v => Assert.NotEqual(sets.NodeOf[under[v]], sets.NodeOf[v]));
     }
 
+    /// <summary>One piece laid over itself, as "TightAndFirm-Lingerie-3-2-1" tucks its bodice's top edge behind its trim: an
+    /// edge the solve pulled off the cloth it is laid on comes back to it, one hardly parted keeps its own move, and the
+    /// inside of the layer is no edge.</summary>
+    [Fact]
+    public void An_open_edge_pulled_off_its_own_piece_comes_back_to_it()
+    {
+        var (garment, under, over) = LaidOver(0.1405f, onePiece: true);
+        int middle = over.Single(v => At(garment, v) is { X: 0.01f, Y: 1.31f });
+
+        var sets = BodyRetarget.Sets.From(garment);
+
+        Assert.Equal(over.Where(v => v != middle).Select(v => (sets.NodeOf[v], sets.NodeOf[under[v]])).Order(),
+                     sets.TuckedEdges.Order());
+
+        var moves = new SecondSkinWriter.Vec3[sets.NodeCount];
+        var (parted, kept) = (sets.TuckedEdges[0], sets.TuckedEdges[1]);
+        moves[parted.On] = new(0f, 0f, 0.004f);
+        moves[parted.Edge] = new(0f, -0.01f, 0f);
+        moves[kept.Edge] = new(0f, -0.001f, 0f);
+        BodyRetarget.CloseTuckedEdges(sets, moves);
+
+        Assert.Equal(moves[parted.On], moves[parted.Edge]);
+        Assert.Equal(new(0f, 0f, 0.004f), moves[parted.On]);
+        Assert.Equal(new(0f, -0.001f, 0f), moves[kept.Edge]);
+    }
+
     /// <summary>The scene with the small sheet at <paramref name="z"/> over the wide one at 0.14, each small sheet
     /// vertex with the wide sheet's vertex under it, and the small sheet's vertices.</summary>
-    private static (ModelParts Garment, Dictionary<int, int> Under, List<int> Over) LaidOver(float z)
+    private static (ModelParts Garment, Dictionary<int, int> Under, List<int> Over) LaidOver(float z, bool onePiece = false)
     {
         var pos = new List<float>();
         int[,] Sheet(float[] at, float height)
@@ -96,7 +122,7 @@ public partial class BodyRetargetTests
             Positions = [.. pos],
             Normals = nrm,
             MeshSpans = [new MeshSpan(0, 0, lowerCount), new MeshSpan(1, lowerCount, vc - lowerCount)],
-            Parts = [Part(0, Quads(lower)), Part(1, Quads(upper))],
+            Parts = onePiece ? [Part(0, [.. Quads(lower), .. Quads(upper)])] : [Part(0, Quads(lower)), Part(1, Quads(upper))],
             AttributeNames = [],
             Min = min,
             Max = max,

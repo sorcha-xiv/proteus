@@ -428,6 +428,15 @@ internal static partial class BodyRetarget
         /// </summary>
         public required (int A, int B)[] SeamsLeftApart { get; init; }
 
+        /// <summary>
+        /// Cloth nodes on an open edge, each with the node of its OWN piece it is laid on: the nearest within
+        /// <see cref="SeamWeld"/> that lies off every open edge and is reached only the long way round
+        /// (<see cref="LayerKnitDetour"/>). They move apart like any two nodes, and are brought back where the solve parted
+        /// them (<see cref="CloseTuckedEdges"/>). Joined outright instead, the many edges that never part moved a third of
+        /// the tops and most of the bottoms measured, and brought skin through "Elegy - Ivette Bra &amp; Panties". Neither node held.
+        /// </summary>
+        public required (int Edge, int On)[] TuckedEdges { get; init; }
+
         /// <summary>The mesh's own resolution, which the push-out's slope limit is expressed in.</summary>
         public required float MeanEdge { get; init; }
 
@@ -520,12 +529,15 @@ internal static partial class BodyRetarget
         /// </summary>
         /// <param name="pieceOf">Which piece each VERTEX belongs to; only points of different pieces are joined.</param>
         /// <param name="onRim">Per vertex, whether it lies on an open edge of its piece (see <see cref="RimSeamWeld"/>).</param>
+        /// <param name="adj">Each node's neighbours along the cloth, before any join.</param>
+        /// <param name="tucked">The open-edge points laid on their own piece, as vertices (see <see cref="TuckedEdges"/>).</param>
         /// <param name="nodeOf">Rewritten in place to the compacted numbering.</param>
         /// <param name="isSkin">Rewritten to match; a merged node is skin only if the nodes making it up were.</param>
         /// <param name="leftApart">The open-edge pairs, as vertices, that the span cap kept from joining.</param>
         /// <returns>How many nodes there now are.</returns>
-        private static int LockSeams(Vec3[] vertAt, int[] pieceOf, bool[] onRim, int[] nodeOf, int nodeCount,
-                                     ref bool[] isSkin, out List<(int A, int B)> leftApart)
+        private static int LockSeams(Vec3[] vertAt, int[] pieceOf, bool[] onRim, List<int>[] adj, int[] nodeOf,
+                                     int nodeCount, ref bool[] isSkin, out List<(int A, int B)> leftApart,
+                                     out List<(int Edge, int On)> tucked)
         {
             var parent = new int[nodeCount];
             for (int n = 0; n < nodeCount; n++) parent[n] = n;
@@ -698,6 +710,49 @@ internal static partial class BodyRetarget
                 if (Find(nodeOf[i]) != Find(nodeOf[j])) leftApart.Add((i, j));
             }
 
+            tucked = [];
+            var nodePoint = new Vector3[nodeCount];
+            for (int i = 0; i < vertAt.Length; i++) nodePoint[nodeOf[i]] = ToVector(vertAt[i]);
+            var way = new Dictionary<int, float>();
+            var queue = new PriorityQueue<int, float>();
+            for (int i = 0; i < vertAt.Length; i++)
+            {
+                int n = nodeOf[i];
+                if (!onRim[i] || isSkin[n]) continue;
+                way.Clear();
+                way[n] = 0f;
+                queue.Enqueue(n, 0f);
+                while (queue.TryDequeue(out int at, out float dist))
+                {
+                    if (dist > way[at]) continue;
+                    foreach (int m in adj[at])
+                    {
+                        float to = dist + Vector3.Distance(nodePoint[at], nodePoint[m]);
+                        if (to > SeamWeld * LayerKnitDetour || (way.TryGetValue(m, out float had) && had <= to)) continue;
+                        way[m] = to;
+                        queue.Enqueue(m, to);
+                    }
+                }
+                var (cx, cy, cz) = Cell(vertAt[i]);
+                int best = -1;
+                float bestD2 = tol2;
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dz = -1; dz <= 1; dz++)
+                        {
+                            if (!grid.TryGetValue((cx + dx, cy + dy, cz + dz), out var list)) continue;
+                            foreach (int j in list)
+                            {
+                                if (pieceOf[i] != pieceOf[j] || isSkin[nodeOf[j]] || way.ContainsKey(nodeOf[j])) continue;
+                                float d2 = Vector3.DistanceSquared(ToVector(vertAt[i]), ToVector(vertAt[j]));
+                                if (d2 > bestD2 || (d2 == bestD2 && j > best && best >= 0)) continue;
+                                best = j;
+                                bestD2 = d2;
+                            }
+                        }
+                if (best >= 0 && !onRim[best]) tucked.Add((i, best));
+            }
+
             // Compact, keeping the order the nodes were first seen in so the numbering stays deterministic.
             var renumbered = new int[nodeCount];
             Array.Fill(renumbered, -1);
@@ -832,9 +887,6 @@ internal static partial class BodyRetarget
                     foreach (int v in part.Triangles)
                         if (v >= 0 && v < vc && pieceOf[v] < 0) pieceOf[v] = part.Mesh << 16;
 
-            nodeCount = LockSeams(vertAt, pieceOf, OnOpenEdge(garment, nodeOf, vc), nodeOf, nodeCount, ref isSkin,
-                                  out var rimLeftApart);
-
             var tris = new List<int>();
             foreach (var part in garment.Parts)
             {
@@ -843,6 +895,10 @@ internal static partial class BodyRetarget
                 if (part.Island >= 0) continue;
                 tris.AddRange(part.Triangles);
             }
+            var triArray = tris.ToArray();
+
+            nodeCount = LockSeams(vertAt, pieceOf, OnOpenEdge(garment, nodeOf, vc), Neighbours(triArray, nodeOf, nodeCount),
+                                  nodeOf, nodeCount, ref isSkin, out var rimLeftApart, out var tucked);
 
             // The MIDDLE of the points a node holds, not whichever of them the loop wrote last. Before the seam lock
             // they were coincident to 10 um and any of them would do; a locked node spans up to a millimetre, which is
@@ -871,17 +927,7 @@ internal static partial class BodyRetarget
             var nodeNormal = new Vec3[nodeCount];
             for (int n = 0; n < nodeCount; n++) nodeNormal[n] = Unit(accum[n]);
 
-            var adj = new List<int>[nodeCount];
-            for (int n = 0; n < nodeCount; n++) adj[n] = [];
-            var triArray = tris.ToArray();
-            for (int t = 0; t + 2 < triArray.Length; t += 3)
-            {
-                int a = triArray[t], b = triArray[t + 1], c = triArray[t + 2];
-                if (a < 0 || b < 0 || c < 0 || a >= vc || b >= vc || c >= vc) continue;
-                Link(adj, nodeOf[a], nodeOf[b]);
-                Link(adj, nodeOf[b], nodeOf[c]);
-                Link(adj, nodeOf[c], nodeOf[a]);
-            }
+            var adj = Neighbours(triArray, nodeOf, nodeCount);
 
             var isHeld = new bool[nodeCount];
             if (held != null)
@@ -893,6 +939,13 @@ internal static partial class BodyRetarget
                 .Where(p => p.A != p.B && !isSkin[p.A] && !isSkin[p.B] && !isHeld[p.A] && !isHeld[p.B])
                 .Select(p => p.A < p.B ? p : (A: p.B, B: p.A))
                 .Distinct()
+                .ToArray();
+
+            // One partner a node: the vertices of a hard edge share theirs.
+            var tuckedEdges = tucked
+                .Select(p => (Edge: nodeOf[p.Edge], On: nodeOf[p.On]))
+                .Where(p => p.Edge != p.On && !isHeld[p.Edge] && !isHeld[p.On])
+                .DistinctBy(p => p.Edge)
                 .ToArray();
 
             var every = new int[nodeCount];
@@ -918,6 +971,7 @@ internal static partial class BodyRetarget
                 NodeNormal = nodeNormal,
                 Adj = adj,
                 SeamsLeftApart = seamsLeftApart,
+                TuckedEdges = tuckedEdges,
                 MeanEdge = MeshMath.MeanEdgeLength(nodeAt, adj, new List<int>(every)),
                 Tris = triArray,
                 AllNodes = all.ToArray(),
@@ -925,6 +979,23 @@ internal static partial class BodyRetarget
                 HeldCount = heldCount,
                 SkinNodes = skin.ToArray(),
             };
+        }
+
+        /// <summary>Each node's neighbours through the edges of <paramref name="tris"/>.</summary>
+        private static List<int>[] Neighbours(int[] tris, int[] nodeOf, int nodeCount)
+        {
+            int vc = nodeOf.Length;
+            var adj = new List<int>[nodeCount];
+            for (int n = 0; n < nodeCount; n++) adj[n] = [];
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+                if (a < 0 || b < 0 || c < 0 || a >= vc || b >= vc || c >= vc) continue;
+                Link(adj, nodeOf[a], nodeOf[b]);
+                Link(adj, nodeOf[b], nodeOf[c]);
+                Link(adj, nodeOf[c], nodeOf[a]);
+            }
+            return adj;
         }
 
         private static void Link(List<int>[] adj, int a, int b)
@@ -1410,6 +1481,7 @@ internal static partial class BodyRetarget
                                  clearBody, deep) with { Shapes = judged };
         }
 
+        CloseTuckedEdges(sets, nodeDelta);
         Stage("push");
         int pushed = stage.Pushed;
         float worstPush = stage.WorstPush;
@@ -1569,6 +1641,7 @@ internal static partial class BodyRetarget
 
         // Last move of all: nothing after it may part a seam again.
         CloseSeamsLeftApart(sets, nodeDelta);
+        CloseTuckedEdges(sets, nodeDelta);
         SolvedTrace.Value?.Invoke(sets, nodeDelta);
 
         int vc = garment.Positions.Length / 3;
@@ -1638,6 +1711,24 @@ internal static partial class BodyRetarget
             }
             foreach (int n in group) nodeDelta[n] = new Vec3(move.X, move.Y, move.Z);
         }
+    }
+
+    /// <summary>How far an edge laid on its own piece may part from it before <see cref="CloseTuckedEdges"/> brings it back
+    /// (2 mm).</summary>
+    internal const float TuckedPartsAtMost = 0.002f;
+
+    /// <summary>
+    /// Moves each open edge laid on its own piece (<see cref="Sets.TuckedEdges"/>) with the cloth it is laid on, where the
+    /// two came more than <see cref="TuckedPartsAtMost"/> apart. The bodice of "TightAndFirm-Lingerie-3-2-1" ends 0.5 mm
+    /// behind its trim and is sewn to it at a corner only: onto RueXB+ Puffy+Buff the settle pushed the edge out of the
+    /// breast and left the trim, up to 27 mm away, a slit of skin along the side of each cup. The edge moves, not the cloth
+    /// over it, which is what is seen.
+    /// </summary>
+    internal static void CloseTuckedEdges(Sets sets, Vec3[] nodeDelta)
+    {
+        foreach (var (edge, on) in sets.TuckedEdges)
+            if (Vector3.Distance(ToVector(nodeDelta[edge]), ToVector(nodeDelta[on])) > TuckedPartsAtMost)
+                nodeDelta[edge] = nodeDelta[on];
     }
 
     /// <summary>Why a mesh the loose rule admitted could not be laid whole (see <see cref="ConfirmWholeLay"/>).</summary>
