@@ -148,11 +148,12 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
 
     /// <inheritdoc cref="TryBuild(ModelParts, float[], ModelParts, float[], string, out UvAtlasCorrespondence?, out string, UVRemapService.UvConversion?, UVRemapService.UvConversion?, bool, bool)"/>
     /// <param name="measured">How the skin landed, refused or not; default when it was never measured.</param>
+    /// <param name="projectSlivers">For a top that still clips, land on a thin triangle's edges when its weights are lost.</param>
     internal static bool TryBuild(ModelParts source, float[] sourceUv, ModelParts target, float[] targetUv, string what,
                                   out UvAtlasCorrespondence? correspondence, out string refusal, out Stats measured,
                                   UVRemapService.UvConversion? convert = null,
                                   UVRemapService.UvConversion? onSheet = null, bool byArea = false,
-                                  bool sameLayout = false)
+                                  bool sameLayout = false, bool projectSlivers = false)
     {
         correspondence = null;
         measured = default;
@@ -165,7 +166,7 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
             return false;
         }
 
-        var atlas = new Atlas(target, targetUv);
+        var atlas = new Atlas(target, targetUv, projectSlivers);
         if (atlas.IsEmpty)
         {
             refusal = string.Format(ProteusLoc.Localize("Parts.Retarget.Refuse.NoTargetSkin.Fmt",
@@ -504,8 +505,11 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
 
         public bool IsEmpty => tris.Count == 0;
 
-        public Atlas(ModelParts target, float[] targetUv)
+        private readonly bool projectSlivers;
+
+        public Atlas(ModelParts target, float[] targetUv, bool projectSlivers)
         {
+            this.projectSlivers = projectSlivers;
             int vc = target.Positions.Length / 3;
             pos = new Vector3[vc];
             uv = new Vector2[vc];
@@ -599,9 +603,9 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
         /// one coordinate, so it is a line in the texture with no area — and Neolithe's neck opening is a whole ring of
         /// them. A collapsed triangle has no barycentrics; treating it as "its first corner" put a neck vertex 29 mm from
         /// where it belonged. So it is handled as the segments it really is, and where several places share one uv
-        /// every one of them is offered, for the caller to choose the nearest in space. A sliver too thin for its weights
-        /// to be worked out is one too: read as its first corner it answered for every uv near it, and one in the duct of
-        /// RueXB+ Puffy's nipple took the whole of Rue+'s nipple to the duct's end, 32 mm inside the breast.
+        /// every one of them is offered, for the caller to choose the nearest in space. A nonzero sliver can lose its
+        /// weights to rounding. Its usual first-corner anchor keeps fitted panels together but can pull the cloth
+        /// deep into a fold. The coverage correction measures the sliver at its edges instead.
         /// </summary>
         private void Candidates((int A, int B, int C) tri, Vector2 at, List<(Vector3, float)> into)
         {
@@ -626,6 +630,11 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
                 return;
             }
 
+            if (MathF.Abs(area) > 1e-12f && !projectSlivers)
+            {
+                into.Add((pos[a], 0f));
+                return;
+            }
             Segment(a, b, at, into);
             Segment(b, c, at, into);
             Segment(c, a, at, into);
