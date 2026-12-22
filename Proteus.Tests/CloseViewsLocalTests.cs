@@ -38,11 +38,13 @@ public class CloseViewsLocalTests(ITestOutputHelper output)
     public void Close_fit()
     {
         var request = CrumpleStagesLocalTests.TopRequest();
-        var outcome = SingleRefit.Run(request, CrumpleStagesLocalTests.Maps(), output.WriteLine);
+        var maps = CrumpleStagesLocalTests.Maps();
+        var outcome = SingleRefit.Run(request, maps, output.WriteLine);
         output.WriteLine(outcome.Message);
         Assert.NotNull(outcome.Model);
         var author = RefitCorpus.Read(File.ReadAllBytes(request.Garment));
         var fit = RefitCorpus.Read(outcome.Model);
+        output.WriteLine($"plan {outcome.PlanIndex + 1}, model {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(outcome.Model))[..12]}");
         output.WriteLine($"shown {ChestRender.BustShowing(fit)} px, author {ChestRender.BustShowing(author)} px");
         output.WriteLine(Sheet([author, fit], "fit") ?? "set PROTEUS_RENDERS");
     }
