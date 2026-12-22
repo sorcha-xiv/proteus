@@ -94,6 +94,16 @@ public class ClothRenderTests
     }
 
     [Fact]
+    public void A_wide_opening_cannot_pass_as_a_repaired_spot()
+    {
+        var spot = Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true));
+        var open = Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.02f, 0.002f, true));
+        Vector3[] tips = [new(0f, 0f, 0.002f)];
+        Assert.True(ClothView.NearTips(open, tips) < ClothView.NearTips(spot, tips));
+        Assert.True(ClothView.Exposed(open, tips) > ClothView.Exposed(spot, tips));
+    }
+
+    [Fact]
     public void Skin_through_the_cloth_counts_by_a_nipple_only()
     {
         var model = Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true));
