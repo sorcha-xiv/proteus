@@ -1976,8 +1976,10 @@ public partial class BodyRetargetTests
         }
     }
 
-    [Fact]
-    public void A_triangle_collapsed_in_uv_lands_its_own_vertex()
+    [Theory]
+    [InlineData(0.1f)]
+    [InlineData(0.10000004f)] // Nonzero area, but the dot products lose the difference between the edges.
+    public void A_triangle_collapsed_in_uv_lands_its_own_vertex(float lastV)
     {
         // Neolithe's neck opening is a ring of triangles with no area in uv: two corners share one coordinate. Vertex 3
         // here shares vertex 2's uv, so the uv names two places on the body, and triangle 1-3-2 is a line in the
@@ -1989,7 +1991,7 @@ public partial class BodyRetargetTests
             0f,    0.01f, 0f,
             0.02f, 0.03f, 0f,
         ];
-        float[] uv = [0f, 0f, 0.1f, 0f, 0f, 0.1f, 0f, 0.1f];
+        float[] uv = [0f, 0f, 0.1f, 0f, 0f, 0.1f, 0f, lastV];
         float[] nrm = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1];
         int[] tris = [0, 1, 2, 1, 3, 2];
         var source = Build(pos, nrm, tris, SkinMaterial);

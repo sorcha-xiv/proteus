@@ -270,6 +270,9 @@ internal static partial class BodyRetarget
                                              Func<(SlotPair? Pair, string Why)>? Featureless = null,
                                              bool GeometryOnly = false)
     {
+        /// <summary>Spread a covered tip's stretch across the cloth when the pressed fit still shows through.</summary>
+        public bool SpanCovered { get; init; }
+
         /// <summary>Whether the swap puts this slot's body skin in: it carries the body's file, and is not
         /// <see cref="ShapeOnly"/>.</summary>
         public bool Swaps => TargetModel != null && !ShapeOnly;
