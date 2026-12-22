@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 23)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 24)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -34,6 +34,8 @@ body's middle instead of one thigh, so the skin no longer shows through it when 
 laid exactly 1 mm apart together, such as a neckline sewn inside its neckband, so no slit of skin opens along it.
 Version 1.22 keeps a finely drawn top smooth over the breasts instead of crumpled, with less skin through it there.
 Version 1.23 keeps cloth from following the full stretch of a covered nipple when fitting onto a larger chest.
+Version 1.24 keeps a top outside the legs worn with it, as its author had it, and draws the new body's skin where a much
+rounder body left specks of it out in the open.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -80,7 +82,8 @@ The request is a JSON object; property names are case-insensitive.
   the accessory, moves onto, or null to leave the hips out as 1.0 did.
 - `outfitLegs` (1.1, with `targetLegs`): full path of the legs model worn with the top or accessory, as the game draws
   it. The hips the top was made on are read off that model's own body mesh; null reads them off the top's hem, which is
-  a weaker reading.
+  a weaker reading. From 1.24 those legs are also refitted beside the top, and the top's cloth is kept outside theirs
+  wherever the author had it outside, by up to 1 mm: a corset's hem over a waistband. The top's job takes that much longer.
 - `outfitTop` (1.16, an accessory only): full path of the chest model worn with it, as the game draws it, whose own body
   mesh tells the chest size it was made on.
 
@@ -132,8 +135,8 @@ From 1.12, when a transfer folds the fabric, the refit tries smoothing the movem
 at two scales. It keeps the result with fewer folds and holds the seams next to other gear. During the press,
 neighbouring skin triangles share corrections to keep their original facing.
 
-The checks use the model at rest and only the cloth and skin in that model. They cannot judge material
-transparency or how separately fitted pieces move together in a pose.
+The checks use the model at rest and, but for a top's `outfitLegs`, only the cloth and skin in that model. They cannot
+judge material transparency or how separately fitted pieces move together in a pose.
 
 A shoe or glove (1.6) keeps its foot or hand exactly as made, and only the leg or arm it reaches is refitted, as the
 Studio's Body size tool does: a stocking or boot shaft follows the new legs, a sleeve or glove cuff the new arms. Its

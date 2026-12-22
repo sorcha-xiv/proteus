@@ -40,7 +40,8 @@ internal static partial class SingleRefit
     /// null leaves the hips out.</param>
     /// <param name="OutfitLegs">With <paramref name="TargetLegs"/>: the legs model worn with the top (the same outfit's
     /// <c>_dwn</c>, as the game draws it). The hips the top was made on are read off that model's own body mesh, which
-    /// tells them far better than the top's hem; null reads the hem.</param>
+    /// tells them far better than the top's hem; null reads the hem. The top is also kept outside that model's own refit
+    /// where its author had it outside (<see cref="LegsBeneath"/>).</param>
     /// <param name="SourceHint">With no <paramref name="SourceSize"/>: the size the garment's mod names for it, as a size
     /// word (<c>M</c>, <c>Medium</c>, <c>XL</c>), read by the caller off its options, name or description ("Rue+ M").
     /// Used only when the body mesh cannot tell its best size from another, to pick among those it cannot tell apart; a
@@ -166,6 +167,8 @@ internal static partial class SingleRefit
             times.Lap("hips");
             cancel.ThrowIfCancellationRequested();
         }
+        var outfit = pairs.Count > 1 ? LegsBeneath(request, uvRemap, cancel) : null;
+        if (outfit != null) times.Lap("outfit legs");
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
         // A skin swap discards the author's separate shapes with and without the covering cloth.
@@ -176,7 +179,7 @@ internal static partial class SingleRefit
             => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: variants is null,
                                  acrossBodies: acrossBodies, clearBody: variants != null && (variants.Cutout || slot == "_dwn"),
                                  cutHidden: true, keepShape: keepShape, log: log, nippleMargin: nippleMargin, variants: variants,
-                                 trace: trace, pressesSkin: !BodyRetarget.Tuned.NoSkinPress);
+                                 trace: trace, pressesSkin: !BodyRetarget.Tuned.NoSkinPress, outfit: outfit);
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
         times.Lap("plan");
 
@@ -317,6 +320,22 @@ internal static partial class SingleRefit
             return $" The hips stayed as they were: {refusal}";
         pairs.Add(legsPair);
         return $" Hips from {legsFrom.FullLabel} ({how}) onto {legsTo.FullLabel}.";
+    }
+
+    /// <summary>
+    /// The legs worn with a top, as made and as this refit makes them, for the top to stay outside them wherever its author
+    /// had it outside (<see cref="BodyRetarget.KeepOutfitOrder"/>). Each piece is fitted against the body alone, so a corset's
+    /// hem and the waistband under it end up at one height: "TightAndFirm-Lingerie-3-2-1" onto RueXB+ showed its panties'
+    /// lace through the corset all round the waist. The legs are refitted here as their own request asks for them, which
+    /// gives the model the caller gets for it. Null without legs, or when they are refused.
+    /// </summary>
+    private static BodyRetarget.Outfit? LegsBeneath(Request top, UVRemapService? uvRemap, CancellationToken cancel)
+    {
+        if (top.OutfitLegs is not { } legs || top.TargetLegs is not { } size || BodyRetarget.Tuned.NoOutfitOrder) return null;
+        var fit = Run(new Request(legs, "_dwn", top.Race, top.SourceBody, null, top.SourceSelected, top.TargetBody, size,
+                                  top.TargetSelected, SourceHint: top.SourceHint), uvRemap, cancel: cancel);
+        return fit.Model is { } model && ModelPartReader.Read(File.ReadAllBytes(legs)) is { } authored
+               && ModelPartReader.Read(model) is { } refitted ? new(authored, refitted) : null;
     }
 
     /// <summary>The size a model was made on, read off its own body mesh as the Studio does, with the reading's

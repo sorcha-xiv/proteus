@@ -239,8 +239,9 @@ internal static partial class BodyRetarget
         => ((int)MathF.Floor(p.X / OutfitCell), (int)MathF.Floor(p.Y / OutfitCell), (int)MathF.Floor(p.Z / OutfitCell));
 
     /// <summary>
-    /// Per cell of the body's surface, the highest the piece's cloth stands above the skin: its vertices and the middles
-    /// of its faces, so a face wider than a cell still counts where it spans. Only the piece's own cloth — not the body
+    /// Per cell of the body's surface, the highest the piece's cloth stands above the skin: its vertices, the middles of
+    /// its faces and points a cell apart across them (<see cref="Across"/>), so a face wider than a cell counts in every
+    /// cell it spans. Only the piece's own cloth — not the body
     /// skin its refit carries, nor the body mod's piercings and pubic hair (<see cref="BodyMaterial"/>).
     /// </summary>
     internal static Dictionary<(int, int, int), float> OutfitHeights(ModelParts piece, List<BodySurface> surfaces)
@@ -268,10 +269,27 @@ internal static partial class BodyRetarget
                 Add(b);
                 Add(c);
                 Add((a + b + c) / 3f);
+                foreach (var (u, v) in Across(a, b, c)) Add(a + (b - a) * u + (c - a) * v);
             }
         }
         return cells;
     }
+
+    /// <summary>Points at most <see cref="OutfitCell"/> apart across a face, as shares of its two edges from the first
+    /// corner, its corners left out; none for a face no wider than a cell. "TightAndFirm-Lingerie-3-2-1" is drawn in 20-40 mm
+    /// faces, whose corners and middles alone told the relation in few of the cells its waistband spans.</summary>
+    private static IEnumerable<(float U, float V)> Across(Vector3 a, Vector3 b, Vector3 c)
+    {
+        float longest = MathF.Max(Vector3.Distance(a, b), MathF.Max(Vector3.Distance(b, c), Vector3.Distance(c, a)));
+        int steps = Math.Min((int)MathF.Ceiling(longest / OutfitCell), OutfitStepsMax);
+        if (steps < 2) yield break;
+        for (int i = 0; i <= steps; i++)
+            for (int j = 0; i + j <= steps; j++)
+                if (i != steps && j != steps && i + j != 0) yield return ((float)i / steps, (float)j / steps);
+    }
+
+    /// <summary>The most steps <see cref="Across"/> takes along a face (40, a 200 mm skirt panel at a cell each).</summary>
+    private const int OutfitStepsMax = 40;
 
     /// <summary>
     /// Where the garment is short of the piece beneath it: per sample — each movable node and the middle of each of its
@@ -279,7 +297,8 @@ internal static partial class BodyRetarget
     /// highest in that cell), against the margin now (<c>m1</c>, on the new body against the piece as refitted). A
     /// sample short of <c>min(m0, gap)</c> asks for the difference, at the point of the skin under it. A sample the
     /// author had touching the piece or under it asks nothing (<see cref="LayerOrderTouching"/>), and nor does one with
-    /// no piece in its cell on either body.
+    /// no piece in its cell on either body. A face wider than a cell is sampled across too, and asks for its largest
+    /// shortfall at its three corners: only they move, and a lift between them reaches the middle in part.
     /// </summary>
     private static List<(Vector3 At, float Need)> OutfitNeeds(Sets sets, Vec3[] nodeDelta, bool[] movable,
                                                              List<BodySurface> source, List<BodySurface> target,
@@ -288,16 +307,21 @@ internal static partial class BodyRetarget
                                                              bool midpoints = true)
     {
         var found = new List<(Vector3 At, float Need)>();
+        float Short(Vector3 authored, Vector3 placed, out BodySurface.Hit hit)
+        {
+            hit = default;
+            if (!NearestOf(source, authored, out var was)) return 0f;
+            if (!below.TryGetValue(OutfitCellOf(was.Point), out float hSrc)) return 0f;
+            float m0 = Vector3.Dot(authored - was.Point, was.Normal) - hSrc;
+            if (m0 <= LayerOrderTouching) return 0f;
+            if (!NearestOf(target, placed, out hit)) return 0f;
+            if (!now.TryGetValue(OutfitCellOf(hit.Point), out float hTgt)) return 0f;
+            float m1 = Vector3.Dot(placed - hit.Point, hit.Normal) - hTgt;
+            return MathF.Min(m0, gap) - m1;
+        }
         void Sample(Vector3 authored, Vector3 placed)
         {
-            if (!NearestOf(source, authored, out var was)) return;
-            if (!below.TryGetValue(OutfitCellOf(was.Point), out float hSrc)) return;
-            float m0 = Vector3.Dot(authored - was.Point, was.Normal) - hSrc;
-            if (m0 <= LayerOrderTouching) return;
-            if (!NearestOf(target, placed, out var hit)) return;
-            if (!now.TryGetValue(OutfitCellOf(hit.Point), out float hTgt)) return;
-            float m1 = Vector3.Dot(placed - hit.Point, hit.Normal) - hTgt;
-            float need = MathF.Min(m0, gap) - m1;
+            float need = Short(authored, placed, out var hit);
             if (need > 0f) found.Add((hit.Point, need));
         }
         for (int n = 0; n < sets.NodeCount; n++)
@@ -313,6 +337,21 @@ internal static partial class BodyRetarget
                 var b = ToVector(sets.NodeAt[m]);
                 Sample((a + b) * 0.5f, (placed + b + ToVector(nodeDelta[m])) * 0.5f);
             }
+        }
+
+        for (int t = 0; midpoints && t + 2 < sets.Tris.Length; t += 3)
+        {
+            if (sets.Tris[t] < 0 || sets.Tris[t + 1] < 0 || sets.Tris[t + 2] < 0) continue;
+            int[] n = [sets.NodeOf[sets.Tris[t]], sets.NodeOf[sets.Tris[t + 1]], sets.NodeOf[sets.Tris[t + 2]]];
+            if (!movable[n[0]] || !movable[n[1]] || !movable[n[2]]) continue;
+            Vector3 a = ToVector(sets.NodeAt[n[0]]), ab = ToVector(sets.NodeAt[n[1]]) - a, ac = ToVector(sets.NodeAt[n[2]]) - a;
+            Vector3 p = a + ToVector(nodeDelta[n[0]]), pb = Placed(sets, nodeDelta, n[1]), pc = Placed(sets, nodeDelta, n[2]);
+            float most = 0f;
+            foreach (var (u, v) in Across(p, pb, pc))
+                most = MathF.Max(most, Short(a + ab * u + ac * v, p + (pb - p) * u + (pc - p) * v, out _));
+            if (most <= 0f) continue;
+            foreach (var corner in new[] { p, pb, pc })
+                if (NearestOf(target, corner, out var hit)) found.Add((hit.Point, most));
         }
 
         // One per 2 mm is enough: the field takes the largest within its plateau anyway.
