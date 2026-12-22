@@ -145,6 +145,20 @@ internal static class ClothView
 
     internal static int BustShowing(ModelParts model) => NearTips(model, Tips(model));
 
+    /// <summary>Count all visible skin around the same points on both fits. A tear wider than the enclosure
+    /// test looks like an intentional opening to Through and must not win by reporting less clipping.</summary>
+    internal static int Exposed(ModelParts model, IReadOnlyList<Vector3> tips)
+    {
+        int count = 0;
+        foreach (var tip in tips)
+        {
+            var view = Draw(model, new Camera(tip, TipReach, 0f));
+            foreach (int id in view.Id)
+                if (id >= 0 && view.Skin[view.Ids[id].Part]) count++;
+        }
+        return count;
+    }
+
     /// <summary>Skin pixels, over <see cref="ChestAngles"/>, showing through the cloth (<see cref="Through"/>) and drawn by a
     /// triangle whose centre is within <see cref="TipReach"/> of a nipple tip.</summary>
     internal static int NearTips(ModelParts model, IReadOnlyList<Vector3> tips)

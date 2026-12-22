@@ -543,7 +543,7 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
         var source = pair.Correspondence.Source;
         var holed = pair with
         {
-            SpanCovered = true,
+            SpanReach = 0.025f,
             Correspondence = new Holed(pair.Correspondence, s =>
                 Vector2.Distance(new Vector2(P(source, s).X, P(source, s).Y), Tip(true)) < 0.02f),
         };
@@ -561,7 +561,7 @@ public class RefitNippleSmoothTests(ITestOutputHelper output)
         var garment = ModelPartReader.Read(Garment(0f, 0f, BothCups))!;
         var pair = Pair(Body(0f, 0f), Body(Nipple, Nipple));
         var source = pair.Correspondence.Source;
-        var holed = pair with { SpanCovered = true, Correspondence = new Holed(pair.Correspondence, s => P(source, s).X > 0f) };
+        var holed = pair with { SpanReach = 0.025f, Correspondence = new Holed(pair.Correspondence, s => P(source, s).X > 0f) };
         var covered = BodyRetarget.CoveredTargetSkin(garment, holed, out _);
         var skin = new BodyRetarget.SkinIndex(pair.Target).Vertices;
         Assert.DoesNotContain(skin, v => P(pair.Target, v).X > NippleLandingMatchPlus && covered[v]);
