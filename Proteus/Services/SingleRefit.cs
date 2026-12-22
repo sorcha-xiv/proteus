@@ -216,23 +216,14 @@ internal static partial class SingleRefit
         var delivered = Delivered(planned, description + nipples, log, variants) with { PlanIndex = keptPlan };
         times.Lap("press");
 
-        // A deep intersection may be hidden by another layer. Only redo a top that visibly exceeds its author's
-        // coverage after pressing, and judge both finished models with the same cameras as the corpus.
         if (slot == "_top" && acrossBodies && variants == null && !BodyRetarget.Tuned.NoSkinPress
-            && planned.Report.Smoothed > 0 && delivered.Model != null && ModelPartReader.Read(delivered.Model) is { } model)
+            && planned.Report.Smoothed > 0 && ExcessShowing(garment, delivered) is { } seen)
         {
-            int seen = ClothView.BustShowing(model);
-            if (seen > ClothView.Tolerance && seen > ClothView.BustShowing(garment) + ClothView.Tolerance)
-            {
-                cancel.ThrowIfCancellationRequested();
-                pairs[0] = pair with { SpanCovered = true };
-                var spanned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
-                var corrected = Delivered(spanned, description, log);
-                if (corrected.Model != null && ModelPartReader.Read(corrected.Model) is { } other
-                    && ClothView.Tips(other) is { Length: 2 } tips && ClothView.NearTips(other, tips) < seen)
-                    delivered = corrected with { PlanIndex = lastPlan + 1 };
-                times.Lap("coverage");
-            }
+            cancel.ThrowIfCancellationRequested();
+            pairs[0] = SpanCovered(pair, uvRemap, male);
+            var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), description, log);
+            if (ShowsLess(corrected, seen)) delivered = corrected with { PlanIndex = lastPlan + 1 };
+            times.Lap("coverage");
         }
         log?.Invoke($"refit timing (s): {times}");
         return delivered;
