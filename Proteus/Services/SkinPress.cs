@@ -93,15 +93,29 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
     {
         var models = new Models();
         var done = PressWith(model, log, nipples, pair, models);
-        // Skin still deeper through than any face is read elsewhere is cloth the refit left inside the breast, not a
+        // Skin still deeper through than any face is read elsewhere can be cloth the refit left inside the breast, not a
         // nipple under it: pressing toward it only digs into the breast. The breast is then pressed as the rest of the
-        // body is.
+        // body is too, and the deeper press kept only where a viewer sees less skin with it: how deep skin stands
+        // through a face does not say, since a fold or another layer can hide it.
         if (nipples is { Count: > 0 } && done is { Left: > FacePoke.Reach })
         {
-            log?.Invoke($"skin press: {done.Left * 1000:0.0} mm still showed by the nipples, pressed without reading them deeper");
-            done = PressWith(model, log, null, pair, models);
+            var plain = PressWith(model, log, null, pair, models);
+            int deepSeen = Seen(done.Model, nipples, pair, models), plainSeen = Seen(plain?.Model ?? model, nipples, pair, models);
+            log?.Invoke($"skin press: {done.Left * 1000:0.0} mm still through by the nipples, {deepSeen} px seen, {plainSeen} px pressed without reading them deeper");
+            if (plainSeen <= deepSeen) done = plain;
         }
         return done;
+    }
+
+    /// <summary>The skin a viewer sees through the cloth by the nipples (<see cref="ClothView.NearTips"/>), over both options
+    /// of a pair.</summary>
+    private static int Seen(byte[] model, IReadOnlyList<Vector3> nipples, BodyRetarget.SkinVariants? pair, Models models)
+    {
+        if (models.Read(model) is not { } parts) return int.MaxValue;
+        return pair is null
+            ? ClothView.NearTips(parts, nipples)
+            : ClothView.NearTips(BodyRetarget.Without(parts, pair.Bare), nipples)
+              + ClothView.NearTips(BodyRetarget.Without(parts, pair.Covered), nipples);
     }
 
     private static Pressed? PressWith(byte[] model, Action<string>? log, IReadOnlyList<Vector3>? nipples,

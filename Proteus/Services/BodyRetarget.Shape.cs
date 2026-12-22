@@ -131,6 +131,8 @@ internal static partial class BodyRetarget
     /// refit IPC 1.18 and before did (see <see cref="UnfoldGiveUpReach"/>).</param>
     /// <param name="NoCopyAtSkin">Read the new body at the cloth itself for cloth rigged as its own skin, as refit IPC 1.19
     /// and before did (see <see cref="OwnSkinNow"/>).</param>
+    /// <param name="NoFaceLeave">Clear a top's fine cloth faces over the new skin even where it is pressed under them
+    /// afterwards, as refit IPC 1.21 and before did (see <see cref="ClearFaces"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -157,7 +159,8 @@ internal static partial class BodyRetarget
                                   bool NoLaidOnHold = false, bool NoRootedCrossing = false,
                                   bool NoRootedCoverMargin = false, bool NoLaidOnSpreadGuard = false,
                                   bool LaidOnSnapped = false, bool NoSkinPress = false, bool NoSealedHoles = false,
-                                  bool NoGiveUpReach = false, bool NoCopyAtSkin = false);
+                                  bool NoGiveUpReach = false, bool NoCopyAtSkin = false,
+                                  bool NoFaceLeave = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
