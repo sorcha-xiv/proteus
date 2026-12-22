@@ -651,11 +651,11 @@ internal static partial class BodyRetarget
         // A hole the author never made is drawn, laid flat across where the body stood proud (see SealedHoles).
         var laid = new Dictionary<int, (Vector3 At, Vector3 Normal)>();
         var sealedTris = Tuned.NoSealedHoles ? new List<(int A, int B, int C, int Mesh)>()
-                                             : SealedHoles(drawn, edges, cloth, parts, cutTris, drawnBy, laid);
-        if (sealedTris.Count > 0 && LayFlat(body, parts, laid) is { } flat)
+                                             : SealedHoles(drawn, edges, cloth, parts, cutTris, drawnBy, laid,
+                                                           drawOpen: !tuck && !openSkin);
+        if (sealedTris.Count > 0 && (laid.Count == 0 ? body : LayFlat(body, parts, laid)) is { } flat)
         {
-            body = flat;
-            pulled = flat;
+            if (laid.Count > 0) body = pulled = flat;
             foreach (var (v, (p, _)) in laid) (parts.Positions[v * 3], parts.Positions[v * 3 + 1], parts.Positions[v * 3 + 2]) = (p.X, p.Y, p.Z);
             foreach (var (a, b, c, mesh) in sealedTris)
             {
@@ -725,6 +725,10 @@ internal static partial class BodyRetarget
     /// </summary>
     internal const float SealedHoleRadius = 0.025f;
 
+    /// <summary>The most <see cref="CutSagShare"/> may allow in an open hole of <see cref="SealedHoles"/> (25 mm), where
+    /// <see cref="CutSagMax"/> holds elsewhere: nothing else of the body lies near.</summary>
+    private const float OpenHoleOff = 0.025f;
+
     /// <summary>How far behind the cloth <see cref="SealedHoles"/> lays skin that laid flat came through it (0.5 mm).</summary>
     private const float SealedClear = 0.0005f;
 
@@ -738,7 +742,13 @@ internal static partial class BodyRetarget
     /// skin within <see cref="CutSagMax"/> of it. The body stands further off the author's skin there than the cut reaches,
     /// where it is far prouder than the body the garment was made on: RueXB+ Puffy's nipples, 18 mm proud, under a bra made
     /// on Rue+'s flat chest came out as holes, which the game draws as empty space through lace. An author's own cut leaves
-    /// an open edge in their skin right at the hole, so it stands; in the open the passes after the cut decide.
+    /// an open edge in their skin right at the hole, so it stands. In the open, with no cloth near any of the skin round it,
+    /// the passes after the cut decide where one runs (<see cref="TuckUnderCloth"/>, <see cref="GrowSpannedOpenSkin"/>), else
+    /// (<paramref name="drawOpen"/>) the hole is drawn as the body stands, however wide, where all of it stands out of the
+    /// author's skin by no more than that skin's own chord could sag (<see cref="CutSagShare"/>, up to
+    /// <see cref="OpenHoleOff"/>). "TightAndFirm-Lingerie-3-2-1" draws the thighs in 100 mm triangles; RueXB+'s rounder thighs
+    /// stood 12-17 mm out of them, past <see cref="CutSagMax"/>, and showed as specks of nothing. The body's own detail, prouder
+    /// than that for its size, stays cut.
     /// <para/>
     /// Drawn as it stood, the nipple would come through the cloth by more than the press can take in without folding it,
     /// so the patch and the skin around it the author's skin does not draw are laid flat into <paramref name="laid"/>:
@@ -751,11 +761,13 @@ internal static partial class BodyRetarget
     /// <param name="drawnBy">Per vertex of <paramref name="parts"/>, whether the author's skin draws it (see
     /// <see cref="CutLike"/>).</param>
     /// <param name="laid">Filled with where each vertex laid flat goes, and its normal there.</param>
+    /// <param name="drawOpen">No later pass draws open skin, so a hole in the open is drawn here.</param>
     private static List<(int A, int B, int C, int Mesh)> SealedHoles(BodySurface drawn, SkinEdges edges,
                                                                      ClothCrossings cloth, ModelParts parts,
                                                                      List<(int A, int B, int C, int Mesh)> cutTris,
                                                                      bool[] drawnBy,
-                                                                     Dictionary<int, (Vector3 At, Vector3 Normal)> laid)
+                                                                     Dictionary<int, (Vector3 At, Vector3 Normal)> laid,
+                                                                     bool drawOpen)
     {
         var sealedTris = new List<(int A, int B, int C, int Mesh)>();
         if (cutTris.Count == 0) return sealedTris;
@@ -811,17 +823,19 @@ internal static partial class BodyRetarget
                     queue.Enqueue(k);
                 }
             float reach = free.Max(n => Vector3.Distance(At(parts, members[n][0]), middle));
-            if (reach > SealedHoleRadius || free.Any(n => onEdge[n])) continue;
+            bool open = drawOpen && free.All(n => StandsOver(At(parts, members[n][0])));
+            if (reach > SealedHoleRadius && !open || free.Any(n => onEdge[n])) continue;
             authorEdge ??= drawn.SkinVertices.Where(edges.OnBoundary).Select(drawn.PositionOf).ToList();
             float clear = reach + CutSagMax;
             if (authorEdge.Any(p => Vector3.DistanceSquared(p, middle) <= clear * clear)) continue;
-            // Only under cloth, all round: in the open the body's own shape is what is seen, and the passes after the
-            // cut draw it there as it is (GrowSpannedOpenSkin, TuckUnderCloth).
+            // Laid flat only under cloth, all round: in the open the body's own shape is what is seen.
             var ring = free.SelectMany(n => near[n]).Where(k => !free.Contains(k)).Distinct().ToList();
             var up = ring.Aggregate(Vector3.Zero, (s, k) => s + NormalAt(parts, members[k][0]));
             if (up.LengthSquared() < 1e-12f) continue;
             up = Vector3.Normalize(up);
-            if (!ring.All(k => cloth.Crowds(At(parts, members[k][0]), up, NippleCoverReach, NippleCoverBehind))) continue;
+            int crowded = ring.Count(k => cloth.Crowds(At(parts, members[k][0]), up, NippleCoverReach, NippleCoverBehind));
+            if (crowded == 0 && open) sealedTris.AddRange(tris);
+            if (crowded < ring.Count || reach > SealedHoleRadius) continue;
 
             // Gauss-Seidel toward each neighbour ring's middle, the drawn ring held.
             var at = free.ToDictionary(n => n, n => At(parts, members[n][0]));
@@ -868,6 +882,10 @@ internal static partial class BodyRetarget
             sealedTris.AddRange(tris);
         }
         return sealedTris;
+
+        // In front of the author's skin, no further than its chord could sag there.
+        bool StandsOver(Vector3 p) => drawn.Nearest(p, OpenHoleOff, out var hit) && ChordUnder(drawn, hit, edges) is float chord
+                                      && hit.Distance <= CutSagShare * chord && Vector3.Dot(p - hit.Point, hit.Normal) > 0f;
     }
 
     /// <summary>The body with the vertices <see cref="SealedHoles"/> laid flat moved there and given their normals; null
