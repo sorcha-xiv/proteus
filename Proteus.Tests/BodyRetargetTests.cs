@@ -1057,6 +1057,24 @@ public partial class BodyRetargetTests
         Assert.True(delta[sets.NodeOf[0]].Z > 0f, "the corners it may move should still have been lifted");
     }
 
+    [Theory]
+    [InlineData(0.005f, false)] // As fine as a knit draws: the press takes the skin through it.
+    [InlineData(0.15f, true)]   // Coarse: the press reads it too, but the cloth has to clear a nipple itself.
+    public void Clearing_faces_leaves_only_a_fine_face_over_skin_that_is_pressed(float half, bool pushed)
+    {
+        var garment = Sheet(new(-half, -half, SheetZ), new(half, -half, SheetZ), new(0f, half, SheetZ));
+        int Push(System.Func<Vector3, bool>? pressed)
+        {
+            var (check, delta, sets) = FaceSetup(garment, Cube(0.20f, SkinMaterial), Bumped(SagBump));
+            float worst = 0f;
+            return BodyRetarget.ClearFaces(check, delta, new float[sets.NodeCount], ref worst, pressed: pressed);
+        }
+
+        Assert.Equal(3, Push(null));
+        Assert.Equal(3, Push(_ => false));
+        Assert.Equal(pushed ? 3 : 0, Push(_ => true));
+    }
+
     [Fact]
     public void A_face_resting_close_over_skin_the_refit_left_alone_is_not_pushed()
     {

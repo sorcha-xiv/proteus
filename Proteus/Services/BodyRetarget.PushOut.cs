@@ -1419,6 +1419,21 @@ internal static partial class BodyRetarget
         return share;
     }
 
+    /// <summary>Whether the skin nearest a point (within 2 cm) is the new body's in <paramref name="slot"/>, not another
+    /// slot's: a dress's chest, not the legs under its skirt.</summary>
+    internal static Func<Vector3, bool> OwnSkinTest(IReadOnlyList<SlotPair> pairs, string slot)
+    {
+        var surfaces = pairs.Select(p => (Own: p.Slot == slot, Surface: p.TargetSurface())).ToList();
+        return p =>
+        {
+            float best = 0.02f;
+            bool own = false;
+            foreach (var (mine, surface) in surfaces)
+                if (surface.Nearest(p, best, out var h)) (best, own) = (h.Distance, mine);
+            return own;
+        };
+    }
+
     /// <summary>How far off the hip and upper thigh <see cref="LiftUnderbust"/> holds the cloth (3 mm).</summary>
     /// <remarks>
     /// The breast's 1 mm was not enough here: the hip bends with the leg, and on "Sirius" refitted onto YAB+ Large the
@@ -1665,10 +1680,17 @@ internal static partial class BodyRetarget
     /// </summary>
     /// <param name="pushedBy">How far each node has been pushed so far, added to here.</param>
     /// <param name="stay">Nodes it must not move — the hard pieces, once they have been put back whole.</param>
+    /// <param name="pressed">Whether a point lies over skin pressed in under the cloth afterwards (<see cref="SkinPress"/>);
+    /// a face there with no edge over <see cref="FacePoke.MinEdge"/> is left alone, since the press takes skin through one
+    /// that fine as deep as this pass would lift it (<see cref="FacePoke.SmallReach"/>, <see cref="ClearFaceDeepest"/>).
+    /// Pushed out corner by corner, cloth drawn in 5 mm faces creases at every edge between a pushed corner and one that
+    /// needed nothing, and its hem comes out in teeth: "[Anno] Loco Moco Vacation" (Tre Large) onto RueXB+ Puffy+Buff went
+    /// from 266 creased edges to 687 here, a crumpled rosette over each breast. A coarser face stays this pass's: left to
+    /// the press, "[TiraXIV] Tira's Basic Crop Top" showed the nipple through its 20-30 mm faces. Null leaves none.</param>
     /// <returns>How many nodes it pushed that nothing before it had.</returns>
     internal static int ClearFaces(FaceCheck check, Vec3[] nodeDelta, float[] pushedBy, ref float worst,
-                                   bool[]? stay = null)
-        => ClearFaces(check, nodeDelta, pushedBy, ref worst, stay, null, out _);
+                                   bool[]? stay = null, Func<Vector3, bool>? pressed = null)
+        => ClearFaces(check, nodeDelta, pushedBy, ref worst, stay, null, out _, pressed);
 
     /// <inheritdoc cref="ClearFaces(FaceCheck, Vec3[], float[], ref float, bool[])"/>
     /// <param name="goal">A second, opt-in pass (the knee standoff): only these faces, in every round; each asked to stand
@@ -1677,7 +1699,7 @@ internal static partial class BodyRetarget
     /// face settle as it always ran.</param>
     /// <param name="tally">With a goal, the distinct nodes the pass moved and its largest move of one.</param>
     internal static int ClearFaces(FaceCheck check, Vec3[] nodeDelta, float[] pushedBy, ref float worst,
-                                   bool[]? stay, FaceGoal? goal, out KneeTally tally)
+                                   bool[]? stay, FaceGoal? goal, out KneeTally tally, Func<Vector3, bool>? pressed = null)
     {
         string tag = goal == null ? "" : "knee-";
         int count = pushedBy.Length;
@@ -1696,6 +1718,16 @@ internal static partial class BodyRetarget
         var candidates = new HashSet<int>();
         if (goal != null) candidates.UnionWith(goal.Faces);
         else for (int f = 0; f < check.Faces.Count; f++) candidates.Add(f);
+        // Read once, where the pass finds the faces: it moves a corner a few millimetres at most.
+        var left = new HashSet<int>();
+        if (pressed != null)
+            foreach (int f in candidates)
+            {
+                var face = check.Faces[f];
+                if (check.LongestEdge(face, nodeDelta) > FacePoke.MinEdge) continue;
+                if (pressed((check.At(face.A, nodeDelta) + check.At(face.B, nodeDelta) + check.At(face.C, nodeDelta)) / 3f)) left.Add(f);
+            }
+        candidates.ExceptWith(left);
 
         for (int round = 0; round < ClearFaceRounds && candidates.Count > 0; round++)
         {
@@ -1855,7 +1887,8 @@ internal static partial class BodyRetarget
                 pushedBy[n] += need[n];
                 cleared[n] += need[n];
                 if (pushedBy[n] > worst) worst = pushedBy[n];
-                foreach (int f in check.FacesOf[n]) if (goal == null || goal.Faces.Contains(f)) candidates.Add(f);
+                foreach (int f in check.FacesOf[n])
+                    if (goal == null ? !left.Contains(f) : goal.Faces.Contains(f)) candidates.Add(f);
             }
         }
         // The pass's own tally (never newly, which skips nodes an earlier pass pushed, nor the shared worst).
