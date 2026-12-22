@@ -269,7 +269,7 @@ internal static partial class BodyRetarget
 
         var target = pair.Target;
         var covered = new bool[target.Positions.Length / 3];
-        HashSet<int>? unlanded = pair.SpanCovered ? [] : null;
+        HashSet<int>? unlanded = pair.SpanReach > 0 ? [] : null;
         foreach (int t in new SkinIndex(target).Vertices)
             if (landings.Nearest(At(target, t), NippleLandingMatch) is { } landing) covered[t] = landing.Covered;
             else unlanded?.Add(t);

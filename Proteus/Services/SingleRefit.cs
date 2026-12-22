@@ -217,13 +217,21 @@ internal static partial class SingleRefit
         times.Lap("press");
 
         if (slot == "_top" && acrossBodies && variants == null && !BodyRetarget.Tuned.NoSkinPress
-            && planned.Report.Smoothed > 0 && ExcessShowing(garment, delivered) is { } seen)
+            && planned.Report.Smoothed > 0 && ExcessShowing(garment, delivered) is { } excess)
         {
             cancel.ThrowIfCancellationRequested();
-            log?.Invoke($"refit coverage: {seen} px before correction");
-            pairs[0] = SpanCovered(pair, uvRemap, male);
-            var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), description, log);
-            if (ShowsLess(corrected, seen)) delivered = corrected with { PlanIndex = lastPlan + 1 };
+            log?.Invoke($"refit coverage: {excess.Seen} px before correction");
+            var projected = ProjectSlivers(pair, uvRemap, male);
+            foreach (float reach in CoverageRadii)
+            {
+                cancel.ThrowIfCancellationRequested();
+                pairs[0] = projected with { SpanReach = reach };
+                var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), description, log);
+                lastPlan++;
+                if (!ClearsClipping(corrected, excess.Model, excess.Limit)) continue;
+                delivered = corrected with { PlanIndex = lastPlan };
+                break;
+            }
             times.Lap("coverage");
         }
         log?.Invoke($"refit timing (s): {times}");
