@@ -45,30 +45,35 @@ internal static class ClothRender
         }
     }
 
-    /// <summary>Paints a view into a white picture <paramref name="width"/> pixels wide, its corner at
-    /// <paramref name="left"/>, <paramref name="top"/>: skin pink, everything else blue, shaded by how it faces the
-    /// camera, and the <paramref name="marked"/> pixels plain red.</summary>
+    /// <summary>Draws an untextured inspection view. The body is a flat grey mask, the cloth is faceted blue.
+    /// Enclosed spots are red. Where facing cloth lies just behind the body, yellow to red shows depth in mm.
+    /// A supplied mask limits highlights to the gate's own selection.</summary>
     internal static void Paint(View view, IReadOnlySet<int>? marked, byte[] rgb, int width, int left, int top)
     {
         var toCamera = view.Camera.ToCamera;
+        marked ??= Through(view).Concat(Over(view)).ToHashSet();
         for (int y = 0; y < Size; y++)
         for (int x = 0; x < Size; x++)
         {
             int i = y * Size + x, id = view.Id[i];
             if (id < 0) continue;
             int o = ((top + y) * width + left + x) * 3;
-            if (marked?.Contains(i) == true)
+            if (marked.Contains(i))
             {
-                (rgb[o], rgb[o + 1], rgb[o + 2]) = (230, 20, 20);
+                float depth = view.ClothDepth is { } cloth ? view.Depth[i] - cloth[i] : float.PositiveInfinity;
+                byte green = depth is >= BeneathMin and <= BeneathMax ? (byte)(210 * (1f - depth / BeneathMax)) : (byte)0;
+                (rgb[o], rgb[o + 1], rgb[o + 2]) = (255, green, 0);
                 continue;
             }
             var (p, t) = view.Ids[id];
-            var part = view.Parts[p];
-            var p0 = At(view.Model, part.Triangles[t * 3]);
-            var n = Vector3.Cross(At(view.Model, part.Triangles[t * 3 + 1]) - p0, At(view.Model, part.Triangles[t * 3 + 2]) - p0);
+            if (view.Skin[p])
+            {
+                (rgb[o], rgb[o + 1], rgb[o + 2]) = (190, 195, 200);
+                continue;
+            }
+            var n = Normal(view.Model, view.Parts[p], t);
             float shade = 0.3f + 0.7f * MathF.Abs(Vector3.Dot(Vector3.Normalize(n), toCamera));
-            var (r, g, b) = view.Skin[p] ? (235, 175, 160) : (70, 105, 215);
-            (rgb[o], rgb[o + 1], rgb[o + 2]) = ((byte)(r * shade), (byte)(g * shade), (byte)(b * shade));
+            (rgb[o], rgb[o + 1], rgb[o + 2]) = ((byte)(70 * shade), (byte)(105 * shade), (byte)(215 * shade));
         }
     }
 

@@ -26,6 +26,7 @@ internal sealed class SmoothedCorrespondence : IBodyCorrespondence
         var source = inner.Source;
         var was = inner.Field;
         shifted = new Vector3?[was.Count];
+        Flattened = new bool[was.Count];
 
         // Only landings near something that moved can change; the rest are copied.
         var lo = new Vector3(float.MaxValue);
@@ -53,9 +54,15 @@ internal sealed class SmoothedCorrespondence : IBodyCorrespondence
             surface ??= new BodySurface(unsmoothedTarget, BodySurface.CellFor(BodyRetarget.MeanEdgeOf(unsmoothedTarget)));
             if (!surface.Nearest(landing, BodyRetarget.NippleShiftReach, out var hit)) continue;
             var shift = targetDelta[hit.A] * hit.U + targetDelta[hit.B] * hit.V + targetDelta[hit.C] * hit.W;
-            if (shift.LengthSquared() > 0f) shifted[s] = d + shift;
+            if (shift.LengthSquared() <= 0f) continue;
+            shifted[s] = d + shift;
+            Flattened[s] = true;
         }
     }
+
+    /// <summary>Per source vertex, whether it landed where the smoothing moved the target: the nipples, whose shape the
+    /// cloth over them does not follow (see <see cref="BodyRetarget.SourceBody.Spanned"/>).</summary>
+    public bool[] Flattened { get; }
 
     public ModelParts Source => inner.Source;
 
