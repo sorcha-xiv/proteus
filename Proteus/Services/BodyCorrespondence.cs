@@ -45,7 +45,8 @@ internal static class BodyCorrespondence
     internal static bool TryBuild(ModelParts source, float[] sourceUv, ModelParts target, float[] targetUv, string what,
                                   out IBodyCorrespondence? correspondence, out string refusal,
                                   out UvAtlasCorrespondence.Stats? stats,
-                                  UVRemapService? uvRemap = null, bool male = false, bool? targetMale = null)
+                                  UVRemapService? uvRemap = null, bool male = false, bool? targetMale = null,
+                                  bool projectSlivers = false)
     {
         stats = null;
         bool tMale = targetMale ?? male;
@@ -99,8 +100,8 @@ internal static class BodyCorrespondence
             byArea = string.Equals(UVRemapService.DoubledSpaceOf(from), to, StringComparison.OrdinalIgnoreCase);
         }
 
-        if (UvAtlasCorrespondence.TryBuild(source, sourceUv, target, targetUv, what, out var atlas, out refusal, convert,
-                                           onSheet, byArea, sameLayout: from != null && from == to))
+        if (UvAtlasCorrespondence.TryBuild(source, sourceUv, target, targetUv, what, out var atlas, out refusal, out _, convert,
+                                           onSheet, byArea, sameLayout: from != null && from == to, projectSlivers: projectSlivers))
         {
             correspondence = atlas;
             return true;
