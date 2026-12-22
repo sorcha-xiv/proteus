@@ -62,7 +62,7 @@ internal static partial class BodyRetarget
                     built[i] = (BodySurface.OfSkinAnd(src, cell, over), filled, Eased(src, filled), sides);
                     continue;
                 }
-                var cloth = pairs[i].Correspondence is SmoothedCorrespondence smoothed
+                var cloth = pairs[i].SpanCovered && pairs[i].Correspondence is SmoothedCorrespondence smoothed
                     ? Spanned(src, whole, smoothed.Flattened, pairs[i].Target) : whole;
                 built[i] = (surface, whole, Eased(src, cloth), sides);
             }

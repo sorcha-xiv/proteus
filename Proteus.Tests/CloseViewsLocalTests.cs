@@ -55,7 +55,7 @@ public class CloseViewsLocalTests(ITestOutputHelper output)
         var rgb = ClothRender.Blank(width, ClothView.Size * models.Count);
         for (int row = 0; row < models.Count; row++)
         {
-            var tips = ChestRender.Tips(models[row]);
+            var tips = ClothView.Tips(models[row]);
             Assert.Equal(2, tips.Length);
             var middle = (tips[0] + tips[1]) / 2f;
             ClothView.Camera[] cameras =

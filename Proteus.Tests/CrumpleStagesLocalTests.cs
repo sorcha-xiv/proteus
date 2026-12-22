@@ -88,8 +88,12 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         var counts = new string[Off.Length];
         Parallel.For(0, Off.Length, k =>
         {
-            BodyRetarget.SolvedTrace.Value = (sets, d) => counts[k] = $"creases {Creases.Count(sets, d)}  teeth {Creases.Teeth(sets, d)}";
-            var outcome = BodyRetarget.WithTuning(Off[k].Tuning, () => SingleRefit.Run(request, Maps()));
+            var plans = new List<string>();
+            BodyRetarget.SolvedTrace.Value = (sets, d) => plans.Add($"creases {Creases.Count(sets, d)}  teeth {Creases.Teeth(sets, d)}");
+            SingleRefit.Outcome outcome;
+            try { outcome = BodyRetarget.WithTuning(Off[k].Tuning, () => SingleRefit.Run(request, Maps())); }
+            finally { BodyRetarget.SolvedTrace.Value = null; }
+            counts[k] = plans.ElementAtOrDefault(outcome.PlanIndex) ?? "";
             fits[k] = outcome.Model is { } bytes ? RefitCorpus.Read(bytes) : null;
             hashes[k] = outcome.Model is { } b ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b))[..12] : outcome.Message;
         });
@@ -216,7 +220,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         output.WriteLine($"refit: {outcome.Message}");
         Assert.NotNull(solvedSets);
         var sets = solvedSets!;
-        int kept = outcome.Message.Contains("flattened further", StringComparison.Ordinal) ? runs.Count - 1 : 0;
+        int kept = outcome.PlanIndex;
         var stages = runs[kept];
 
         var legsBytes = File.ReadAllBytes(System.IO.Path.Combine(target, genA.Rel));
@@ -376,7 +380,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         output.WriteLine($"refit: {outcome.Message}");
         Assert.NotEmpty(runs);
         var sets = BodyRetarget.Sets.From(RefitCorpus.Read(File.ReadAllBytes(garment)));
-        var stages = runs[0];
+        var stages = runs[outcome.PlanIndex];
         Assert.Equal(sets.NodeCount, stages[0].Delta.Length);
         var cloth = new HashSet<int>(sets.ClothNodes);
         var region = Enumerable.Range(0, sets.NodeCount).Where(n => cloth.Contains(n) && sets.Adj[n].Count > 0
