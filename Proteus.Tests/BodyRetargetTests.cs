@@ -1997,7 +1997,8 @@ public partial class BodyRetargetTests
         var source = Build(pos, nrm, tris, SkinMaterial);
         var target = Build(pos.Select(x => x * 1.1f).ToArray(), nrm, tris, SkinMaterial);
 
-        Assert.True(UvAtlasCorrespondence.TryBuild(source, uv, target, uv, "chest", out var built, out string refusal),
+        Assert.True(UvAtlasCorrespondence.TryBuild(source, uv, target, uv, "chest", out var built, out string refusal,
+                                                   out _, projectSlivers: true),
                     refusal);
         for (int v = 0; v < 4; v++)
         {
