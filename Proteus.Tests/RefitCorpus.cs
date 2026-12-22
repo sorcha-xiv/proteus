@@ -124,9 +124,8 @@ internal static class RefitCorpus
             var fit = outcome.Model is { } bytes ? gate.Fit(author, bytes) : null;
             var reading = fit is null ? null : gate.Read(author, fit);
             string hash = outcome.Model is { } fitted ? Convert.ToHexString(SHA256.HashData(fitted))[..12] : string.Empty;
-            // The refit keeps its second plan (the nipples flattened further) only when it says so.
             (int Creases, int Teeth)? kept = outcome.Model is null || solved.Count == 0 ? null
-                : outcome.Message.Contains("flattened further", StringComparison.Ordinal) ? solved[^1] : solved[0];
+                : solved[outcome.PlanIndex];
             fits[garment][size] = (new Row(file, onto.FullLabel.Split('·').Last().Trim(), reading?.Shown,
                                            reading?.Author ?? gate.AuthorShown(author), reading?.Fails ?? false, seconds,
                                            outcome.Message, hash, kept?.Creases, kept?.Teeth, string.Join(" | ", stages),
