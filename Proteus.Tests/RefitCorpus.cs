@@ -26,7 +26,8 @@ namespace Proteus.Tests;
 /// (what shows, a hash of the fitted model that tells whether a change to the refit moved anything, and where the
 /// refit's seconds went), and one picture per garment: its author's model above its fit onto each size, since a count
 /// cannot tell what a picture does. <c>PROTEUS_CORPUS_MODS</c> keeps only some garments;
-/// <c>PROTEUS_CORPUS_PARALLEL</c> sets how many fits run at once.
+/// <c>PROTEUS_CORPUS_SHARE</c> keeps one PC's share of them; <c>PROTEUS_CORPUS_PARALLEL</c> sets how many fits run at
+/// once.
 /// </summary>
 internal static class RefitCorpus
 {
@@ -84,7 +85,7 @@ internal static class RefitCorpus
     /// <summary>Runs a gate over its corpus and fails when no garment was refitted or any fit fails.</summary>
     internal static void Run<TAuthor, TFit>(Gate<TAuthor, TFit> gate, ITestOutputHelper output) where TFit : class
     {
-        var files = Garments(gate.Slot).ToList();
+        var files = Share(Garments(gate.Slot)).ToList();
         var sizes = gate.Sizes;
         output.WriteLine($"{files.Count} Rue+ {gate.Kind} in {files.Select(f => f.Mod).Distinct().Count()} mods");
 
@@ -181,6 +182,16 @@ internal static class RefitCorpus
     private static int AtOnce()
         => int.TryParse(Environment.GetEnvironmentVariable("PROTEUS_CORPUS_PARALLEL"), out int asked) && asked > 0
             ? asked : Math.Max(1, Environment.ProcessorCount * 3 / 4);
+
+    /// <summary>The garments this run takes: all of them, or with <c>PROTEUS_CORPUS_SHARE</c> set to "first-last/of"
+    /// those in places first to last, counted from 0, of every <c>of</c> in a row ("0-5/10" and "6-9/10" make a whole
+    /// corpus). A mod's garments sit together and cost alike, so taking them in turn keeps the shares even.</summary>
+    private static IEnumerable<Garment> Share(IEnumerable<Garment> garments)
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_CORPUS_SHARE") is not { Length: > 0 } asked) return garments;
+        int[] share = [.. asked.Split('-', '/').Select(int.Parse)];
+        return garments.Where((_, place) => place % share[2] >= share[0] && place % share[2] <= share[1]);
+    }
 
     private static IEnumerable<Garment> Garments(string slot)
     {
