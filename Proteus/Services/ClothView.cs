@@ -16,6 +16,9 @@ internal static class ClothView
 {
     internal const int Size = 360;
 
+    /// <summary>Allow for rasterization along edges across three views, in pixels above the author's own.</summary>
+    internal const int Tolerance = 20;
+
     /// <summary>The views <see cref="NearTips"/> looks from: the front, and each side at three quarters.</summary>
     internal static readonly float[] ChestAngles = [-50f, 0f, 50f];
 
@@ -132,6 +135,15 @@ internal static class ClothView
             if (Side(1, 0) && Side(-1, 0) && Side(0, 1) && Side(0, -1)) yield return i;
         }
     }
+
+    /// <summary>Use the final skin's frontmost point on each side, since the press may have moved both tips.</summary>
+    internal static Vector3[] Tips(ModelParts model)
+        => new[] { 1, -1 }
+            .Select(side => FacePoke.SkinOf(model).Where(s => s.At.Y is > 1.1f and < 1.3f && s.At.X * side > 0.02f)
+                                                  .Select(s => (Vector3?)s.At).MaxBy(p => p!.Value.Z))
+            .OfType<Vector3>().ToArray();
+
+    internal static int BustShowing(ModelParts model) => NearTips(model, Tips(model));
 
     /// <summary>Skin pixels, over <see cref="ChestAngles"/>, showing through the cloth (<see cref="Through"/>) and drawn by a
     /// triangle whose centre is within <see cref="TipReach"/> of a nipple tip.</summary>
