@@ -207,6 +207,8 @@ internal static partial class BodyRetarget
         var keptCode = PushTrace.Value != null ? new float[vc] : null;
         var sides = GarmentSides(own, vc, bodyBones);
         var legFill = tuned.LegsForAll ? new (string Bone, float W)[]?[vc] : LegFill(own, vc, bodyBones);
+        var skinLegs = acrossBodies && !tuned.NoFollowSkinBetweenLegs
+            ? FollowSkinBetweenLegs(model, own, ownSkin, wasAt, pairs, targets, bodyBones, sides, legFill) : null;
 
         foreach (int v in ClothVertices(model))
         {
@@ -319,7 +321,7 @@ internal static partial class BodyRetarget
         CrotchOutcome? crotch = null;
         if (acrossBodies && !tuned.NoCrotchEase)
         {
-            crotch = EaseCrotch(model, own, pairs, targets, result, bodyBones, held, legFill, keepShape);
+            crotch = EaseCrotch(model, own, pairs, targets, result, bodyBones, held, legFill, keepShape, skinLegs);
             reweighted += crotch.Added;
         }
 

@@ -611,6 +611,32 @@ public class CrotchWeightsTests
     }
 
     [Fact]
+    public void A_gusset_rigged_to_the_hips_like_its_skin_follows_the_new_skin()
+    {
+        // Panties made on a body whose crotch is all on the hips (Gen3): left there, the new body's skin, which the thighs
+        // carry, comes up through them as the legs part. They take that skin's leg share, and no more.
+        var made = Body(crotchLegs: 0f);
+        var garment = SyntheticCrotch.Garment(Briefs, stitch: part => part == Part.Perineum, crotchLegs: 0f,
+                                              skin: (part, p) => part == Part.Perineum || part == Part.Hips && p.Y <= 0.9f);
+        var refit = Refit(garment, source: made);
+        var at = Positions(garment);
+        var cloth = ModelPartReader.Read(garment)!.Parts
+            .Where(p => p.Island < 0 && !SecondSkinWriter.IsBodySkinMaterial(p.Material)).SelectMany(p => p.Triangles).ToHashSet();
+        var gusset = Where(garment, Gusset).Where(cloth.Contains).ToList();
+        Assert.NotEmpty(gusset);
+        Assert.All(gusset, v => Assert.True(Legs(Weights(garment)[v]) <= Tol));
+        Assert.All(gusset, v => Assert.True(MathF.Abs(Legs(refit.Weights[v]) - 0.6f) <= 0.05f,
+                                            $"{at[v]}: {Legs(refit.Weights[v])} of the legs over skin with 0.6"));
+
+        // A skirt over them, rigged to the hips too but off the skin, takes none.
+        var skirted = SyntheticCrotch.Garment([.. Briefs, new Piece(Hips(0.95f), 0.02f, (_, _) => [("j_kosi", 1f)])], crotchLegs: 0f,
+                                              skin: (part, p) => part == Part.Perineum || part == Part.Hips && p.Y <= 0.9f);
+        var over = Refit(skirted, source: made);
+        Assert.All(Where(skirted, p => new Vector2(p.X / HipRx, p.Z / HipRz).Length() > 1.1f),
+                   v => Assert.True(Legs(over.Weights[v]) <= Tol, $"skirt {Legs(over.Weights[v])} on the legs"));
+    }
+
+    [Fact]
     public void EaseLegs_with_nothing_to_give_to_leaves_the_vertex()
     {
         // [EDGE-crotch-leg-weights-9]
