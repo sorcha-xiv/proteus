@@ -288,6 +288,88 @@ internal static partial class BodyRetarget
         return [.. list.Where(i => !bodyBones.Contains(i.Bone)), .. body];
     }
 
+    /// <summary>
+    /// Cloth between the legs its author rigged off them because the skin under it was: it goes on following its skin.
+    /// Every vertex of a piece that passes between the legs (cloth within <see cref="CrotchAnchorReach"/> of the new body's
+    /// crotch) lying on the garment's own skin and rigged like it loses its <paramref name="legFill"/>, which would read
+    /// it as a skirt and keep it off the legs however much of them the new skin takes.
+    /// <para/>
+    /// Gen3 rigs its crotch to the hips and Tight&amp;Firm's panties with it; RueXB+ gives the thighs a quarter of that
+    /// skin, and with the panties left all on the hips it rose up to 8 mm through them as soon as the legs parted.
+    /// </summary>
+    /// <returns>Per vertex, the share of the legs in the new skin that skin became, which <see cref="EaseCrotch"/> leaves
+    /// it; 0 for all other cloth. Null when there is no such cloth.</returns>
+    private static float[]? FollowSkinBetweenLegs(ModelParts model, XivLiveMesh.SkinnedMesh own,
+                                                  List<(BodySurface Surface, XivLiveMesh.SkinnedMesh Skin)>? ownSkin, float[] wasAt,
+                                                  IReadOnlyList<SlotPair> pairs,
+                                                  List<(BodySurface Surface, XivLiveMesh.SkinnedMesh Skin)> targets,
+                                                  IReadOnlySet<string> bodyBones, sbyte[] sides, (string Bone, float W)[]?[] legFill)
+    {
+        var cloth = ClothVertices(model);
+        if (ownSkin == null || !cloth.Any(v => legFill[v] != null)
+            || FindCrotch([.. pairs.Select((p, i) => (p.Target, targets[i].Skin))]) is not { } a)
+            return null;
+        Vector3 At(int v) => new(model.Positions[v * 3], model.Positions[v * 3 + 1], model.Positions[v * 3 + 2]);
+        Vector3 Was(int v) => new(wasAt[v * 3], wasAt[v * 3 + 1], wasAt[v * 3 + 2]);
+        bool AsItsSkin(int v)
+            => legFill[v] != null && NearestAny(ownSkin, Was(v), sides[v], out float far) is { Length: > 0 } skin && far <= OwnSkinReachDefault
+               && Difference([.. Influences(own, v).Where(i => bodyBones.Contains(i.Bone))], [.. skin]) <= Tuned.CopyTolerance;
+
+        var between = cloth.Where(v => Vector3.Distance(At(v), a.At) <= CrotchAnchorReach * a.Scale && AsItsSkin(v)).ToList();
+        if (between.Count == 0) return null;
+        var piece = ClothPieces(model, cloth);
+        var pieces = between.Select(v => piece[v]).ToHashSet();
+        var share = new float[legFill.Length];
+        foreach (int v in cloth)
+        {
+            if (!pieces.Contains(piece[v]) || !AsItsSkin(v)
+                || OwnSkinNow(ownSkin, Was(v), sides[v], model.Positions) is not { } skinNow
+                || NearestAny(targets, skinNow, sides[v], out _) is not { Length: > 0 } skin) continue;
+            share[v] = skin.Where(i => IsLegBone(i.Bone)).Sum(i => i.W) / skin.Sum(i => i.W);
+            legFill[v] = null;
+        }
+        return share;
+    }
+
+    /// <summary>The piece each cloth vertex belongs to, -1 off the cloth: one node per place, as <see cref="SmoothWeights"/>
+    /// welds them, joined over the cloth's triangles.</summary>
+    private static int[] ClothPieces(ModelParts model, List<int> cloth)
+    {
+        int vc = model.Positions.Length / 3;
+        var piece = new int[vc];
+        Array.Fill(piece, -1);
+        var byPlace = new Dictionary<(int, int, int), int>();
+        var parent = new List<int>();
+        int Find(int n) { while (parent[n] != n) n = parent[n] = parent[parent[n]]; return n; }
+        var nodeOf = new int[vc];
+        Array.Fill(nodeOf, -1);
+        foreach (int v in cloth)
+        {
+            var key = ((int)MathF.Round(model.Positions[v * 3] * 1e5f), (int)MathF.Round(model.Positions[v * 3 + 1] * 1e5f),
+                       (int)MathF.Round(model.Positions[v * 3 + 2] * 1e5f));
+            if (!byPlace.TryGetValue(key, out int node))
+            {
+                byPlace[key] = node = parent.Count;
+                parent.Add(node);
+            }
+            nodeOf[v] = node;
+        }
+        foreach (var part in model.Parts)
+        {
+            if (part.Island >= 0 || SecondSkinWriter.IsBodySkinMaterial(part.Material)) continue;
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    int u = part.Triangles[t + e], w = part.Triangles[t + (e + 1) % 3];
+                    if (u < 0 || w < 0 || u >= vc || w >= vc || nodeOf[u] < 0 || nodeOf[w] < 0) continue;
+                    int ru = Find(nodeOf[u]), rw = Find(nodeOf[w]);
+                    if (ru != rw) parent[ru] = rw;
+                }
+        }
+        foreach (int v in cloth) piece[v] = Find(nodeOf[v]);
+        return piece;
+    }
+
     /// <summary>What <see cref="EaseCrotch"/> did.</summary>
     /// <param name="Eased">Cloth vertices whose legs were eased.</param>
     /// <param name="Added">Of those, vertices the reading had left as the author made them.</param>
@@ -323,11 +405,13 @@ internal static partial class BodyRetarget
     /// </summary>
     /// <param name="result">New weights per vertex, null where the author's stand. Updated in place.</param>
     /// <param name="keepShape">The pieces kept whole, as vertex sets; null for none.</param>
+    /// <param name="skinLegs">Per vertex, the leg share to leave cloth that follows its skin (see
+    /// <see cref="FollowSkinBetweenLegs"/>); null for none.</param>
     private static CrotchOutcome EaseCrotch(ModelParts model, XivLiveMesh.SkinnedMesh own, IReadOnlyList<SlotPair> pairs,
                                             List<(BodySurface Surface, XivLiveMesh.SkinnedMesh Skin)> targets,
                                             (string Bone, float W)[]?[] result, IReadOnlySet<string> bodyBones,
                                             IReadOnlySet<int>? held, (string Bone, float W)[]?[] legFill,
-                                            IReadOnlyList<IReadOnlyCollection<int>>? keepShape)
+                                            IReadOnlyList<IReadOnlyCollection<int>>? keepShape, float[]? skinLegs)
     {
         var notes = new List<string>();
         int vc = model.Positions.Length / 3;
@@ -336,12 +420,14 @@ internal static partial class BodyRetarget
         bool Free(int v) => held == null || !held.Contains(v);
         var cloth = ClothVertices(model);
         // The author's share of leg weight, in the weights' current total: an author who rigged the gusset to the thighs
-        // like the skin under it made it stretch with them, and held on the hips it lets that skin come up through it.
-        float AuthoredLegs(int v)
+        // like the skin under it made it stretch with them, and held on the hips it lets that skin come up through it. One
+        // who rigged it to the hips like the skin under it follows that skin too: its new share, where that is more.
+        float KeptLegs(int v)
         {
             var authored = Influences(own, v);
             float total = authored.Sum(i => i.W);
-            return total <= 1e-6f ? 0f : authored.Where(i => IsLegBone(i.Bone)).Sum(i => i.W) / total * Now(v).Sum(i => i.W);
+            float share = total <= 1e-6f ? 0f : authored.Where(i => IsLegBone(i.Bone)).Sum(i => i.W) / total;
+            return MathF.Max(share, skinLegs?[v] ?? 0f) * Now(v).Sum(i => i.W);
         }
 
         // Gloves, shoes, a hat, a top: no cloth on a thigh, nothing to look for — and no crotch search, on every refit.
@@ -377,41 +463,10 @@ internal static partial class BodyRetarget
         if (!onLeft || !onRight) return new CrotchOutcome(0, 0, 0, notes);
         notes.Add($"anchored at {a.Y * 1000f:0} mm (x {a.MidX * 1000f:0}) on {pairs[a.Body].Slot}; scale {k:0.00}");
 
-        // Pieces: one node per place, as SmoothWeights welds them, joined over the cloth's triangles.
-        var piece = new int[vc];
-        Array.Fill(piece, -1);
-        var byPlace = new Dictionary<(int, int, int), int>();
-        var parent = new List<int>();
-        int Find(int n) { while (parent[n] != n) n = parent[n] = parent[parent[n]]; return n; }
-        var nodeOf = new int[vc];
-        Array.Fill(nodeOf, -1);
-        foreach (int v in cloth)
-        {
-            var key = ((int)MathF.Round(model.Positions[v * 3] * 1e5f), (int)MathF.Round(model.Positions[v * 3 + 1] * 1e5f),
-                       (int)MathF.Round(model.Positions[v * 3 + 2] * 1e5f));
-            if (!byPlace.TryGetValue(key, out int node))
-            {
-                byPlace[key] = node = parent.Count;
-                parent.Add(node);
-            }
-            nodeOf[v] = node;
-        }
-        foreach (var part in model.Parts)
-        {
-            if (part.Island >= 0 || SecondSkinWriter.IsBodySkinMaterial(part.Material)) continue;
-            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
-                for (int e = 0; e < 3; e++)
-                {
-                    int u = part.Triangles[t + e], w = part.Triangles[t + (e + 1) % 3];
-                    if (u < 0 || w < 0 || u >= vc || w >= vc || nodeOf[u] < 0 || nodeOf[w] < 0) continue;
-                    int ru = Find(nodeOf[u]), rw = Find(nodeOf[w]);
-                    if (ru != rw) parent[ru] = rw;
-                }
-        }
+        var piece = ClothPieces(model, cloth);
         var members = new Dictionary<int, List<int>>();
         foreach (int v in cloth)
         {
-            piece[v] = Find(nodeOf[v]);
             if (!members.TryGetValue(piece[v], out var list)) members[piece[v]] = list = [];
             list.Add(v);
         }
@@ -482,7 +537,7 @@ internal static partial class BodyRetarget
         {
             if (!Free(v) || legFill[v] != null || vetoed.ContainsKey(piece[v])) continue;
             float s = whole.TryGetValue(v, out float ws) ? ws : CrotchStrength(At(v), a);
-            if (s <= 0f || EaseLegs(Now(v), s, bodyBones, AuthoredLegs(v)) is not { } w) continue;
+            if (s <= 0f || EaseLegs(Now(v), s, bodyBones, KeptLegs(v)) is not { } w) continue;
             if (result[v] == null) added++;
             result[v] = w;
             eased++;
