@@ -172,7 +172,7 @@ internal static partial class SingleRefit
             => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: variants is null,
                                  acrossBodies: acrossBodies, clearBody: variants != null && (variants.Cutout || slot == "_dwn"),
                                  cutHidden: true, keepShape: keepShape, log: log, nippleMargin: nippleMargin, variants: variants,
-                                 trace: trace);
+                                 trace: trace, pressesSkin: !BodyRetarget.Tuned.NoSkinPress);
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
         times.Lap("plan");
 
