@@ -110,7 +110,7 @@ internal static partial class BodyRetarget
         }
 
         /// <summary>How far round a flattened nipple <see cref="Spanned"/> spreads its stretch, in metres.</summary>
-        private const float SpanReach = 0.025f;
+        private const float SpanReach = 0.05f;
 
         /// <summary>Rounds <see cref="Spanned"/> gets at most, and the largest move of a round (1 µm) it stops at.</summary>
         private const int SpanRounds = 5000;
