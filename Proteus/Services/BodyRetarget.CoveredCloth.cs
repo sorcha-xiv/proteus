@@ -71,19 +71,20 @@ internal static partial class BodyRetarget
     internal sealed partial class SourceBody
     {
         /// <summary>
-        /// The field with the skin within <see cref="SpanReach"/> of <paramref name="over"/> spanned from the skin around it:
+        /// The field with the skin within <paramref name="reach"/> of <paramref name="over"/> spanned from the skin around it:
         /// each of those vertices the average of its neighbours, as a cloth stretched over a gap, landed on
         /// <paramref name="target"/>'s skin. What cloth over a flattened nipple follows. Two bodies' nipples match point for
         /// point however their sizes differ: 6 mm of Rue+'s becomes 32 mm of RueXB+ Puffy's while the breast beside it does
         /// not stretch at all, and cloth asked to do the same tore open around the tip.
         /// </summary>
-        private static IReadOnlyList<Vector3?> Spanned(ModelParts body, IReadOnlyList<Vector3?> field, bool[] over, ModelParts target)
+        private static IReadOnlyList<Vector3?> Spanned(ModelParts body, IReadOnlyList<Vector3?> field, bool[] over,
+                                                          ModelParts target, float reach)
         {
             if (!over.Contains(true)) return field;
             var skinIndex = new SkinIndex(body);
             var adj = Neighbours(body, field.Count);
             var inside = skinIndex.Vertices.Where(v => over[v])
-                .SelectMany(v => skinIndex.Within(At(body, v), SpanReach))
+                .SelectMany(v => skinIndex.Within(At(body, v), reach))
                 .Where(v => field[v] != null && adj[v] != null).Distinct().Order().ToArray();
             var spanned = field.ToArray();
             for (int round = 0; round < SpanRounds; round++)
@@ -104,13 +105,10 @@ internal static partial class BodyRetarget
 
             var skin = new BodySurface(target, BodySurface.CellFor(MeanEdgeOf(target)));
             foreach (int v in inside)
-                if (skin.Nearest(At(body, v) + spanned[v]!.Value, SpanReach, out var hit))
+                if (skin.Nearest(At(body, v) + spanned[v]!.Value, reach, out var hit))
                     spanned[v] = hit.Point - At(body, v);
             return spanned;
         }
-
-        /// <summary>How far round a flattened nipple <see cref="Spanned"/> spreads its stretch, in metres.</summary>
-        private const float SpanReach = 0.05f;
 
         /// <summary>Rounds <see cref="Spanned"/> gets at most, and the largest move of a round (1 µm) it stops at.</summary>
         private const int SpanRounds = 5000;
