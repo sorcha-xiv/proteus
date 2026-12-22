@@ -146,6 +146,21 @@ public class OutfitOrderTests
     }
 
     [Fact]
+    public void Coarse_cloth_is_kept_outside_coarse_cloth_between_their_corners()
+    {
+        // 40 mm faces whose corners and middles fall in different cells of the body: a corset's hem over a waistband.
+        var corset = Grid(ClothMaterial, 5, 0.04f, 0f, 0.003f);
+        var outfit = new BodyRetarget.Outfit(Grid(ClothMaterial, 5, 0.04f, 0.013f, 0.0005f), Grid(ClothMaterial, 5, 0.04f, 0.013f, 0.005f));
+
+        var run = Keep(corset, outfit);
+
+        // The inner corners: every face around them lies over the waistband.
+        for (int i = 1; i < 4; i++)
+            for (int k = 1; k < 4; k++)
+                Assert.InRange(HeightOf(corset, run, i * 5 + k), 0.006f - 1e-4f, 0.006f + 1e-4f);
+    }
+
+    [Fact]
     [Trait("Plan", "EDGE-outfit-fit-1")]
     public void Cloth_the_author_had_touching_its_sibling_asks_nothing()
     {

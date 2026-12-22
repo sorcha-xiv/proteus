@@ -54,7 +54,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
             ? Off.Single(o => o.Name == name).Tuning : Off[0].Tuning;
 
     /// <summary>The body the garment was made on: the mod <c>PROTEUS_CRUMPLE_SOURCE</c> names, else Rue+.</summary>
-    private static string Source()
+    internal static string Source()
         => Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_SOURCE") is { Length: > 0 } mod
             ? System.IO.Path.Combine(Environment.GetEnvironmentVariable(LocalData.Mods)!, mod) : LocalData.Path(RefitCorpus.Rue);
 
@@ -89,9 +89,14 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         Parallel.For(0, Off.Length, k =>
         {
             var plans = new List<string>();
-            BodyRetarget.SolvedTrace.Value = (sets, d) => plans.Add($"creases {Creases.Count(sets, d)}  teeth {Creases.Teeth(sets, d)}");
+            // The outfit's legs are solved first, without a stage trace of their own.
+            bool garmentsOwn = false;
+            BodyRetarget.SolvedTrace.Value = (sets, d) =>
+            {
+                if (garmentsOwn) plans.Add($"creases {Creases.Count(sets, d)}  teeth {Creases.Teeth(sets, d)}");
+            };
             SingleRefit.Outcome outcome;
-            try { outcome = BodyRetarget.WithTuning(Off[k].Tuning, () => SingleRefit.Run(request, Maps())); }
+            try { outcome = BodyRetarget.WithTuning(Off[k].Tuning, () => SingleRefit.Run(request, Maps(), trace: (_, _) => garmentsOwn = true)); }
             finally { BodyRetarget.SolvedTrace.Value = null; }
             counts[k] = plans.ElementAtOrDefault(outcome.PlanIndex) ?? "";
             fits[k] = outcome.Model is { } bytes ? RefitCorpus.Read(bytes) : null;
@@ -201,7 +206,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         BodyRetarget.Sets? solvedSets = null;
         BodyRetarget.FaceTrace.Value = (face, tag) => { lock (faces) faces.Add((plan, face, tag)); };
         BodyRetarget.PushTrace.Value = (key, need) => { lock (needs) needs.Add((plan, key, need)); };
-        BodyRetarget.SolvedTrace.Value = (sets, _) => solvedSets ??= sets;
+        BodyRetarget.SolvedTrace.Value = (sets, _) => { if (plan >= 0) solvedSets ??= sets; };   // not the outfit legs' own
         SingleRefit.Outcome outcome;
         try
         {
@@ -323,7 +328,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
     }
 
     /// <summary>Two models as one to draw, the second's vertices after the first's, every part kept.</summary>
-    private static ModelParts Merge(ModelParts a, ModelParts b)
+    internal static ModelParts Merge(ModelParts a, ModelParts b)
     {
         int na = a.Positions.Length / 3;
         var parts = a.Parts.ToList();

@@ -21,10 +21,12 @@ public partial class BodyRetargetTests
     /// standing <paramref name="clothZ"/> off (10 mm).
     /// </summary>
     /// <param name="hole">The author deleted the skin over rows 7-10, columns 2-6: right over the bump.</param>
-    private static byte[] BraOverFlatSkin(bool hole = false, int clothFrom = 2, int clothTo = Rows - 1, float clothZ = 0.01f)
+    /// <param name="coarse">The skin is two triangles, 120 mm across, instead.</param>
+    private static byte[] BraOverFlatSkin(bool hole = false, int clothFrom = 2, int clothTo = Rows - 1, float clothZ = 0.01f,
+                                          bool coarse = false)
     {
-        int[] cols = [0, 2, 4, 6, 8];
-        int[] rows = [4, 7, 10, 13];
+        int[] cols = coarse ? [0, 8] : [0, 2, 4, 6, 8];
+        int[] rows = coarse ? [4, 13] : [4, 7, 10, 13];
         var pos = rows.SelectMany(r => cols.Select(c => new Vector3(X(c), Y(r), 0f))).ToList();
         var tris = new List<int>();
         for (int j = 0; j + 1 < rows.Length; j++)
@@ -57,13 +59,15 @@ public partial class BodyRetargetTests
 
     /// <summary>The body: the grid with rows 8-9, columns 3-5 standing 16 mm out, through the cloth 10 mm off: a nipple
     /// far prouder than the flat chest the garment was made on.</summary>
-    private static byte[] NippleBody() => Body(z: (r, c) => r is 8 or 9 && c is >= 3 and <= 5 ? 0.016f : 0f);
+    private static byte[] NippleBody(float proud = 0.016f) => Body(z: (r, c) => r is 8 or 9 && c is >= 3 and <= 5 ? proud : 0f);
 
-    private static (byte[] Model, BodyRetarget.SwapReport Report) SwapNipple(byte[] garment, bool sealedHoles = true)
+    private static (byte[] Model, BodyRetarget.SwapReport Report) SwapNipple(byte[] garment, bool sealedHoles = true,
+                                                                             string? tuckSlot = null, float proud = 0.016f)
     {
         BodyRetarget.SwapReport report = default;
         var model = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoSealedHoles: !sealedHoles), () => BodyRetarget.Rebuild(
-            garment, [SkinTuckSheet.Resized(NippleBody())], swapSkin: true, weights: null, out report, cutHidden: true));
+            garment, [SkinTuckSheet.Resized(NippleBody(proud))], swapSkin: true, weights: null, out report, cutHidden: true,
+            tuckSlot: tuckSlot));
         Assert.NotNull(model);
         return (model!, report);
     }
@@ -129,12 +133,34 @@ public partial class BodyRetargetTests
     }
 
     [Fact]
-    public void A_nipple_in_the_open_is_left_to_the_passes_that_draw_the_open()
+    public void A_nipple_in_the_open_stays_cut()
     {
-        // Cloth below the author's skin only: the body's own shape is what is seen there, and the cut stands as before.
+        // Cloth below the author's skin only, and a bump far prouder than its 36 mm triangles could sag: the body's own detail.
         var now = SwapNipple(BraOverFlatSkin(clothFrom: 0, clothTo: 3));
         var before = SwapNipple(BraOverFlatSkin(clothFrom: 0, clothTo: 3), sealedHoles: false);
         Assert.False(DrawsDip(before.Model), "the bump was not cut: the test checks nothing");
+        Assert.Equal(before.Model, now.Model);
+    }
+
+    [Fact]
+    public void A_rounder_body_out_of_coarse_skin_in_the_open_is_drawn_as_it_stands()
+    {
+        // 14 mm out of 120 mm triangles: a thigh rounder than the one the garment was made on, past the cut's 12 mm.
+        var garment = BraOverFlatSkin(clothFrom: 0, clothTo: 3, coarse: true);
+        var now = SwapNipple(garment, proud: 0.014f);
+        var before = SwapNipple(garment, sealedHoles: false, proud: 0.014f);
+        Assert.False(DrawsDip(before.Model), "the bump was not cut: the test checks nothing");
+        Assert.Equal(before.Report.Cut - 4, now.Report.Cut);
+        Assert.Equal(before.Report.Added + 4, now.Report.Added);
+        Assert.Equal(0.014f, DrawnSkin(now.Model).Proudest, 4);   // nothing laid flat
+    }
+
+    [Fact]
+    public void A_hole_in_the_open_is_left_to_the_tuck_where_it_runs()
+    {
+        var garment = BraOverFlatSkin(clothFrom: 0, clothTo: 3, coarse: true);
+        var now = SwapNipple(garment, tuckSlot: "_top", proud: 0.014f);
+        var before = SwapNipple(garment, sealedHoles: false, tuckSlot: "_top", proud: 0.014f);
         Assert.Equal(before.Model, now.Model);
     }
 }
