@@ -13,7 +13,7 @@ public class ClothRenderTests
     private const string SkinMaterial = "/mt_c0201b0001_bibo.mtrl";
     private const string ClothMaterial = "/mt_c0201e6255_dwn_a.mtrl";
 
-    private static readonly ClothRender.Camera Front = new(Vector3.Zero, 0.17f, 0f);
+    private static readonly ClothView.Camera Front = new(Vector3.Zero, 0.17f, 0f);
 
     /// <summary>Squares facing the front, each of a half-width at a depth, wound to face the camera or away from it.</summary>
     private static ModelParts Squares(params (string Material, float Half, float Z, bool Faces)[] squares)
@@ -46,8 +46,8 @@ public class ClothRenderTests
 
     private static (int Over, int Through) Count(ModelParts model)
     {
-        var view = ClothRender.Draw(model, Front, clothBeneath: true);
-        return (ClothRender.Over(view).Count(), ClothRender.Through(view).Count());
+        var view = ClothView.Draw(model, Front, clothBeneath: true);
+        return (ClothRender.Over(view).Count(), ClothView.Through(view).Count());
     }
 
     [Fact]
@@ -70,6 +70,15 @@ public class ClothRenderTests
         var (over, through) = Count(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true)));
         Assert.InRange(over, 50, 100);
         Assert.Equal(over, through);
+    }
+
+    [Fact]
+    public void Skin_through_the_cloth_counts_by_a_nipple_only()
+    {
+        var model = Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true));
+        Assert.InRange(ClothView.NearTips(model, [new(0f, 0f, 0.002f)]), 50, 300);   // three views
+        Assert.Equal(0, ClothView.NearTips(model, [new(0f, 0.1f, 0.002f)]));
+        Assert.Equal(0, ClothView.NearTips(model, []));
     }
 
     [Fact]
@@ -98,7 +107,7 @@ public class ClothRenderTests
                 new BodyRetarget.CrotchAnchor(0.8f, 0f, 1f, new Vector3(0f, 0.8f, 0f)));
     }
 
-    private static Vector3 At(ModelParts model, int v) => ClothRender.At(model, v);
+    private static Vector3 At(ModelParts model, int v) => ClothView.At(model, v);
 
     [Fact]
     public void A_standing_pose_is_the_model_itself()

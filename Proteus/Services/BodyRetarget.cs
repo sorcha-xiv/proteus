@@ -1013,6 +1013,9 @@ internal static partial class BodyRetarget
     /// <param name="nippleMargin">See <see cref="SmoothCoveredNipples"/>'s margin: the refit IPC's
     /// <see cref="RefitIpcNippleMargin"/>, 0 for every other refit.</param>
     /// <param name="variants">A garment's paired skin options to keep together through the transfer.</param>
+    /// <param name="pressesSkin">The caller presses the swapped skin under whatever cloth it still comes through
+    /// (<see cref="SkinPress"/>), so on a top <see cref="ClearFaces"/> leaves the fine faces over that skin to it: the
+    /// refit IPC.</param>
     public static Planned Plan(ModelParts garment, byte[] garmentBytes, IReadOnlyList<SlotPair> pairs,
                                string? garmentSlot = null, bool pushOut = true, IReadOnlySet<int>? held = null,
                                bool replaceSkin = false, bool acrossBodies = false, bool clearBody = false,
@@ -1024,7 +1027,7 @@ internal static partial class BodyRetarget
                                bool seeInside = false, bool relaxSinkGuard = false, bool openSkin = false,
                                bool rebuildSwapsShapeOnly = false, IReadOnlySet<string>? swappedSkinTags = null,
                                bool carryPubes = false, SharedSeam? sharedSeam = null, float nippleMargin = 0f,
-                               SkinVariants? variants = null)
+                               SkinVariants? variants = null, bool pressesSkin = false)
     {
         // The featureless bulge, first: a legs pair onto a body with a penis the garment covers goes onto that body made
         // featureless (see PlanFeatureless). Every run it plans goes back through here with the bulge switched off.
@@ -1038,7 +1041,7 @@ internal static partial class BodyRetarget
                     carryPiercings: carryPiercings, liftUnderbust: liftUnderbust, seeInside: seeInside,
                     relaxSinkGuard: relaxSinkGuard, openSkin: openSkin, rebuildSwapsShapeOnly: rebuildSwapsShapeOnly,
                     swappedSkinTags: swappedSkinTags, carryPubes: carryPubes, sharedSeam: sharedSeam,
-                    nippleMargin: nippleMargin, variants: variants)));
+                    nippleMargin: nippleMargin, variants: variants, pressesSkin: pressesSkin)));
         if (!Tuned.NoBulge && pairs.Any(p => p.Slot == "_dwn") && Bulge.TbseBulge.LoadFailure is { } broken)
             Bulge.TbseBulge.SayOnce(broken, warn ?? log);
 
@@ -1092,7 +1095,7 @@ internal static partial class BodyRetarget
         var solveTimes = new StageTimes();
         var solved = Solve(garment, pairs, garmentSlot, pushOut, held, replaceSkin, clearBody, keepShape,
                            ModelSkinReader.Read(garmentBytes, null, null), swapSlot, parted, chestSlot, trace, outfit,
-                           deep, standoff, liftUnderbust, relaxSinkGuard, sharedSeam, layWhole, variants, solveTimes);
+                           deep, standoff, liftUnderbust, relaxSinkGuard, sharedSeam, layWhole, variants, solveTimes, pressesSkin);
         times.Lap("solve");
         log?.Invoke($"solve timing (s): {solveTimes}");
         // A loose mesh the solve could not lay whole went back to today's rule: the rebuild takes the solve's final set.
@@ -1317,6 +1320,7 @@ internal static partial class BodyRetarget
     /// (see <see cref="KeepOutfitOrder"/>). Null for none, which is every refit but a jacket's or shoe's whose author
     /// option also ships the piece beneath.</param>
     /// <param name="times">Takes each stage's seconds, by the names <paramref name="trace"/> gives them.</param>
+    /// <param name="pressesSkin">See <see cref="Plan"/>.</param>
     internal static Solved Solve(ModelParts garment, IReadOnlyList<SlotPair> pairs, string? garmentSlot = null,
                                  bool pushOut = true, IReadOnlySet<int>? held = null, bool replaceSkin = false,
                                  bool clearBody = false, IReadOnlyList<IReadOnlyCollection<int>>? keepShape = null,
@@ -1325,7 +1329,7 @@ internal static partial class BodyRetarget
                                  Action<string, Vec3[]>? trace = null, Outfit? outfit = null, bool deepClear = false,
                                  bool keepStandoff = false, bool liftUnderbust = true, bool relaxSinkGuard = false,
                                  SharedSeam? sharedSeam = null, IReadOnlySet<int>? layWhole = null,
-                                 SkinVariants? variants = null, StageTimes? times = null)
+                                 SkinVariants? variants = null, StageTimes? times = null, bool pressesSkin = false)
     {
         // With the skin replaced, the garment's OWN slot body is drawn after all — Rebuild embeds that very mesh in the
         // garment, so it is what the cloth ends up lying against. Asking for the swap is not enough: Rebuild only swaps
@@ -1437,6 +1441,10 @@ internal static partial class BodyRetarget
         float kneeWorst = 0f;
         if (faceCheck != null && pushedBy != null && !Tuned.NoFaceSettle)
         {
+            // Only skin the swap draws can be pressed: the other slots' lies beneath the garment as it is. Tops only: on
+            // legs the lift is what keeps the cloth over the thighs once they spread.
+            var pressed = pressesSkin && ownSlotSwapped && garmentSlot == "_top" && !Tuned.NoFaceLeave
+                ? OwnSkinTest(pairs, garmentSlot) : null;
             // The underside of the breast first, every layer together; then whatever face is still through.
             // Tops only: on legs, skin facing down and forward is the crease under the belly, not a breast. A garment
             // over the chest worn in another slot — a jacket on a necklace — is one too (chestSlot).
@@ -1452,7 +1460,7 @@ internal static partial class BodyRetarget
                 var isHip = HipTest(pairs);
                 pushed += LiftUnderbust(faceCheck, drawn, nodeDelta, pushedBy, ref worstPush, stay, isBreast, isHip);
             }
-            pushed += ClearFaces(faceCheck, nodeDelta, pushedBy, ref worstPush, stay);
+            pushed += ClearFaces(faceCheck, nodeDelta, pushedBy, ref worstPush, stay, pressed);
         }
         Stage("face-settle");
 

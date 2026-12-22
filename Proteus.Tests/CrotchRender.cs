@@ -31,11 +31,11 @@ internal static class CrotchRender
     /// thighs, without the waistband's or the hips' design openings.</summary>
     private const float Reach = 0.10f;
 
-    internal static int StripWidth => ClothRender.Size * Angles.Length * Poses.Length;
+    internal static int StripWidth => ClothView.Size * Angles.Length * Poses.Length;
 
     /// <summary>What a model shows at its crotch.</summary>
     /// <param name="Shown">Per pose of <see cref="Poses"/>: skin pixels, over the three views, showing through the cloth
-    /// (<see cref="ClothRender.Through"/>) or risen over it (<see cref="ClothRender.Over"/>) and drawn by a triangle
+    /// (<see cref="ClothView.Through"/>) or risen over it (<see cref="ClothRender.Over"/>) and drawn by a triangle
     /// whose centre stands within <see cref="Reach"/> of the crotch.</param>
     /// <param name="Over">Per pose: those of them risen over the cloth, which tells a gusset the skin came through from
     /// one pulled open.</param>
@@ -57,26 +57,26 @@ internal static class CrotchRender
         if (ModelSkinReader.Read(bytes, null, null) is not { } skin
             || BodyRetarget.FindCrotch([(model, skin)]) is not { } crotch) return null;
         int[] shown = new int[Poses.Length], over = new int[Poses.Length];
-        byte[]? strip = draw ? ClothRender.Blank(StripWidth, ClothRender.Size) : null;
+        byte[]? strip = draw ? ClothRender.Blank(StripWidth, ClothView.Size) : null;
         for (int p = 0; p < Poses.Length; p++)
         {
             var posed = ThighPose.Turn(model, skin, crotch, Poses[p]);
             for (int a = 0; a < Angles.Length; a++)
             {
-                var view = ClothRender.Draw(posed, new ClothRender.Camera(crotch.At, Half, Angles[a].Yaw, Angles[a].Pitch), clothBeneath: true);
+                var view = ClothView.Draw(posed, new ClothView.Camera(crotch.At, Half, Angles[a].Yaw, Angles[a].Pitch), clothBeneath: true);
                 // Near the crotch as the model stands: a pose carries the thighs' skin away from it.
                 bool Near(int pixel)
                 {
                     var (part, tri) = view.Ids[view.Id[pixel]];
                     var t = view.Parts[part].Triangles;
-                    var centre = (ClothRender.At(model, t[tri * 3]) + ClothRender.At(model, t[tri * 3 + 1]) + ClothRender.At(model, t[tri * 3 + 2])) / 3f;
+                    var centre = (ClothView.At(model, t[tri * 3]) + ClothView.At(model, t[tri * 3 + 1]) + ClothView.At(model, t[tri * 3 + 2])) / 3f;
                     return Vector3.Distance(centre, crotch.At) < Reach;
                 }
                 var marked = ClothRender.Over(view).Where(Near).ToHashSet();
                 over[p] += marked.Count;
-                marked.UnionWith(ClothRender.Through(view).Where(Near));
+                marked.UnionWith(ClothView.Through(view).Where(Near));
                 shown[p] += marked.Count;
-                if (strip != null) ClothRender.Paint(view, marked, strip, StripWidth, (p * Angles.Length + a) * ClothRender.Size, 0);
+                if (strip != null) ClothRender.Paint(view, marked, strip, StripWidth, (p * Angles.Length + a) * ClothView.Size, 0);
             }
         }
         return new Look(shown, over, strip);
@@ -87,10 +87,10 @@ internal static class CrotchRender
     internal static string? Write(IReadOnlyList<byte[]?> strips, string name)
     {
         if (ClothRender.Folder is null) return null;
-        int row = StripWidth * ClothRender.Size * 3;
-        var rgb = ClothRender.Blank(StripWidth, ClothRender.Size * strips.Count);
+        int row = StripWidth * ClothView.Size * 3;
+        var rgb = ClothRender.Blank(StripWidth, ClothView.Size * strips.Count);
         for (int r = 0; r < strips.Count; r++)
             strips[r]?.CopyTo(rgb, r * row);
-        return ClothRender.WritePng(rgb, StripWidth, ClothRender.Size * strips.Count, name);
+        return ClothRender.WritePng(rgb, StripWidth, ClothView.Size * strips.Count, name);
     }
 }
