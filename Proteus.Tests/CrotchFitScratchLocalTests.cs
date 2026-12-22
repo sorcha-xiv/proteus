@@ -9,9 +9,11 @@ using Xunit.Abstractions;
 
 namespace Proteus.Tests;
 
-// Scratch: PROTEUS_FIT_DWN (a Rue+ bottom under PROTEUS_MODS) refitted onto RueXB+ PROTEUS_FIT_LEGS (default Gen B) as
-// the bottoms gate asks for it, its log printed and the model written to PROTEUS_RENDERS/fit-dwn.mdl; then, posed as the
-// gate's PROTEUS_FIT_POSE (default sit), the cloth near the crotch the skin rises over, with both sides' leg shares.
+// Scratch: PROTEUS_FIT_DWN (a bottom under PROTEUS_MODS, made on Rue+ or on the body mod PROTEUS_CRUMPLE_SOURCE names,
+// with PROTEUS_CRUMPLE_UVMAPS for another texture layout) refitted onto RueXB+ PROTEUS_FIT_LEGS (default Gen B) as the
+// bottoms gate asks for it, its log printed, the model written to PROTEUS_RENDERS/fit-dwn.mdl and drawn under its
+// author's as fit-dwn.png; then, posed as the gate's PROTEUS_FIT_POSE (default sit), the cloth near the crotch the skin
+// rises over, with both sides' leg shares.
 [Trait("Suite", "Diagnostic")]
 [Trait("Speed", "Slow")]
 public class CrotchFitScratchLocalTests(ITestOutputHelper output)
@@ -21,7 +23,7 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
     {
         if (Environment.GetEnvironmentVariable("PROTEUS_FIT_DWN") is not { Length: > 0 } dwn) return;
         string mods = Environment.GetEnvironmentVariable("PROTEUS_MODS")!;
-        string target = Path.Combine(mods, "RUEXB+"), source = Path.Combine(mods, "Rue+");
+        string target = Path.Combine(mods, "RUEXB+"), source = CrumpleStagesLocalTests.Source();
         string legs = Environment.GetEnvironmentVariable("PROTEUS_FIT_LEGS") ?? "Gen B";
         var onto = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith(legs));
         string rel = Path.GetRelativePath(mods, dwn).Replace('\\', '/');
@@ -31,7 +33,7 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
         var tuning = new BodyRetarget.Tuning();
         foreach (var name in (Environment.GetEnvironmentVariable("PROTEUS_FIT_TUNING") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
             typeof(BodyRetarget.Tuning).GetProperty(name.Trim())!.SetValue(tuning, true);
-        var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(request, null, output.WriteLine));
+        var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(request, CrumpleStagesLocalTests.Maps(), output.WriteLine));
         output.WriteLine(outcome.Message);
         Assert.NotNull(outcome.Model);
         string folder = Environment.GetEnvironmentVariable("PROTEUS_RENDERS") ?? Path.GetTempPath();
@@ -39,9 +41,13 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
 
         string poseName = Environment.GetEnvironmentVariable("PROTEUS_FIT_POSE") ?? "sit";
         var pose = CrotchRender.Poses.First(p => p.Name == poseName);
-        var look = CrotchRender.Of(outcome.Model!, RefitCorpus.Read(outcome.Model!), draw: false)!;
-        output.WriteLine($"shown {string.Join(", ", CrotchRender.Poses.Select((p, i) => $"{p.Name} {look.Shown[i]} ({look.Over[i]} over)"))}");
-        Report(outcome.Model!, pose, File.ReadAllBytes(dwn));
+        byte[] authorBytes = File.ReadAllBytes(dwn);
+        bool draw = ClothRender.Folder is not null;
+        var authorLook = CrotchRender.Of(authorBytes, RefitCorpus.Read(authorBytes), draw);
+        var look = CrotchRender.Of(outcome.Model!, RefitCorpus.Read(outcome.Model!), draw)!;
+        output.WriteLine($"shown {string.Join(", ", CrotchRender.Poses.Select((p, i) => $"{p.Name} {look.Shown[i]} ({look.Over[i]} over), author {authorLook?.Shown[i]}"))}");
+        CrotchRender.Write([authorLook?.Strip, look.Strip], "fit-dwn");
+        Report(outcome.Model!, pose, authorBytes);
         if (Environment.GetEnvironmentVariable("PROTEUS_TRACE_AT") is { Length: > 0 } ta)
             Surfaces(Path.Combine(target, onto.Rel), outcome.Model!, ta.Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
     }
