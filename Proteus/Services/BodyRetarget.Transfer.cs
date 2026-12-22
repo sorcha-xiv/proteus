@@ -16,7 +16,7 @@ internal static partial class BodyRetarget
     /// nearests — without having to splice two models into one. A dress crossing the waist therefore sees no
     /// discontinuity where the chest model's geometry ends.
     /// </summary>
-    internal sealed class SourceBody
+    internal sealed partial class SourceBody
     {
         /// <param name="Field">The correspondence's own answer per body vertex: what the garment's SKIN lands on,
         /// which has to be exact.</param>
@@ -62,7 +62,9 @@ internal static partial class BodyRetarget
                     built[i] = (BodySurface.OfSkinAnd(src, cell, over), filled, Eased(src, filled), sides);
                     continue;
                 }
-                built[i] = (surface, whole, Eased(src, whole), sides);
+                var cloth = pairs[i].Correspondence is SmoothedCorrespondence smoothed
+                    ? Spanned(src, whole, smoothed.Flattened, pairs[i].Target) : whole;
+                built[i] = (surface, whole, Eased(src, cloth), sides);
             }
 
             var body = new SourceBody(built) { SmallclothesLanded = landed };

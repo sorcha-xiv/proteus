@@ -25,7 +25,7 @@ internal static partial class BodyRetarget
     internal const float NippleCoverBehind = PullBehind;
 
     /// <summary>How far from a target skin vertex the nearest source landing may be and still say what covers it
-    /// (10 mm). Further, nothing is known and the vertex is left alone.</summary>
+    /// (10 mm). Beyond that, only a patch surrounded by covered skin counts.</summary>
     internal const float NippleLandingMatch = 0.01f;
 
     /// <summary>How far a source landing may sit off the unsmoothed target and still take the smoothing's movement
@@ -240,7 +240,8 @@ internal static partial class BodyRetarget
     /// Per vertex of the pair's target, whether the garment's cloth covers it: read on the SOURCE body, where the cloth
     /// sits as its author made it, along each skin vertex's normal from <see cref="NippleCoverBehind"/> behind to
     /// <see cref="NippleCoverReach"/> in front, and carried to the target by where that vertex lands. A target vertex
-    /// takes its nearest landing's answer, or is uncovered with none within <see cref="NippleLandingMatch"/>.
+    /// takes its nearest landing's answer within <see cref="NippleLandingMatch"/>. Beyond that reach,
+    /// <see cref="CoverSurrounded"/> fills enclosed gaps.
     /// <para/>
     /// Cloth switched by an IMC variant counts: which option is drawn is the wearer's choice, and missing a panel is the
     /// poke-through this exists to stop. A garment mesh that is a copy of the source skin does not: it is skin, whatever
@@ -268,8 +269,11 @@ internal static partial class BodyRetarget
 
         var target = pair.Target;
         var covered = new bool[target.Positions.Length / 3];
+        var unlanded = new HashSet<int>();
         foreach (int t in new SkinIndex(target).Vertices)
-            covered[t] = landings.Nearest(At(target, t), NippleLandingMatch) is { Covered: true };
+            if (landings.Nearest(At(target, t), NippleLandingMatch) is { } landing) covered[t] = landing.Covered;
+            else unlanded.Add(t);
+        CoverSurrounded(target, unlanded, covered);
         return covered;
     }
 
