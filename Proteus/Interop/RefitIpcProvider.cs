@@ -133,10 +133,12 @@ public sealed class RefitIpcProvider : IDisposable
     /// reads the new body's weights for cloth rigged as its own skin where that skin now lies, not at the cloth, so a
     /// crotch panel no longer follows one thigh and lets the skin through when seated. Version 1.21 also joins pieces laid
     /// exactly 1 mm apart whose stored positions round past it (<see cref="BodyRetarget.Sets.SeamWeldSlack"/>), so a
-    /// neckline tucked inside its neckband no longer comes out of it onto a bigger body.
+    /// neckline tucked inside its neckband no longer comes out of it onto a bigger body. Version 1.22 leaves a top's fine
+    /// faces over the new skin to <see cref="SkinPress"/>, so a finely drawn top no longer crumples over the breasts, and
+    /// keeps whichever of its two presses by the nipples shows less skin (<see cref="ClothView.NearTips"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 21);
+    private static (int, int) ApiVersion() => (1, 22);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

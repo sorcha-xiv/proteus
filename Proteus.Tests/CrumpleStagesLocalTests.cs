@@ -41,6 +41,7 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
         ("no-open-edge-fit", new(NoOpenEdgeFit: true)),
         ("no-give-up", new(NoGiveUp: true)),
         ("no-give-up-reach", new(NoGiveUpReach: true)),
+        ("no-face-leave", new(NoFaceLeave: true)),
     ];
 
     /// <summary>The size word <c>PROTEUS_CRUMPLE_HINT</c> holds; null when it is unset or empty.</summary>
@@ -77,15 +78,18 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
                                               TargetLegs: genA.Rel, SourceHint: hint);
         var fits = new ModelParts?[Off.Length];
         var hashes = new string[Off.Length];
+        var counts = new string[Off.Length];
         Parallel.For(0, Off.Length, k =>
         {
+            BodyRetarget.SolvedTrace.Value = (sets, d) => counts[k] = $"creases {Creases.Count(sets, d)}  teeth {Creases.Teeth(sets, d)}";
             var outcome = BodyRetarget.WithTuning(Off[k].Tuning, () => SingleRefit.Run(request, Maps()));
             fits[k] = outcome.Model is { } bytes ? RefitCorpus.Read(bytes) : null;
             hashes[k] = outcome.Model is { } b ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b))[..12] : outcome.Message;
         });
         for (int k = 0; k < Off.Length; k++)
         {
-            output.WriteLine($"{Off[k].Name}\t{hashes[k]}{(hashes[k] == hashes[0] && k > 0 ? "\tsame as shipped" : "")}");
+            output.WriteLine($"{Off[k].Name}\t{hashes[k]}\t{(fits[k] is { } fit ? $"{ChestRender.BustShowing(fit)} px" : "refused")}"
+                             + $"\t{counts[k]}{(hashes[k] == hashes[0] && k > 0 ? "\tsame as shipped" : "")}");
             if (k > 0 && hashes[k] != hashes[0]) ChestRender.Write([fits[0], fits[k]], $"{k:00}-{Off[k].Name}");
         }
         ChestRender.Write([RefitCorpus.Read(File.ReadAllBytes(garment)), fits[0]], "00-author-shipped");
@@ -146,17 +150,17 @@ public class CrumpleStagesLocalTests(ITestOutputHelper output)
 
         float half = float.TryParse(Environment.GetEnvironmentVariable("PROTEUS_CRUMPLE_HALF"), System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : 0.17f;
         (float Yaw, float Pitch)[] angles = [(0f, -20f), (0f, -75f), (180f, -20f)];
-        int width = ClothRender.Size * angles.Length;
-        var rgb = ClothRender.Blank(width, ClothRender.Size * rows.Count);
+        int width = ClothView.Size * angles.Length;
+        var rgb = ClothRender.Blank(width, ClothView.Size * rows.Count);
         for (int r = 0; r < rows.Count; r++)
             for (int a = 0; a < angles.Length; a++)
             {
-                var view = ClothRender.Draw(rows[r].Model, new ClothRender.Camera(crotch.At, half, angles[a].Yaw, angles[a].Pitch), clothBeneath: true);
-                var through = ClothRender.Through(view).Where(p => System.Numerics.Vector3.Distance(view.CentreAt(p), crotch.At) < 0.10f).ToHashSet();
+                var view = ClothView.Draw(rows[r].Model, new ClothView.Camera(crotch.At, half, angles[a].Yaw, angles[a].Pitch), clothBeneath: true);
+                var through = ClothView.Through(view).Where(p => System.Numerics.Vector3.Distance(view.CentreAt(p), crotch.At) < 0.10f).ToHashSet();
                 output.WriteLine($"{rows[r].Name} view {a}: {through.Count} skin px through the cloth near the crotch");
-                ClothRender.Paint(view, through, rgb, width, a * ClothRender.Size, r * ClothRender.Size);
+                ClothRender.Paint(view, through, rgb, width, a * ClothView.Size, r * ClothView.Size);
             }
-        ClothRender.WritePng(rgb, width, ClothRender.Size * rows.Count, "crotch");
+        ClothRender.WritePng(rgb, width, ClothView.Size * rows.Count, "crotch");
     }
 
     /// <summary>
