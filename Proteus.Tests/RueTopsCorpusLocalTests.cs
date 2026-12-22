@@ -25,7 +25,7 @@ namespace Proteus.Tests;
 public class RueTopsCorpusLocalTests(ITestOutputHelper output)
 {
     /// <summary>Skin pixels (about 1 mm² each) a fit may show near the nipples past its author's model (20).</summary>
-    private const int Tolerance = 20;
+    private const int Tolerance = ClothView.Tolerance;
 
     private static readonly string[] Chests = ["Small", "Puffy", "Puffy+Buff"];
 
