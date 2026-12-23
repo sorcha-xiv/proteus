@@ -1979,6 +1979,7 @@ internal static partial class BodyRetarget
             KeepShape(sets, keepShape, nodeDelta, scales, out int again, placed, owner);
             fallbacks += again;
             shapes = JudgeShapes(sets, placed, owner, bent, nodeDelta, SignedOff(after), SignedOff(before));
+            LiftBuried(sets, owner, bent, nodeDelta, after, before, shapes);
         }
         return new ShapeStage(pushed, worstPush, after, faceCheck, pushedBy, shapes, deepNodes.Count, deepWorst, deepAt,
                               openEdgeFitted, fallbacks, pushStart);
