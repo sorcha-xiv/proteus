@@ -19,7 +19,8 @@ namespace Proteus.Services;
 /// legs (<see cref="Request.OutfitTop"/>, <see cref="Request.OutfitLegs"/>), the piece must lie on that body's skin
 /// (<see cref="OnSkinReach"/>, <see cref="OnSkinAtLeast"/>), and it is refitted as the automatic refit refits an
 /// accessory garment (<see cref="RefitCore.PlanAccessoryRefit"/>), by the parts it lies on, then laid on the new skin at
-/// the height its author gave it (<see cref="LaidOnSkin"/>). Real jewellery, which lies on
+/// the height its author gave it (<see cref="LaidOnSkin"/>). Sleeves, arm warmers and harnesses drawn from the bracelets
+/// stand off the skin and are refitted as the garments they are (<see cref="CoversAsGarment"/>). Real jewellery, which lies on
 /// a finger, an ear or a forearm, or hangs off the body, is refused and keeps its shape.
 /// </summary>
 internal static partial class SingleRefit
@@ -71,12 +72,15 @@ internal static partial class SingleRefit
         var points = cloth.SkinVertices;
         var onAny = new bool[points.Count];
         var onPart = new int[parts.Count];
+        var covered = new bool[parts.Count];
         for (int i = 0; i < parts.Count; i++)
         {
             string path = src.PathOf(parts[i].From);
             byte[] bytes = File.ReadAllBytes(path);
             if (ModelPartReader.Read(bytes) is not { } body) return new Outcome(null, $"{parts[i].From.FullLabel} could not be read.");
-            var forearm = ForearmOrHand(body, ModelSkinReader.Read(bytes, null, path));
+            var rig = ModelSkinReader.Read(bytes, null, path);
+            var forearm = ForearmOrHand(body, rig);
+            covered[i] = CoversAsGarment(request.Slot, parts[i].Slot, garment, body, rig, path, log);
             var skin = new BodySurface(body, BodySurface.CellFor(0.01f));
             for (int j = 0; j < points.Count; j++)
             {
@@ -92,7 +96,10 @@ internal static partial class SingleRefit
         string bodies = string.Join(" and ", parts.Select(p => p.From.FullLabel));
         log?.Invoke($"refit accessory: {share:P1} of its {points.Count} cloth points lie on the skin of {bodies} " +
                     $"({string.Join(", ", parts.Select((p, i) => $"{PartName(p.Slot)} {onPart[i]}"))})");
-        if (share < OnSkinAtLeast)
+        // Sleeves, arm warmers or a harness: a garment of the one part it covers, which its cloth clears as made. Refitted by
+        // that part alone, and not laid on the skin.
+        bool worn = share < OnSkinAtLeast && covered.Count(c => c) == 1;
+        if (share < OnSkinAtLeast && !worn)
             return new Outcome(null, $"It does not lie on the skin ({share:P0} of it within {OnSkinReach * 1000:0} mm of " +
                                      $"{bodies}), so it keeps its shape.");
 
@@ -101,7 +108,7 @@ internal static partial class SingleRefit
         for (int i = 0; i < parts.Count; i++)
         {
             var (slot, from, to, _) = parts[i];
-            if (onPart[i] < OnPartAtLeast * points.Count) continue;
+            if (worn ? !covered[i] : onPart[i] < OnPartAtLeast * points.Count) continue;
             if (string.Equals(Path.GetFullPath(src.PathOf(from)), Path.GetFullPath(dst.PathOf(to)), StringComparison.OrdinalIgnoreCase))
                 continue;
             if (BodyRetarget.BuildPair(slot, src.PathOf(from), dst.PathOf(to), slot, male,
@@ -113,19 +120,35 @@ internal static partial class SingleRefit
             used.Add(parts[i]);
             cancel.ThrowIfCancellationRequested();
         }
-        if (pairs.Count == 0) return new Outcome(null, $"It already lies on {bodies}.");
+        if (pairs.Count == 0) return new Outcome(null, $"It already {(worn ? "fits" : "lies on")} {bodies}.");
 
         var planned = RefitCore.PlanAccessoryRefit(garment, garmentBytes, pairs, used.Any(p => p.Slot == "_top") ? "_top" : null,
                                                    acrossBodies, out _, log, log);
         cancel.ThrowIfCancellationRequested();
-        planned = planned with
+        if (!worn) planned = planned with
         {
             Model = LaidOnSkin(garment, planned.Model, parts.Select(p => src.PathOf(p.From)).ToList(),
                                parts.Select(p => dst.PathOf(p.To)).ToList(), log),
         };
-        string refitted = "Refitted as a piece lying on the skin, " + string.Join("; ", used.Select(p =>
+        string refitted = $"Refitted as a {(worn ? "garment worn on the wrists" : "piece lying on the skin")}, " + string.Join("; ", used.Select(p =>
             $"its {PartName(p.Slot)} from {p.From.FullLabel} (outfit {(p.Slot == "_top" ? "top" : "legs")}, {p.How}) onto {p.To.FullLabel}")) + ".";
         return Delivered(planned, refitted, log);
+    }
+
+    /// <summary>
+    /// Whether a piece on the bracelet slot is a garment of a body part rather than jewellery: it covers
+    /// <see cref="AccessoryCover.SizeSetGarment"/> of the source body off the forearm and hand, and its cloth clears that body
+    /// (<see cref="AccessoryCover.ClearsSource"/>), as the size set tells them apart. Left as made, a wider arm comes through
+    /// it: the sleeves "[alee] TASTE" draws from its bracelets, onto RueXB+ Puffy+Buff, by up to 6 mm. Only the bracelet slot,
+    /// where the rule was measured: a necklace covers as much of the chest as a garment does.
+    /// </summary>
+    private static bool CoversAsGarment(string slot, string part, ModelParts piece, ModelParts body, XivLiveMesh.SkinnedMesh? rig,
+                                        string bodyPath, Action<string>? log)
+    {
+        if (slot != "_wrs") return false;
+        float cover = AccessoryCover.ShareAboveForearm(piece, body, rig, chest: part == "_top", log);
+        log?.Invoke($"refit accessory: covers {cover:P1} of the {PartName(part)} off the forearm");
+        return cover >= AccessoryCover.SizeSetGarment && AccessoryCover.ClearsSource(piece, bodyPath);
     }
 
     /// <summary>
