@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 28)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 29)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -44,6 +44,7 @@ solid ornament, such as a heart over the nipple, that a larger breast would swal
 Version 1.27 refits boots and gloves that carry no body skin, read by the outfit's legs or top, keeps a shoe outside
 stockings that belong to those legs, and no longer lets the skin break a thin strap laid across it.
 Version 1.28 keeps stockings on the leg: cloth laid on it below the crotch is no longer lifted off a rounder leg.
+Version 1.29 draws the new body's skin where a slimmer body or a bare breast left a hole, and hides specks of a nipple behind fine cloth.
 Cloth between the legs also keeps its author's balance between them, so a narrow strip no longer pinches when seated, and follows the legs evenly along its length.
 Skin level with a stocking is pressed under it too, where it showed as a speck.
 Callers can record the version with each model and refit it when the minor increases.
@@ -126,7 +127,7 @@ refit's nipple smoothing leaves RueXB+ Puffy's nipples (18 mm proud) as they are
 made for Rue+. From 1.13 that holds for every located nipple prouder than the old body's, smoothed or not, and skin
 of any facing counts there, as an areola's rim curling under the breast. A press that leaves skin more than 10 mm
 through by the nipples is replaced by one read at the usual depth: that skin is cloth the refit left inside the breast,
-and pressing toward it only digs into the breast. From 1.9 a fine pass follows: skin through any face by 0.01 mm or more (0.05 mm before the last 1.28 builds), up to 2 mm, small faces
+and pressing toward it only digs into the breast. From 1.9 a fine pass follows: skin through any face by 0.01 mm or more (0.05 mm before 1.29), up to 2 mm, small faces
 included, is pressed the same way, as under a stocking drawn 0.4 mm over the skin, where the new skin rose 0.05-0.5 mm
 through in spots too fine for the main press. Through a face with no edge over 15 mm it reads no deeper than 2 mm,
 since deeper is another surface. Pressing it can uncover cloth sunk under the skin, which the main press then presses;
@@ -142,13 +143,13 @@ From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more bel
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s
 stockings, 0.3 mm off the leg at the hem as made, stood up to 5.3 mm off RueXB+'s there, a gap seen from below.
 
-From 1.28 the new body's skin is also drawn where it lies up to 25 mm behind the garment's own, with that skin running on
+From 1.29 the new body's skin is also drawn where it lies up to 25 mm behind the garment's own, with that skin running on
 all round. The skin is cut to follow the author's, and where the new body is slimmer than theirs that cut left holes: over
 the cups of "Cultist - Rising Star" (Large) onto RueXB+ Puffy, and in the bottoms made on Rue+'s LavaRue legs. Skin up to
 35 mm before the garment's own is drawn too, as the body stands, where no cloth lies near any of it whichever of the
 garment's options is on: over a bare breast, as on "Exposed Bikini", the cut took the nipples and the skin under them.
 
-Last of all, also from 1.28, a top onto another body mod is looked at from five sides, and skin still seen by a located
+Last of all, from 1.29, a top onto another body mod is looked at from five sides, and skin still seen by a located
 nipple with cloth all round it and cloth up to 25 mm behind it goes behind that cloth. The press reads small faces no
 deeper than 2 mm, so where fine cloth lies over RueXB+ Puffy's nipples it left specks 2 to 15 mm through, as on "Tira's
 Basic Crop Top". Skin seen through an opening has no cloth behind it and stays. The round that shows least is kept, and
