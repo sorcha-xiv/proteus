@@ -57,6 +57,11 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
             { ("author", madeShoes, madeLegs), ("shoes as made", madeShoes, fitLegs) };
         if (fitShoes != null) rows.Add(("fit", fitShoes, fitLegs));
         foreach (var (name, over, under) in rows) Shafts(name, madeShoes, over, under);
+        if (fitShoes != null)
+        {
+            Rim(madeShoes, fitShoes, madeLegs, fitLegs);
+            Joins(madeShoes, fitShoes, madeLegs, fitLegs);
+        }
         Sunk(madeLegs, fitLegs);
         Laid(madeLegs, fitLegs);
         Sheet([.. rows.Select(r => CrumpleStagesLocalTests.Merge(r.Shoes, r.Legs))], Cameras, "shoes");
@@ -85,8 +90,10 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
         const int around = 24;
         (string Of, BodySurface Surface)[] beneath = [("skin", new(legs, BodySurface.CellFor(0.01f))),
                                                       ("legs' cloth", BodySurface.OfCloth(legs, BodySurface.CellFor(0.01f)))];
-        var cloth = made.Parts.Where(FacePoke.IsCloth).SelectMany(p => p.Triangles).Distinct().Where(v => At(made, v).Y > AboveKnee);
-        foreach (var g in cloth.GroupBy(v => (Left: At(made, v).X > 0f, Band: (int)MathF.Floor(At(made, v).Y / band))).OrderBy(g => g.Key))
+        // A refit that replaces the shoes' skin renumbers their points, so the cloth is matched by order.
+        var cloth = made.Parts.Where(FacePoke.IsCloth).Zip(shoes.Parts.Where(FacePoke.IsCloth)).SelectMany(p => p.First.Triangles.Zip(p.Second.Triangles))
+                        .Distinct().Where(v => At(made, v.First).Y > AboveKnee);
+        foreach (var g in cloth.GroupBy(v => (Left: At(made, v.First).X > 0f, Band: (int)MathF.Floor(At(made, v.First).Y / band)), v => v.Second).OrderBy(g => g.Key))
         {
             var axis = g.Aggregate(Vector3.Zero, (sum, v) => sum + At(shoes, v)) / g.Count();
             foreach (var (of, surface) in beneath)
@@ -104,6 +111,49 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
                 var gaps = near.Values.Order().ToList();
                 output.WriteLine($"{name}: {(g.Key.Left ? "left" : "right")} leg at y {g.Key.Band * band:F2}: {gaps[0]:F1} / {gaps[gaps.Count / 2]:F1} / {gaps[^1]:F1} mm "
                                  + $"off the {of} (least, middle, most of {gaps.Count} directions)");
+            }
+        }
+    }
+
+    /// <summary>Where the legs' cloth met the shoes as made (within 4 mm, above the knee): by 40 mm cell, how far apart the
+    /// two are as made and as refitted, and how far under the legs' skin the legs' cloth lies there.</summary>
+    private void Joins(ModelParts made, ModelParts fit, ModelParts madeLegs, ModelParts fitLegs)
+    {
+        BodySurface shoes = BodySurface.OfCloth(made, BodySurface.CellFor(0.01f)), fitted = BodySurface.OfCloth(fit, BodySurface.CellFor(0.01f));
+        BodySurface before = new(madeLegs, BodySurface.CellFor(0.01f)), after = new(fitLegs, BodySurface.CellFor(0.01f));
+        static float Off(BodySurface s, Vector3 p) => s.Nearest(p, 0.1f, out var hit) ? MathF.CopySign(hit.Distance, Vector3.Dot(p - hit.Point, hit.Normal)) * 1000f : float.NaN;
+        var points = madeLegs.Parts.Where(FacePoke.IsCloth).Zip(fitLegs.Parts.Where(FacePoke.IsCloth))
+                             .SelectMany(p => p.First.Triangles.Zip(p.Second.Triangles)).Distinct()
+                             .Where(v => At(madeLegs, v.First).Y > AboveKnee && MathF.Abs(Off(shoes, At(madeLegs, v.First))) < 4f);
+        foreach (var g in points.GroupBy(v => (X: MathF.Round(At(madeLegs, v.First).X / 0.04f), Y: MathF.Round(At(madeLegs, v.First).Y / 0.04f), Z: MathF.Round(At(madeLegs, v.First).Z / 0.04f))))
+        {
+            string Range(Func<(int First, int Second), float> of) { var s = g.Select(of).Order().ToList(); return $"{s[0]:F1} / {s[s.Count / 2]:F1} / {s[^1]:F1}"; }
+            var at = At(madeLegs, g.First().First);
+            output.WriteLine($"JOIN ({at.X:F2}, {at.Y:F2}, {at.Z:F2}), {g.Count()} pts of the legs' cloth: off the shoes {Range(v => Off(shoes, At(madeLegs, v.First)))} as made, {Range(v => Off(fitted, At(fitLegs, v.Second)))} fitted; "
+                             + $"off the skin {Range(v => Off(before, At(madeLegs, v.First)))} as made, {Range(v => Off(after, At(fitLegs, v.Second)))} fitted");
+        }
+    }
+
+    /// <summary>The top 60 mm of the right shoe's cloth and skin, by material and centimetre as made: how far each lies off
+    /// the legs' skin as made and as refitted, and how far the refit moved it.</summary>
+    private void Rim(ModelParts made, ModelParts fit, ModelParts madeLegs, ModelParts fitLegs)
+    {
+        BodySurface before = new(madeLegs, BodySurface.CellFor(0.01f)), after = new(fitLegs, BodySurface.CellFor(0.01f));
+        static float Off(BodySurface skin, Vector3 p)
+            => skin.Nearest(p, 0.1f, out var hit) ? MathF.CopySign(hit.Distance, Vector3.Dot(p - hit.Point, hit.Normal)) * 1000f : float.NaN;
+        foreach (var (ours, kind) in new[] { (false, "cloth"), (true, "skin") })
+        {
+            bool Of(ModelPart p) => p.Island < 0 && (ours ? SecondSkinWriter.IsBodySkinMaterial(p.Material) : FacePoke.IsCloth(p));
+            var (a, b) = (made.Parts.Where(Of).ToList(), fit.Parts.Where(Of).ToList());
+            if (!a.Select(p => p.Triangles.Length).SequenceEqual(b.Select(p => p.Triangles.Length))) { output.WriteLine($"RIM {kind} does not pair"); continue; }
+            var points = a.Zip(b).SelectMany(p => p.First.Triangles.Zip(p.Second.Triangles, (x, y) => (Made: x, Fit: y, p.First.Label))).Distinct()
+                          .Where(v => At(made, v.Made).X < 0f).ToList();
+            float top = points.Max(v => At(made, v.Made).Y);
+            foreach (var g in points.Where(v => At(made, v.Made).Y > top - 0.06f).GroupBy(v => (v.Label, Cm: (int)MathF.Floor(At(made, v.Made).Y * 100f))).OrderBy(g => g.Key.Label).ThenByDescending(g => g.Key.Cm))
+            {
+                string Range(Func<(int Made, int Fit, string Label), float> of) { var s = g.Select(of).Order().ToList(); return $"{s[0]:F1} / {s[s.Count / 2]:F1} / {s[^1]:F1}"; }
+                output.WriteLine($"RIM {kind} {g.Key.Label} y {g.Key.Cm / 100f:F2}, {g.Count()} pts: off the legs {Range(v => Off(before, At(made, v.Made)))} as made, {Range(v => Off(after, At(fit, v.Fit)))} fitted; "
+                                 + $"moved {Range(v => Vector3.Distance(At(made, v.Made), At(fit, v.Fit)) * 1000f)}, down {Range(v => (At(made, v.Made).Y - At(fit, v.Fit).Y) * 1000f)} mm");
             }
         }
     }
