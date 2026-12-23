@@ -83,7 +83,7 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The holes of many fits at once, as made, refitted without <see cref="BodyRetarget.Tuning.NoSealedBehind"/>'s rule and
+    /// The holes of many fits at once, as made, refitted without <see cref="BodyRetarget.Tuning.NoSealedUncut"/>'s rule and
     /// as shipped: the pixels, over views round the chest or the hips, where a face turned away lies nearest and nothing or
     /// the far side shows instead. <c>PROTEUS_HOLES_FITS</c> names a file of lines "garment, tab, size", as the corpus
     /// lists them. An open waist or neck counts alike in all three. A list of up to 12 is drawn too, a sheet per fit with the
@@ -129,7 +129,7 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
                 });
             }
             int Of(BodyRetarget.Tuning tuning, int row) => BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(request, null, null)).Model is { } model ? Holes(model, row) : -1;
-            lines.Add($"HOLES author {Holes(File.ReadAllBytes(garment), 0)}, without {Of(new(NoSealedBehind: true), 1)}, with {Of(new(), 2)}: {size} {rel}");
+            lines.Add($"HOLES author {Holes(File.ReadAllBytes(garment), 0)}, without {Of(new(NoSealedUncut: true), 1)}, with {Of(new(), 2)}: {size} {rel}");
             if (fits.Length <= 12) ClothRender.WritePng(rgb, ClothView.Size * yaws.Length, ClothView.Size * 3, $"h{number + 1}");
         });
         foreach (string line in lines.Order()) output.WriteLine(line);
