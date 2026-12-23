@@ -404,9 +404,11 @@ internal static partial class BodyRetarget
     /// <param name="nodes">The nodes to move. Called with every node, embedded skin included — see <see cref="Sets"/>.</param>
     /// <param name="nodeSides">Per node, the side of the body its author rigged it to (see <see cref="NodeSides"/>);
     /// null to ask any skin.</param>
+    /// <param name="squeezed">The garment's squeezed skin, which the points by it follow instead of the old body's, those
+    /// lying exactly on that body included; null for none.</param>
     private static void Transfer(Sets sets, IReadOnlyList<int> nodes, SourceBody source,
                                  Vec3[] nodeDelta, bool[] snapped, out int transferred, out int missed,
-                                 sbyte[]? nodeSides = null)
+                                 sbyte[]? nodeSides = null, SqueezedSkin? squeezed = null)
     {
         transferred = 0;
         missed = 0;
@@ -415,10 +417,13 @@ internal static partial class BodyRetarget
         {
             var p = ToVector(sets.NodeAt[n]);
 
+            Vector3 own = default;
+            float share = 0f;
+            bool follows = squeezed != null && squeezed.TryMove(p, out own, out share);
             if (source.TrySnap(p, out var exact))
             {
-                nodeDelta[n] = ToVec(exact);
-                snapped[n] = true;
+                nodeDelta[n] = ToVec(follows ? Vector3.Lerp(exact, own, share) : exact);
+                snapped[n] = !follows;
                 transferred++;
                 continue;
             }
@@ -429,7 +434,8 @@ internal static partial class BodyRetarget
                 continue;
             }
 
-            nodeDelta[n] = ToVec(delta * Reach(distance));
+            var carried = delta * Reach(distance);
+            nodeDelta[n] = ToVec(follows ? Vector3.Lerp(carried, own, share) : carried);
             transferred++;
         }
     }
