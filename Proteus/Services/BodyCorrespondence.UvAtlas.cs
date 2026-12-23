@@ -148,7 +148,8 @@ internal sealed partial class UvAtlasCorrespondence : IBodyCorrespondence
 
     /// <inheritdoc cref="TryBuild(ModelParts, float[], ModelParts, float[], string, out UvAtlasCorrespondence?, out string, UVRemapService.UvConversion?, UVRemapService.UvConversion?, bool, bool)"/>
     /// <param name="measured">How the skin landed, refused or not; default when it was never measured.</param>
-    /// <param name="projectSlivers">For a top that still clips, land on a thin triangle's edges when its weights are lost.</param>
+    /// <param name="projectSlivers">For a top that still clips, or whose author squeezed its skin
+    /// (<see cref="BodyRetarget.SqueezedSkin"/>), land on a thin triangle's edges when its weights are lost.</param>
     internal static bool TryBuild(ModelParts source, float[] sourceUv, ModelParts target, float[] targetUv, string what,
                                   out UvAtlasCorrespondence? correspondence, out string refusal, out Stats measured,
                                   UVRemapService.UvConversion? convert = null,
