@@ -20,7 +20,7 @@ namespace Proteus.Tests;
 [Collection(RefitCorpus.Collection)]
 public class CrumpleStagesLocalTests(ITestOutputHelper output)
 {
-    private static readonly (string Name, BodyRetarget.Tuning Tuning)[] Off =
+    internal static readonly (string Name, BodyRetarget.Tuning Tuning)[] Off =
     [
         ("shipped", new()),
         ("no-follow", new(NoFollow: true)),

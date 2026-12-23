@@ -74,7 +74,7 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
 
     /// <summary>What a model shows, the most of its two switched skins drawn alone when it has them; nothing in any
     /// pose for a model without skin at the crotch.</summary>
-    private static CrotchRender.Look Showing(byte[] bytes, BodyRetarget.SkinVariants? options, bool draw)
+    internal static CrotchRender.Look Showing(byte[] bytes, BodyRetarget.SkinVariants? options, bool draw)
     {
         var model = RefitCorpus.Read(bytes);
         if (options is null) return CrotchRender.Of(bytes, model, draw) ?? CrotchRender.Look.Nothing;
