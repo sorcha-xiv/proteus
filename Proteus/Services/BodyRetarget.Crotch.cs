@@ -59,6 +59,10 @@ internal static partial class BodyRetarget
     /// author gave it (see <see cref="EaseCrotch"/>).</summary>
     internal const float CrotchLegKept = 0.1f;
 
+    /// <summary>Ease strength from which cloth takes its author's split between the legs whole. Far under a whole ease:
+    /// up the back and front of a strip, where the ease fades, its two edges still part when they follow one leg each.</summary>
+    internal const float CrotchSplitFull = 0.25f;
+
     /// <summary>The crotch height every extent above is measured at (0.80 m): a Midlander woman's. Smaller and larger
     /// races scale with their own crotch's height.</summary>
     internal const float CrotchReferenceHeight = 0.80f;
@@ -244,19 +248,31 @@ internal static partial class BodyRetarget
     /// right twin when they tie, so a gusset never comes out leaning to the leg the writer happened to keep.
     /// </summary>
     /// <param name="keepLegs">Leg weight the vertex keeps at least, in <paramref name="now"/>'s units.</param>
+    /// <param name="authored">Its author's influences. What it keeps of the legs is split between them as there wherever
+    /// that is the more even, whole from <see cref="CrotchSplitFull"/>: a strip a few centimetres wide lies over skin that
+    /// is one thigh's on either side and both thighs' in the middle, and rigged so it pinches into folds as the legs move.
+    /// Null keeps the refit's own split.</param>
     /// <returns>Null when there is nothing to ease, or nothing to give the legs' weight to.</returns>
     internal static (string Bone, float W)[]? EaseLegs(IReadOnlyList<(string Bone, float W)> now, float strength,
-                                                       IReadOnlySet<string> bodyBones, float keepLegs = 0f)
+                                                       IReadOnlySet<string> bodyBones, float keepLegs = 0f,
+                                                       IReadOnlyList<(string Bone, float W)>? authored = null)
     {
         if (strength <= 0f) return null;
         float legs = now.Where(i => IsLegBone(i.Bone)).Sum(i => i.W);
         if (legs <= 1e-6f) return null;
         float f = MathF.Max(1f - (1f - CrotchLegKept) * Math.Clamp(strength, 0f, 1f), keepLegs / legs);
-        if (f >= 1f - 1e-4f) return null;
-        float give = legs * (1f - f);
+        float made = authored?.Where(i => IsLegBone(i.Bone)).Sum(i => i.W) ?? 0f;
+        bool split = made > 1e-3f && Lean(authored!) < Lean(now);
+        if (f >= 1f - 1e-4f && !split) return null;
+        f = MathF.Min(f, 1f);
+        float give = legs * (1f - f), mix = split ? Math.Clamp(strength / CrotchSplitFull, 0f, 1f) : 0f;
 
         var w = new Dictionary<string, float>(StringComparer.Ordinal);
-        foreach (var (bone, weight) in now) w[bone] = w.GetValueOrDefault(bone) + (IsLegBone(bone) ? weight * f : weight);
+        foreach (var (bone, weight) in now)
+            w[bone] = w.GetValueOrDefault(bone) + (IsLegBone(bone) ? weight * f * (1f - mix) : weight);
+        if (split)
+            foreach (var (bone, weight) in authored!)
+                if (IsLegBone(bone)) w[bone] = w.GetValueOrDefault(bone) + weight / made * legs * f * mix;
         if (bodyBones.Contains("j_kosi"))
             w["j_kosi"] = w.GetValueOrDefault("j_kosi") + give;
         else
@@ -286,6 +302,14 @@ internal static partial class BodyRetarget
         float total = now.Sum(i => i.W), ownShare = list.Where(i => !bodyBones.Contains(i.Bone)).Sum(i => i.W);
         var body = Normalised(list.Where(i => bodyBones.Contains(i.Bone)).ToList(), total - ownShare);
         return [.. list.Where(i => !bodyBones.Contains(i.Bone)), .. body];
+    }
+
+    /// <summary>How much of a point's leg weight one leg has over the other's: 0 shared evenly, 1 all one leg's.</summary>
+    private static float Lean(IReadOnlyList<(string Bone, float W)> influences)
+    {
+        var legs = influences.Where(i => IsLegBone(i.Bone)).ToList();
+        float sum = legs.Sum(i => i.W);
+        return sum <= 1e-6f ? 0f : MathF.Abs(legs.Sum(i => BoneSide(i.Bone) * i.W)) / sum;
     }
 
     /// <summary>
@@ -380,7 +404,8 @@ internal static partial class BodyRetarget
     /// <summary>
     /// Ease the legs' weights almost off cloth that passes between them — panties, a thong, a leotard's crotch — so that
     /// spreading the legs no longer pulls the cloth with them, each side after its own thigh. Only the leg weight the new
-    /// body gives it beyond its author's share: a vertex never keeps less of the legs than its author rigged it to.
+    /// body gives it beyond its author's share: a vertex never keeps less of the legs than its author rigged it to, nor
+    /// leans more on one leg.
     /// <para/>
     /// The garment passes between the legs when cloth its author rigged to the legs lies on the new skin (within
     /// <see cref="CrotchSeedReach"/>) at the new body's crotch (within <see cref="CrotchAnchorReach"/> of
@@ -537,7 +562,8 @@ internal static partial class BodyRetarget
         {
             if (!Free(v) || legFill[v] != null || vetoed.ContainsKey(piece[v])) continue;
             float s = whole.TryGetValue(v, out float ws) ? ws : CrotchStrength(At(v), a);
-            if (s <= 0f || EaseLegs(Now(v), s, bodyBones, KeptLegs(v)) is not { } w) continue;
+            var authored = Tuned.NoAuthorSplit ? null : Influences(own, v);
+            if (s <= 0f || EaseLegs(Now(v), s, bodyBones, KeptLegs(v), authored) is not { } w) continue;
             if (result[v] == null) added++;
             result[v] = w;
             eased++;
