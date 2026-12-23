@@ -161,9 +161,10 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.31 fits a garment that draws one of two whole versions of itself once for each
     /// (<see cref="SingleRefit.VersionsOf"/>), keeps skin behind stockings drawn instead of it, and draws the crease under a
     /// breast near the end of the garment's skin too.
+    /// Version 1.32 brings the bands of such stockings back over the skin.
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 31);
+    private static (int, int) ApiVersion() => (1, 32);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
