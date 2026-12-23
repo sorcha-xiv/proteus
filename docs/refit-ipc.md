@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 26)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 27)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -41,6 +41,8 @@ of skin opens beside it.
 Version 1.26 leaves no gap at the waist when the new body's chest and legs meet lower than those of the body the garment
 was made on, keeps a crotch panel rigged to the hips on its skin with the legs parted, and keeps the shape of a small
 solid ornament, such as a heart over the nipple, that a larger breast would swallow.
+Version 1.27 refits boots and gloves that carry no body skin, read by the outfit's legs or top, keeps a shoe outside
+stockings that belong to those legs, and no longer lets the skin break a thin strap laid across it.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -89,8 +91,11 @@ The request is a JSON object; property names are case-insensitive.
   it. The hips the top was made on are read off that model's own body mesh; null reads them off the top's hem, which is
   a weaker reading. From 1.24 those legs are also refitted beside the top, and the top's cloth is kept outside theirs
   wherever the author had it outside, by up to 1 mm: a corset's hem over a waistband. The top's job takes that much longer.
-- `outfitTop` (1.16, an accessory only): full path of the chest model worn with it, as the game draws it, whose own body
-  mesh tells the chest size it was made on.
+  From 1.27 a shoe brings it too, without `targetLegs`: a boot with no body skin is read by those legs, and any shoe that
+  reaches the leg is kept outside them the same way, as a boot over the stockings of its outfit. An older Proteus refuses it.
+- `outfitTop` (1.16, an accessory; 1.27, a glove too): full path of the chest model worn with it, as the game draws it,
+  whose own body mesh tells the chest size it was made on. A glove uses it only when it carries no body skin. Before 1.27 a
+  glove that brings it is refused.
 
 An accessory (1.16, `slot` one of `_nek`, `_ear`, `_wrs`, `_rir`, `_ril`) names `targetSize` as a `_top` size, and
 `targetLegs` as a `_dwn` size when it brings `outfitLegs`. It needs `outfitTop` or `outfitLegs`, and no `sourceSize`.
@@ -124,6 +129,12 @@ through in spots too fine for the main press. Through a face with no edge over 1
 since deeper is another surface. Pressing it can uncover cloth sunk under the skin, which the main press then presses;
 the fine pass is kept only when skin past 0.5 mm shows no deeper, through no more faces, than before it. The message says how deep it went.
 
+From 1.27 the cloth is read too, every 4 mm across each face: the press reads skin at its vertices, and a strap 5 mm wide
+can cross a skin triangle 25 mm across that stands through it with every corner beside it, as the thigh did by 0.3-1.1 mm
+through "Dragon Princess"'s hip straps onto RueXB+. Where the author had the cloth over their own skin and it is up to
+2 mm under now, the triangle's corners go in together. An open skin edge and the skin by the nipples stay, and so does
+any place where pressing would sink other cloth deeper, as in a crease.
+
 From 1.10 a top can keep two overlapping torso meshes when one switch shows the full torso and another shows
 a cut torso alongside the cloth that covers its opening. The refit reshapes both meshes instead of filling the opening
 with the target body's skin. It measures nipple clearance with the cloth on and presses each torso only against
@@ -140,7 +151,7 @@ From 1.12, when a transfer folds the fabric, the refit tries smoothing the movem
 at two scales. It keeps the result with fewer folds and holds the seams next to other gear. During the press,
 neighbouring skin triangles share corrections to keep their original facing.
 
-The checks use the model at rest and, but for a top's `outfitLegs`, only the cloth and skin in that model. They cannot
+The checks use the model at rest and, but for a top's or shoe's `outfitLegs`, only the cloth and skin in that model. They cannot
 judge material transparency or how separately fitted pieces move together in a pose.
 
 A shoe or glove (1.6) keeps its foot or hand exactly as made, and only the leg or arm it reaches is refitted, as the
@@ -150,7 +161,9 @@ body's arm or leg ends and pulled a glove's wrist 10 mm off its kept hand. Its
 size is read off the leg's or arm's skin, else off how its cloth sits on the source body's legs or arms; sizes that
 differ only where it does not reach (legs parting above the knee, a body's arms alike at every chest size) take the
 closest, as a top's hem does. A piece that reaches no leg or arm (a plain shoe) is refused: it keeps its own shape and
-there is nothing to refit. The skin press runs on it too.
+there is nothing to refit. The skin press runs on it too. One with no body skin at all, such as a leather boot up to the
+thigh, is refused without `sourceSize` or the outfit's legs or top to read it by (1.27); its cloth must still lie along
+that leg or arm.
 
 A piece on an accessory slot (1.16) is refitted when it lies on the skin: authors put tattoos, body paint and decals on a
 ring or bracelet slot as a thin skinless shell over the body they made the outfit on, and a wider body's skin rises

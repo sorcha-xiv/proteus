@@ -21,7 +21,7 @@ namespace Proteus.Services;
 /// the original face for full skin variants to avoid turning a triangle over. A vertex sewn to
 /// the cloth stays put. At an open skin edge only a direct crossing moves the edge.
 /// </summary>
-internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinVariants? variants, SkinPress.Models models)
+internal sealed partial class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinVariants? variants, SkinPress.Models models)
 {
     /// <summary>The models one press parses, each once: a round's result is read to measure it and again as the next
     /// round's start, and the press reads its start and its end once more; parsing was most of what it allocated. Held
@@ -291,6 +291,22 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
         if (held > 0) log?.Invoke($"skin press: {held} skin vertices through the cloth stay, joined to cloth");
         Settle(press, groups, pinned);
         if (start != null) rim.UnionWith(pinned);
+        press = Eased(parts, press, groups, pinned, rim, start);
+
+        if (Written(model, parts, press, log) is not var (written, after, moved, worst)) return (null, before);
+        float left = Showing(after, fine, nipples, variants, dimpled);
+        log?.Invoke(fine
+            ? $"skin press ({(variants == null ? "fine" : "switched")}): {moved} skin vertices in by up to {worst * 1000:0.00} mm; skin through {before * 1000:0.00} -> {left * 1000:0.00} mm"
+            : $"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> {left * 1000:0.0} mm");
+        return (new Pressed(written, moved, worst, left), before);
+    }
+
+    /// <summary>A press eased into the skin around it (<see cref="SpreadPasses"/>); on a switched skin, from
+    /// <paramref name="start"/>, kept from turning a triangle over.</summary>
+    private static Vector3[] Eased(ModelParts parts, Vector3[] press, Dictionary<int, List<int>> groups, HashSet<int> pinned,
+                                   HashSet<int> rim, ModelParts? start = null)
+    {
+        int vc = press.Length;
         var neighbours = SkinNeighbours(parts, vc);
         for (int pass = 0; pass < SpreadPasses; pass++)
         {
@@ -317,7 +333,15 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
                 }
             Settle(press, groups, pinned);
         }
+        return press;
+    }
 
+    /// <summary>The model with its skin moved by a press, how many vertices moved and how far the deepest; null when none
+    /// did or it cannot be written.</summary>
+    private (byte[] Model, ModelParts Parts, int Moved, float Worst)? Written(byte[] model, ModelParts parts, Vector3[] press,
+                                                                              Action<string>? log)
+    {
+        int vc = press.Length;
         var delta = new Vec3[vc];
         int moved = 0;
         float worst = 0f;
@@ -328,7 +352,7 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
             worst = MathF.Max(worst, press[v].Length());
             moved++;
         }
-        if (moved == 0) return (null, before);
+        if (moved == 0) return null;
 
         byte[] written;
         try
@@ -338,14 +362,9 @@ internal sealed class SkinPress(IReadOnlySet<string>? hidden, BodyRetarget.SkinV
         catch (ModelAttributeWriter.ModelEditException ex)
         {
             log?.Invoke($"skin press: left as it was — {ex.Message}");
-            return (null, before);
+            return null;
         }
-        if (Read(written) is not { } after) return (null, before);
-        float left = Showing(after, fine, nipples, variants, dimpled);
-        log?.Invoke(fine
-            ? $"skin press ({(variants == null ? "fine" : "switched")}): {moved} skin vertices in by up to {worst * 1000:0.00} mm; skin through {before * 1000:0.00} -> {left * 1000:0.00} mm"
-            : $"skin press: {moved} skin vertices in by up to {worst * 1000:0.0} mm; skin through {before * 1000:0.0} -> {left * 1000:0.0} mm");
-        return (new Pressed(written, moved, worst, left), before);
+        return Read(written) is { } after ? (written, after, moved, worst) : null;
     }
 
     /// <summary>The skin the fine pass reads: its vertices, and by a located nipple the middles of its edges and faces too.
