@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using Proteus.Services;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Proteus.Tests;
+
+/// <summary>
+/// An outfit's shoes over its legs, as made, with only the legs refitted onto RueXB+ Gen A, and with both refitted: how far
+/// each shaft stands off the legs, and which of the legs' cloth faces sank under the skin the author had them over. <c>PROTEUS_OUTFIT_SHOES</c> and <c>PROTEUS_OUTFIT_LEGS</c> name the two models,
+/// <c>PROTEUS_CRUMPLE_SOURCE</c> the body mod they were made on. The models and a sheet from below are left in
+/// <c>PROTEUS_RENDERS</c>.
+/// </summary>
+[Trait("Speed", "Slow")]
+[Trait("Suite", "Diagnostic")]
+public class OutfitShoesLocalTests(ITestOutputHelper output)
+{
+    /// <summary>The height (m) a shaft is measured from.</summary>
+    private const float AboveKnee = 0.45f;
+
+    private static readonly ClothView.Camera[] Cameras =
+        [.. new[] { (0f, 0f), (0f, -50f), (45f, -50f), (90f, -30f), (180f, -50f), (-45f, -50f) }
+            .Select(a => new ClothView.Camera(new Vector3(0f, 0.72f, 0f), 0.2f, a.Item1, a.Item2))];
+
+    [LocalDataFact(RefitCorpus.RueXb, LocalData.UvMaps)]
+    public void Outfit_shoes()
+    {
+        string shoes = Named("PROTEUS_OUTFIT_SHOES"), legs = Named("PROTEUS_OUTFIT_LEGS");
+        string source = CrumpleStagesLocalTests.Source(), target = LocalData.Path(RefitCorpus.RueXb);
+        var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
+        var maps = new UVRemapService(NSubstitute.Substitute.For<Dalamud.Plugin.Services.IPluginLog>(), LocalData.Path(LocalData.UvMaps));
+        ModelParts? Fit(SingleRefit.Request request)
+        {
+            var outcome = SingleRefit.Run(request, maps, output.WriteLine);
+            output.WriteLine($"{request.Slot}: {outcome.Message}");
+            if (outcome.Model != null && ClothRender.Folder is { } folder)
+                File.WriteAllBytes(Path.Combine(folder, $"fit{request.Slot}.mdl"), outcome.Model);
+            return outcome.Model == null ? null : RefitCorpus.Read(outcome.Model);
+        }
+        var madeLegs = RefitCorpus.Read(File.ReadAllBytes(legs));
+        var madeShoes = RefitCorpus.Read(File.ReadAllBytes(shoes));
+        var fitLegs = Fit(new(legs, "_dwn", "0201", source, null, null, target, genA.Rel, null))!;
+        var fitShoes = Fit(new(shoes, "_sho", "0201", source, null, null, target, genA.Rel, null, OutfitLegs: legs));
+
+        var rows = new List<(string Name, ModelParts Shoes, ModelParts Legs)>
+            { ("author", madeShoes, madeLegs), ("shoes as made", madeShoes, fitLegs) };
+        if (fitShoes != null) rows.Add(("fit", fitShoes, fitLegs));
+        int width = ClothView.Size * Cameras.Length;
+        var rgb = ClothRender.Blank(width, ClothView.Size * rows.Count);
+        for (int row = 0; row < rows.Count; row++)
+        {
+            Shafts(rows[row].Name, madeShoes, rows[row].Shoes, rows[row].Legs);
+            var outfit = CrumpleStagesLocalTests.Merge(rows[row].Shoes, rows[row].Legs);
+            for (int c = 0; c < Cameras.Length; c++)
+                ClothRender.Paint(ClothView.Draw(outfit, Cameras[c]), new HashSet<int>(), rgb, width, c * ClothView.Size, row * ClothView.Size);
+        }
+        Sunk(madeLegs, fitLegs);
+        output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * rows.Count, "shoes") ?? "set PROTEUS_RENDERS");
+    }
+
+    /// <summary>How far the shoes' cloth stands off the legs, up each leg in 20 mm bands: in each of 24 directions round the
+    /// leg the nearest of the cloth, negative under the surface. Its middle and most are what shows as a gap from above or
+    /// below. The bands are the made shoes', so a band is the same cloth in every row.</summary>
+    private void Shafts(string name, ModelParts made, ModelParts shoes, ModelParts legs)
+    {
+        const float band = 0.02f;
+        const int around = 24;
+        (string Of, BodySurface Surface)[] beneath = [("skin", new(legs, BodySurface.CellFor(0.01f))),
+                                                      ("legs' cloth", BodySurface.OfCloth(legs, BodySurface.CellFor(0.01f)))];
+        var cloth = made.Parts.Where(FacePoke.IsCloth).SelectMany(p => p.Triangles).Distinct().Where(v => At(made, v).Y > AboveKnee);
+        foreach (var g in cloth.GroupBy(v => (Left: At(made, v).X > 0f, Band: (int)MathF.Floor(At(made, v).Y / band))).OrderBy(g => g.Key))
+        {
+            var axis = g.Aggregate(Vector3.Zero, (sum, v) => sum + At(shoes, v)) / g.Count();
+            foreach (var (of, surface) in beneath)
+            {
+                var near = new Dictionary<int, float>();
+                foreach (int v in g)
+                {
+                    var p = At(shoes, v);
+                    if (!surface.Nearest(p, 0.03f, out var hit)) continue;
+                    float gap = MathF.CopySign(hit.Distance, Vector3.Dot(p - hit.Point, hit.Normal)) * 1000f;
+                    int way = (int)((MathF.Atan2(p.Z - axis.Z, p.X - axis.X) / MathF.Tau + 1f) * around) % around;
+                    near[way] = MathF.Min(near.GetValueOrDefault(way, float.MaxValue), gap);
+                }
+                if (near.Count == 0) continue;
+                var gaps = near.Values.Order().ToList();
+                output.WriteLine($"{name}: {(g.Key.Left ? "left" : "right")} leg at y {g.Key.Band * band:F2}: {gaps[0]:F1} / {gaps[gaps.Count / 2]:F1} / {gaps[^1]:F1} mm "
+                                 + $"off the {of} (least, middle, most of {gaps.Count} directions)");
+            }
+        }
+    }
+
+    /// <summary>The legs' cloth faces with a point the author had over the skin and the refit has under it, by piece: a strap
+    /// is thin enough to break where only an edge of it sinks.</summary>
+    private void Sunk(ModelParts made, ModelParts fit)
+    {
+        BodySurface before = new(made, BodySurface.CellFor(0.01f)), after = new(fit, BodySurface.CellFor(0.01f));
+        static float? Over(BodySurface skin, ModelParts m, int[] corners, Vector3 at)
+        {
+            var p = At(m, corners[0]) * at.X + At(m, corners[1]) * at.Y + At(m, corners[2]) * at.Z;
+            return skin.Nearest(p, 0.02f, out var hit) ? Vector3.Dot(p - hit.Point, hit.Normal) * 1000f : null;
+        }
+        const int steps = 6;
+        var across = (from i in Enumerable.Range(0, steps + 1) from j in Enumerable.Range(0, steps + 1 - i)
+                      select new Vector3(i, j, steps - i - j) / steps).ToList();
+        // The refit replaces the skin meshes, so its cloth is matched by order, not by number.
+        var (cloth, fitted) = (made.Parts.Where(FacePoke.IsCloth).ToList(), fit.Parts.Where(FacePoke.IsCloth).ToList());
+        for (int p = 0; p < cloth.Count; p++)
+        {
+            var sunk = new List<(Vector3 At, float Was, float Is, float Share)>();
+            for (int t = 0; t + 2 < cloth[p].Triangles.Length; t += 3)
+            {
+                int[] a = cloth[p].Triangles[t..(t + 3)], b = fitted[p].Triangles[t..(t + 3)];
+                var under = across.Select(w => (Was: Over(before, made, a, w), Is: Over(after, fit, b, w)))
+                                  .Where(s => s.Was > 0.05f && s.Is < -0.05f).ToList();
+                if (under.Count > 0)
+                    sunk.Add(((At(fit, b[0]) + At(fit, b[1]) + At(fit, b[2])) / 3f, under.Average(s => s.Was!.Value),
+                              under.Min(s => s.Is!.Value), (float)under.Count / across.Count));
+            }
+            if (sunk.Count == 0) continue;
+            output.WriteLine($"legs cloth {cloth[p].Label} {cloth[p].Material}: {sunk.Count} of {cloth[p].Triangles.Length / 3} faces sank under the skin");
+            foreach (var g in sunk.GroupBy(s => (X: MathF.Round(s.At.X / 0.04f), Y: MathF.Round(s.At.Y / 0.04f))).OrderByDescending(g => g.Sum(s => s.Share)).Take(30))
+                output.WriteLine($"  {g.Count()} near ({g.Average(s => s.At.X):F3}, {g.Average(s => s.At.Y):F3}, {g.Average(s => s.At.Z):F3}): "
+                                 + $"{g.Average(s => s.Was):F2} mm over as made, down to {g.Min(s => s.Is):F2} mm now, {g.Average(s => s.Share):P0} of each");
+        }
+    }
+
+    private static Vector3 At(ModelParts m, int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
+
+    private static string Named(string variable)
+        => Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value ? value : throw new InvalidOperationException($"set {variable}");
+}
