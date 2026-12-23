@@ -53,11 +53,15 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
         foreach (var (name, bytes) in new[] { ("author", authorBytes), ("fit", outcome.Model!) })
             foreach (var p in RefitCorpus.Read(bytes).Parts)
                 output.WriteLine($"PART {name} {p.Label} island {p.Island} {p.Material}: {p.Triangles.Length / 3} faces, cloth {FacePoke.IsCloth(p)}, skin {SecondSkinWriter.IsBodySkinMaterial(p.Material)}");
-        Pieces(authorBytes, outcome.Model!);
+        Pieces(authorBytes, outcome.Model!, front: true);
+        Pieces(authorBytes, outcome.Model!, front: false);
         foreach (var p in CrotchRender.Poses.Where(p => p.Name is "stand" or "sit"))
         {
-            Hidden(authorBytes, p, "author");
-            Hidden(outcome.Model!, p, "fit");
+            foreach (var (yaw, side) in new[] { (0f, "front"), (180f, "back") })
+            {
+                Hidden(authorBytes, p, yaw, $"author {side}");
+                Hidden(outcome.Model!, p, yaw, $"fit {side}");
+            }
         }
         Shown(outcome.Model!, pose, "fit");
         Shown(authorBytes, pose, "author");
@@ -66,27 +70,28 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
             Surfaces(Path.Combine(target, onto.Rel), outcome.Model!, ta.Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
     }
 
-    /// <summary>By centimetre of height in the front view of a pose, within 5 cm of the middle: how many pixels show cloth,
+    /// <summary>By centimetre of height in the front or back view of a pose, within 5 cm of the middle: how many pixels show cloth,
     /// how many have cloth hidden behind skin, and how deep and on what skin.</summary>
-    private void Hidden(byte[] bytes, ThighPose.Pose pose, string name)
+    private void Hidden(byte[] bytes, ThighPose.Pose pose, float yaw, string name)
     {
         var model = RefitCorpus.Read(bytes);
         if (BodyRetarget.SwitchedSkin(model, "_dwn") is { } switched) model = BodyRetarget.Without(model, switched.Bare);
         var skin = ModelSkinReader.Read(bytes, null, null)!;
         if (BodyRetarget.FindCrotch([(model, skin)]) is not { } a) return;
-        var view = ClothView.Draw(ThighPose.Turn(model, skin, a, pose), new ClothView.Camera(a.At, 0.17f, 0f, -20f), clothBeneath: true);
+        var view = ClothView.Draw(ThighPose.Turn(model, skin, a, pose), new ClothView.Camera(a.At, 0.17f, yaw, -20f), clothBeneath: true);
         foreach (var row in Enumerable.Range(0, view.Id.Length).GroupBy(i => (int)MathF.Round((ClothView.Size / 2 - i / ClothView.Size) * 34f / ClothView.Size)).OrderByDescending(g => g.Key).Where(g => g.Key is > -9 and < 13))
         {
             var middle = row.Where(i => MathF.Abs(i % ClothView.Size - ClothView.Size / 2) * 0.34f / ClothView.Size < 0.05f).ToArray();
             int shows = middle.Count(i => view.Id[i] >= 0 && view.Cloth[view.Ids[view.Id[i]].Part]);
             var hid = middle.Where(i => view.Id[i] >= 0 && view.Skin[view.Ids[view.Id[i]].Part] && view.ClothId![i] >= 0).Select(i => (view.Depth[i] - view.ClothDepth![i]) * 1000).Order().ToArray();
-            if (shows + hid.Length > 0) output.WriteLine($"HIDDEN {name} {pose.Name} {row.Key,3} cm: shows {shows,4}, behind skin {hid.Length,4}{(hid.Length == 0 ? "" : $" by {hid[hid.Length / 10]:0.0}..{hid[hid.Length / 2]:0.0}..{hid[hid.Length * 9 / 10]:0.0} mm")}");
+            int bare = middle.Count(i => view.Id[i] >= 0 && view.Skin[view.Ids[view.Id[i]].Part]) - hid.Length;
+            if (shows + hid.Length > 0) output.WriteLine($"HIDDEN {name} {pose.Name} {row.Key,3} cm: shows {shows,4}, bare skin {bare,4}, behind skin {hid.Length,4}{(hid.Length == 0 ? "" : $" by {hid[hid.Length / 10]:0.0}..{hid[hid.Length / 2]:0.0}..{hid[hid.Length * 9 / 10]:0.0} mm")}");
         }
     }
 
-    /// <summary>Each connected piece of cloth over the front of the crotch, as made and as fitted: how wide it is by
+    /// <summary>Each connected piece of cloth before or behind the crotch, as made and as fitted: how wide it is by
     /// height as made, and how far it stands off the crotch.</summary>
-    private void Pieces(byte[] author, byte[] fit)
+    private void Pieces(byte[] author, byte[] fit, bool front)
     {
         ModelParts[] both = [RefitCorpus.Read(author), RefitCorpus.Read(fit)];
         var parts = both.Select(m => m.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p)).ToArray()).ToArray();
@@ -104,9 +109,9 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
             for (int t = 0; t + 2 < ta.Length; t += 3) { parent[Root(ta[t + 1])] = Root(ta[t]); parent[Root(ta[t + 2])] = Root(ta[t]); }
             foreach (var piece in pair.Keys.GroupBy(Root).Where(g => g.Count() > 20))
             {
-                var near = piece.Where(v => ClothView.At(both[0], v) is var q && q.Z > a.At.Z && MathF.Abs(q.X - a.MidX) < 0.09f && MathF.Abs(q.Y - a.Y) < 0.1f).ToArray();
+                var near = piece.Where(v => ClothView.At(both[0], v) is var q && q.Z > a.At.Z == front && MathF.Abs(q.X - a.MidX) < 0.09f && q.Y - a.Y is > -0.1f and < 0.25f).ToArray();
                 if (near.Length < 10) continue;
-                output.WriteLine($"PIECE {parts[0][p].Material} {piece.Count()} pts, {near.Length} in front");
+                output.WriteLine($"PIECE {parts[0][p].Material} {piece.Count()} pts, {near.Length} {(front ? "in front" : "behind")}");
                 foreach (var row in near.GroupBy(v => (int)MathF.Round((ClothView.At(both[0], v).Y - a.Y) * 100f)).OrderByDescending(g => g.Key))
                 {
                     string Of(ModelParts m, float midX, Vector3 at, Func<int, int> of)
