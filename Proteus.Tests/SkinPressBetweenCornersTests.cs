@@ -41,13 +41,25 @@ public class SkinPressBetweenCornersTests
     public void Cloth_its_author_had_under_the_skin_stays_there()
         => Assert.Null(SkinPress.BetweenCorners(Garment(Raised, strap: 0.0005f), Read(Garment(0f, strap: -0.0005f))));
 
+    [Theory]
+    [InlineData(1u, 2u, true)]    // stockings drawn instead of the bare leg, as "Cowkini"'s are
+    [InlineData(1u, 0u, false)]   // skin drawn whether the cloth is or not
+    [InlineData(1u, 1u, false)]   // skin drawn with it
+    public void Cloth_level_with_skin_drawn_instead_of_it_goes_back_over(uint cloth, uint skin, bool pressed)
+    {
+        var after = SkinPress.BetweenCorners(Garment(Raised, strap: 0f), Read(Garment(0f, strap: 0f, masks: (cloth, skin))));
+        Assert.Equal(pressed, after != null);
+        if (after != null) Assert.True(StrapHeight(Read(after)) > 0f);
+    }
+
     [Fact]
     public void An_open_skin_edge_stays()
         => Assert.Null(SkinPress.BetweenCorners(Garment(Raised, strap: 0.0005f, row: 0), Read(Garment(0f, strap: 0.0005f, row: 0))));
 
     /// <param name="row">The row of skin points the strap crosses and whose middle two the body raises; the first is the
     /// plate's open edge.</param>
-    private static byte[] Garment(float raised, float strap, int row = N / 2)
+    /// <param name="masks">The strap's and the skin's attributes, two custom switches.</param>
+    private static byte[] Garment(float raised, float strap, int row = N / 2, (uint Cloth, uint Skin) masks = default)
     {
         var skin = new List<Vector3>();
         var tris = new List<int>();
@@ -62,7 +74,8 @@ public class SkinPressBetweenCornersTests
             }
         float x = 1.5f * Step, y = row * Step;
         List<Vector3> band = [new(x - 0.002f, y, strap), new(x + 0.002f, y, strap), new(x + 0.002f, y + 0.003f, strap), new(x - 0.002f, y + 0.003f, strap)];
-        return SyntheticModel.BuildSurface([], Mesh(SyntheticChest.Skin, skin, tris), Mesh(Cloth, band, [0, 1, 2, 0, 2, 3]));
+        return SyntheticModel.BuildSurface(masks == default ? [] : ["atrx_stockings", "atrx_legs"],
+            Mesh(SyntheticChest.Skin, skin, tris, masks.Skin), Mesh(Cloth, band, [0, 1, 2, 0, 2, 3], masks.Cloth));
     }
 
     /// <summary>The least the strap's points stand over the skin.</summary>
@@ -77,9 +90,9 @@ public class SkinPressBetweenCornersTests
         });
     }
 
-    private static SyntheticModel.SurfaceMesh Mesh(string material, List<Vector3> pos, List<int> tris)
+    private static SyntheticModel.SurfaceMesh Mesh(string material, List<Vector3> pos, List<int> tris, uint mask = 0u)
         => new(material, [.. pos], [.. pos.Select(_ => Vector3.UnitZ)], [.. pos.Select(p => new Vector2(p.X, p.Y))],
-               new (string, float)[]?[pos.Count], [(0u, tris.ToArray())]);
+               new (string, float)[]?[pos.Count], [(mask, tris.ToArray())]);
 
     private static ModelParts Read(byte[] model) => ModelPartReader.Read(model)!;
 
