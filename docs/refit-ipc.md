@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 27)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 28)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -43,6 +43,7 @@ was made on, keeps a crotch panel rigged to the hips on its skin with the legs p
 solid ornament, such as a heart over the nipple, that a larger breast would swallow.
 Version 1.27 refits boots and gloves that carry no body skin, read by the outfit's legs or top, keeps a shoe outside
 stockings that belong to those legs, and no longer lets the skin break a thin strap laid across it.
+Version 1.28 keeps stockings on the leg: cloth laid on it below the crotch is no longer lifted off a rounder leg.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -134,6 +135,10 @@ can cross a skin triangle 25 mm across that stands through it with every corner 
 through "Dragon Princess"'s hip straps onto RueXB+. Where the author had the cloth over their own skin and it is up to
 2 mm under now, the triangle's corners go in together. An open skin edge and the skin by the nipples stay, and so does
 any place where pressing would sink other cloth deeper, as in a crease.
+
+From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
+the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s
+stockings, 0.3 mm off the leg at the hem as made, stood up to 5.3 mm off RueXB+'s there, a gap seen from below.
 
 From 1.10 a top can keep two overlapping torso meshes when one switch shows the full torso and another shows
 a cut torso alongside the cloth that covers its opening. The refit reshapes both meshes instead of filling the opening

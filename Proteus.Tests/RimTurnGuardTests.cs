@@ -122,4 +122,14 @@ public class RimTurnGuardTests
         BodyRetarget.LiftRims(sets, drawn, delta, stay);
         Assert.Equal(0, BodyRetarget.FoldedTriangles(sets, delta));
     }
+
+    [Fact]
+    public void The_rim_lift_leaves_a_hem_it_is_told_to()
+    {
+        var (sets, delta, stay) = Strip();
+        var before = (Vec3[])delta.Clone();
+
+        Assert.Equal(0, BodyRetarget.LiftRims(sets, Drawn(), delta, stay, (_, _, _) => true));
+        Assert.Equal(before, delta);
+    }
 }

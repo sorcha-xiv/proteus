@@ -1088,8 +1088,8 @@ internal static partial class BodyRetarget
     /// <see cref="RefitIpcNippleMargin"/>, 0 for every other refit.</param>
     /// <param name="variants">A garment's paired skin options to keep together through the transfer.</param>
     /// <param name="pressesSkin">The caller presses the swapped skin under whatever cloth it still comes through
-    /// (<see cref="SkinPress"/>), so on a top <see cref="ClearFaces"/> leaves the fine faces over that skin to it: the
-    /// refit IPC.</param>
+    /// (<see cref="SkinPress"/>), so <see cref="ClearFaces"/> leaves a top's fine faces over that skin to it, and legs'
+    /// faces laid on the skin: the refit IPC.</param>
     public static Planned Plan(ModelParts garment, byte[] garmentBytes, IReadOnlyList<SlotPair> pairs,
                                string? garmentSlot = null, bool pushOut = true, IReadOnlySet<int>? held = null,
                                bool replaceSkin = false, bool acrossBodies = false, bool clearBody = false,
@@ -1513,14 +1513,16 @@ internal static partial class BodyRetarget
             Relax(sets, nodeDelta, SignedOff(drawn), stay, layers, GuardsRelax(relaxSinkGuard, clearBody, pairs) ? faceCheck : null);
         Stage("relax");
 
+        // Only skin the swap draws can be pressed: the other slots' lies beneath the garment as it is. On legs only
+        // cloth laid on them, below the crotch: nearer it the lift is what covers the thighs once they spread.
+        var pressed = !pressesSkin || !ownSlotSwapped || Tuned.NoFaceLeave ? null
+            : garmentSlot == "_top" ? OwnSkinTest(pairs, garmentSlot)
+            : garmentSlot == "_dwn" ? LegTest(pairs, garmentSlot) : null;
+
         int kneeMoved = 0;
         float kneeWorst = 0f;
         if (faceCheck != null && pushedBy != null && !Tuned.NoFaceSettle)
         {
-            // Only skin the swap draws can be pressed: the other slots' lies beneath the garment as it is. Tops only: on
-            // legs the lift is what keeps the cloth over the thighs once they spread.
-            var pressed = pressesSkin && ownSlotSwapped && garmentSlot == "_top" && !Tuned.NoFaceLeave
-                ? OwnSkinTest(pairs, garmentSlot) : null;
             // The underside of the breast first, every layer together; then whatever face is still through.
             // Tops only: on legs, skin facing down and forward is the crease under the belly, not a breast. A garment
             // over the chest worn in another slot — a jacket on a necklace — is one too (chestSlot).
@@ -1536,7 +1538,7 @@ internal static partial class BodyRetarget
                 var isHip = HipTest(pairs);
                 pushed += LiftUnderbust(faceCheck, drawn, nodeDelta, pushedBy, ref worstPush, stay, isBreast, isHip);
             }
-            pushed += ClearFaces(faceCheck, nodeDelta, pushedBy, ref worstPush, stay, pressed);
+            pushed += ClearFaces(faceCheck, nodeDelta, pushedBy, ref worstPush, stay, pressed, garmentSlot == "_dwn");
         }
         Stage("face-settle");
 
@@ -1554,7 +1556,11 @@ internal static partial class BodyRetarget
         // A hem lying on the skin whose edges the new, rounder body comes up through between its corners — see LiftRims.
         // Only with the skin swapped: then the body's own skin is drawn under the rim, where the author's sculpted skin
         // is not, and that is the case it was measured on (the Pioneer's Bottoms onto Neolithe).
-        if (drawn != null && slotSwapped && !Tuned.NoRimLift) pushed += LiftRims(sets, drawn, nodeDelta, stay);
+        if (drawn != null && slotSwapped && !Tuned.NoRimLift)
+            pushed += LiftRims(sets, drawn, nodeDelta, stay, garmentSlot == "_dwn" && pressed != null && faceCheck != null
+                ? (a, b, c) => faceCheck.LaidClose(a, b, c)
+                               && pressed((Placed(sets, nodeDelta, a) + Placed(sets, nodeDelta, b) + Placed(sets, nodeDelta, c)) / 3f)
+                : null);
         Stage("rim-lift");
 
         // The cloth the passes above carried further off the new chest than its author put it, back toward the author's

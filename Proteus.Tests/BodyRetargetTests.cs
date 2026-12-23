@@ -940,7 +940,7 @@ public partial class BodyRetargetTests
     /// garment where it was authored, over <paramref name="source"/> then <paramref name="target"/>.
     /// </summary>
     private static (BodyRetarget.FaceCheck Check, SecondSkinWriter.Vec3[] Delta, BodyRetarget.Sets Sets) FaceSetup(
-        ModelParts garment, ModelParts source, ModelParts target)
+        ModelParts garment, ModelParts source, ModelParts target, float off = float.MaxValue)
     {
         Assert.True(IdentityCorrespondence.TryBuild(source, target, "chest", out var built, out string refusal), refusal);
         BodyRetarget.SlotPair[] pairs = [new("_top", built!, target)];
@@ -948,7 +948,7 @@ public partial class BodyRetargetTests
         var before = BodyRetarget.TargetBody.Build(pairs, null, null, before: true);
         var after = BodyRetarget.TargetBody.Build(pairs, null, null, before: false);
         var authored = new float[sets.NodeCount];
-        Array.Fill(authored, float.MaxValue);
+        Array.Fill(authored, off);
         var check = new BodyRetarget.FaceCheck(sets, sets.ClothNodes, before, after, authored, clearBody: false);
         return (check, new SecondSkinWriter.Vec3[sets.NodeCount], sets);
     }
@@ -1073,6 +1073,25 @@ public partial class BodyRetargetTests
         Assert.Equal(3, Push(null));
         Assert.Equal(3, Push(_ => false));
         Assert.Equal(pushed ? 3 : 0, Push(_ => true));
+    }
+
+    [Theory]
+    [InlineData(0.0005f, 0)] // A stocking, however coarse.
+    [InlineData(-0.0005f, 0)] // The same, a hair inside between the author's own corners.
+    [InlineData(0.004f, 3)]  // Loose cloth clears the skin itself.
+    public void Clearing_faces_leaves_close_cloth_over_a_leg_that_is_pressed(float off, int pushed)
+    {
+        var garment = Sheet(new(-0.15f, -0.15f, SheetZ), new(0.15f, -0.15f, SheetZ), new(0f, 0.15f, SheetZ));
+        int Push(System.Func<Vector3, bool>? pressed)
+        {
+            var (check, delta, sets) = FaceSetup(garment, Cube(0.20f, SkinMaterial), Bumped(SagBump), off);
+            float worst = 0f;
+            return BodyRetarget.ClearFaces(check, delta, new float[sets.NodeCount], ref worst, pressed: pressed, close: true);
+        }
+
+        Assert.Equal(3, Push(null));
+        Assert.Equal(3, Push(_ => false));
+        Assert.Equal(pushed, Push(_ => true));
     }
 
     [Fact]

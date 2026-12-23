@@ -58,6 +58,7 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
         if (fitShoes != null) rows.Add(("fit", fitShoes, fitLegs));
         foreach (var (name, over, under) in rows) Shafts(name, madeShoes, over, under);
         Sunk(madeLegs, fitLegs);
+        Laid(madeLegs, fitLegs);
         Sheet([.. rows.Select(r => CrumpleStagesLocalTests.Merge(r.Shoes, r.Legs))], Cameras, "shoes");
         var unpressed = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoPressBetweenCorners: true),
                                                 () => SingleRefit.Run(new(legs, "_dwn", "0201", source, null, null, target, genA.Rel, null), maps));
@@ -104,6 +105,26 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
                 output.WriteLine($"{name}: {(g.Key.Left ? "left" : "right")} leg at y {g.Key.Band * band:F2}: {gaps[0]:F1} / {gaps[gaps.Count / 2]:F1} / {gaps[^1]:F1} mm "
                                  + $"off the {of} (least, middle, most of {gaps.Count} directions)");
             }
+        }
+    }
+
+    /// <summary>How far the legs' cloth its author laid on the skin, a stocking, stands off it as refitted, up the legs in
+    /// 20 mm bands: what shows as a gap at a hem.</summary>
+    private void Laid(ModelParts made, ModelParts fit)
+    {
+        const float band = 0.02f;
+        BodySurface before = new(made, BodySurface.CellFor(0.01f)), after = new(fit, BodySurface.CellFor(0.01f));
+        static float? Off(BodySurface skin, Vector3 p)
+            => skin.Nearest(p, 0.03f, out var hit) ? Vector3.Dot(p - hit.Point, hit.Normal) : null;
+        var points = made.Parts.Where(FacePoke.IsCloth).Zip(fit.Parts.Where(FacePoke.IsCloth))
+                         .SelectMany(p => p.First.Triangles.Zip(p.Second.Triangles)).Distinct()
+                         .Select(v => (At(made, v.First).Y, Was: Off(before, At(made, v.First)), Is: Off(after, At(fit, v.Second))))
+                         .Where(p => p.Was is >= 0f and <= BodyRetarget.CloseLaid && p.Is != null);
+        foreach (var g in points.GroupBy(p => (int)MathF.Floor(p.Y / band)).OrderBy(g => g.Key))
+        {
+            var now = g.Select(p => p.Is!.Value * 1000f).Order().ToList();
+            output.WriteLine($"laid on the legs at y {g.Key * band:F2}: {now[0]:F1} / {now[now.Count / 2]:F1} / {now[now.Count * 9 / 10]:F1} / {now[^1]:F1} mm "
+                             + $"off the skin (least, middle, 90%, most of {now.Count}), {g.Average(p => p.Was!.Value) * 1000f:F1} as made");
         }
     }
 
