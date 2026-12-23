@@ -75,9 +75,9 @@ public class ClothRenderTests
     [Fact]
     public void Inspection_shows_depth_only_where_skin_breaks_through()
     {
-        static byte[] Centre(float z)
+        static byte[] Centre(float z, string material = ClothMaterial)
         {
-            var view = ClothView.Draw(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.02f, z, true)),
+            var view = ClothView.Draw(Squares((material, 0.05f, 0f, true), (SkinMaterial, 0.02f, z, true)),
                                       Front, clothBeneath: true);
             const int size = ClothView.Size, pixel = (size / 2 * size + size / 2) * 3;
             var rgb = ClothRender.Blank(size, size);
@@ -85,6 +85,7 @@ public class ClothRenderTests
             return rgb[pixel..(pixel + 3)];
         }
         Assert.Equal(new byte[] { 70, 105, 215 }, Centre(-0.002f));
+        Assert.Equal(new byte[] { 215, 160, 70 }, Centre(-0.002f, "/mt_c0201b0001_bibopube.mtrl"));
         Assert.Equal(new byte[] { 190, 195, 200 }, Centre(0.02f));
         var shallow = Centre(0.002f);
         var deep = Centre(0.008f);
