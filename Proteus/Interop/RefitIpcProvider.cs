@@ -143,7 +143,8 @@ public sealed class RefitIpcProvider : IDisposable
     /// (<see cref="BodyRetarget.CloseTuckedEdges"/>), so a bodice sewn behind its trim no longer opens beside it.
     /// Version 1.26 draws the new body's skin on to its own waist, neck or wrists where the author's ran to theirs
     /// (<see cref="BodyRetarget.GrowToBodyEnd"/>), so a body parted lower no longer leaves a gap there, and lets a gusset
-    /// rigged to the hips like the skin under it follow that skin (<see cref="BodyRetarget.FollowSkinBetweenLegs"/>).
+    /// rigged to the hips like the skin under it follow that skin (<see cref="BodyRetarget.FollowSkinBetweenLegs"/>). It
+    /// also keeps the shape of a small solid ornament the new body would swallow (<see cref="BodyRetarget.LiftBuried"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
     private static (int, int) ApiVersion() => (1, 26);

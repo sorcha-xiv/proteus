@@ -39,7 +39,8 @@ rounder body left specks of it out in the open.
 Version 1.25 keeps an open edge laid against its own piece with it, such as a bodice sewn behind its trim, so no slit
 of skin opens beside it.
 Version 1.26 leaves no gap at the waist when the new body's chest and legs meet lower than those of the body the garment
-was made on, and keeps a crotch panel rigged to the hips on its skin with the legs parted.
+was made on, keeps a crotch panel rigged to the hips on its skin with the legs parted, and keeps the shape of a small
+solid ornament, such as a heart over the nipple, that a larger breast would swallow.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
