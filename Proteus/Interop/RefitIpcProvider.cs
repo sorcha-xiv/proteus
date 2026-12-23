@@ -148,9 +148,10 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.27 reads a shoe or glove with no body skin by the outfit's legs or top
     /// (<see cref="SingleRefit.Request.OutfitLegs"/>, <see cref="SingleRefit.Request.OutfitTop"/>), keeps a shoe outside those
     /// legs, and presses skin standing through a strap between its own corners (<see cref="SkinPress.BetweenCorners"/>).
+    /// Version 1.28 leaves cloth laid on the legs, as a stocking, on them (<see cref="BodyRetarget.LegTest"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 27);
+    private static (int, int) ApiVersion() => (1, 28);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

@@ -133,7 +133,8 @@ internal static partial class BodyRetarget
     /// <param name="NoCopyAtSkin">Read the new body at the cloth itself for cloth rigged as its own skin, as refit IPC 1.19
     /// and before did (see <see cref="OwnSkinNow"/>).</param>
     /// <param name="NoFaceLeave">Clear a top's fine cloth faces over the new skin even where it is pressed under them
-    /// afterwards, as refit IPC 1.21 and before did (see <see cref="ClearFaces"/>).</param>
+    /// afterwards, as refit IPC 1.21 and before did, and legs' cloth laid on the skin, as 1.27 and before did (see
+    /// <see cref="ClearFaces"/>).</param>
     /// <param name="NoFollowSkinBetweenLegs">Keep cloth between the legs off them when its author did, whatever its skin
     /// does on the new body, as refit IPC 1.25 and before did (see <see cref="FollowSkinBetweenLegs"/>).</param>
     /// <param name="NoBodyEnds">Cut the new body's skin at the author's edge even where that is their body's own end, as
