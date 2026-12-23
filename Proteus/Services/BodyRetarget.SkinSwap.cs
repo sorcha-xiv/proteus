@@ -750,9 +750,13 @@ internal static partial class BodyRetarget
     /// <see cref="CutSagMax"/> holds elsewhere: nothing else of the body lies near.</summary>
     private const float OpenHoleOff = 0.025f;
 
-    /// <summary>How far before the author's skin the body may stand in a hole of <see cref="SealedHoles"/> with no cloth near
-    /// any of it (35 mm): RueXB+ Puffy+Buff's nipples stand 25.3 mm out of LaRue Omoi's.</summary>
+    /// <summary>How far before the author's skin the body may stand in a hole of <see cref="SealedHoles"/> with no cloth for
+    /// any of it to come through (35 mm): RueXB+ Puffy+Buff's nipples stand 25.3 mm out of LaRue Omoi's.</summary>
     private const float BareHoleOff = 0.035f;
+
+    /// <summary>How near before the body cloth must lie to hide skin that stands through more cloth behind it (5 mm; see
+    /// <see cref="SealedHoles"/>).</summary>
+    private const float BareCovered = 0.005f;
 
     /// <summary>How far behind the cloth <see cref="SealedHoles"/> lays skin that laid flat came through it (0.5 mm).</summary>
     private const float SealedClear = 0.0005f;
@@ -776,9 +780,10 @@ internal static partial class BodyRetarget
     /// than that for its size, stays cut. With <paramref name="allCloth"/> a hole all of which lies behind the author's
     /// skin is drawn as the body stands too, up to <see cref="OpenHoleOff"/> and with cloth near or not, since skin behind
     /// theirs comes through nothing: over the cups of "Cultist - Rising Star" (Large) the laid skin spans 4-14 mm before RueXB+ Puffy's breasts, a patch 80 mm wide.
-    /// So is one before it, up to <see cref="BareHoleOff"/>, detail and all, with no cloth near any of it to come through:
+    /// So is one before it, up to <see cref="BareHoleOff"/>, detail and all, where none of it comes through cloth:
     /// "Exposed Bikini" leaves the breasts bare, and RueXB+ Puffy's nipples and the skin under them stand 4-24 mm out of the
-    /// skin it was made on.
+    /// skin it was made on. Cloth lying over the hole is no reason to leave it: "Dragon Princess" runs a strap over one end of
+    /// the crease under each breast, where RueXB+ Puffy+Buff's hang 4-7 mm lower than Eve's, and the sky showed beside it.
     /// <para/>
     /// Drawn as it stood, the nipple would come through the cloth by more than the press can take in without folding it,
     /// so the patch and the skin around it the author's skin does not draw are laid flat into <paramref name="laid"/>:
@@ -868,7 +873,7 @@ internal static partial class BodyRetarget
             up = Vector3.Normalize(up);
             int crowded = ring.Count(k => cloth.Crowds(At(parts, members[k][0]), up, NippleCoverReach, NippleCoverBehind));
             bool flat = crowded == ring.Count && reach <= SealedHoleRadius;
-            if (!flat && (crowded == 0 && (open || bare) || behind)) sealedTris.AddRange(tris);
+            if (!flat && (crowded == 0 && open || bare || behind)) sealedTris.AddRange(tris);
             if (!flat) continue;
 
             // Gauss-Seidel toward each neighbour ring's middle, the drawn ring held.
@@ -919,16 +924,28 @@ internal static partial class BodyRetarget
 
         // In front of the author's skin, no further than its chord could sag there.
         bool StandsOver(Vector3 p) => drawn.Nearest(p, OpenHoleOff, out var hit) && ChordUnder(drawn, hit, edges) is float chord
-                                      && hit.Distance <= CutSagShare * chord && Vector3.Dot(p - hit.Point, hit.Normal) > 0f;
+                                      && hit.Distance <= CutSagShare * chord && Vector3.Dot(p - hit.Point, Facing(hit)) > 0f;
 
         // Behind the author's skin where that skin runs on, however far within the same reach.
-        bool StandsBehind(Vector3 p) => ByWholeSkin(p, OpenHoleOff, out var hit) && Vector3.Dot(p - hit.Point, hit.Normal) < 0f;
+        bool StandsBehind(Vector3 p) => ByWholeSkin(p, OpenHoleOff, out var hit) && Vector3.Dot(p - hit.Point, Facing(hit)) < 0f;
 
         // Cloth is looked for from the author's skin outwards, not only round the body: a body far before that skin stands
         // through cloth laid on it, further behind the body than cloth crowding it lies.
         bool Bare(Vector3 p, Vector3 normal)
-            => ByWholeSkin(p, BareHoleOff, out var hit) && !allCloth!.Crowds(p, normal, NippleCoverReach, hit.Distance + NippleCoverBehind)
-               && !allCloth.Crowds(p, hit.Normal, NippleCoverReach, hit.Distance + NippleCoverBehind);
+            => ByWholeSkin(p, BareHoleOff, out var hit) && !ComesThrough(p, normal, hit.Distance) && !ComesThrough(p, Facing(hit), hit.Distance);
+
+        // Cloth just before the body covers it, whatever lies behind: a strap's two sides, one a little through the skin.
+        bool ComesThrough(Vector3 p, Vector3 way, float off)
+            => allCloth!.Crowds(p, way, 0f, off + NippleCoverBehind) && !allCloth.Crowds(p, way, BareCovered, 0f);
+
+        // The way the author's skin faces as laid, by its triangle: its vertices keep the normals it was made with, and
+        // under a breast that hangs lower than theirs those still face the front where the laid skin faces down.
+        Vector3 Facing(BodySurface.Hit hit)
+        {
+            var a = drawn.PositionOf(hit.A);
+            var face = Vector3.Cross(drawn.PositionOf(hit.B) - a, drawn.PositionOf(hit.C) - a);
+            return face.LengthSquared() > 1e-18f ? Vector3.Normalize(face) : hit.Normal;
+        }
 
         // By the author's skin where no edge of it lies near: they drew it on there.
         bool ByWholeSkin(Vector3 p, float reach, out BodySurface.Hit hit)

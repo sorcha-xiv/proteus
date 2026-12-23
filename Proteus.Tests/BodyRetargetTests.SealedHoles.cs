@@ -23,8 +23,9 @@ public partial class BodyRetargetTests
     /// <param name="hole">The author deleted the skin over rows 7-10, columns 2-6: right over the bump.</param>
     /// <param name="coarse">The skin is two triangles, 120 mm across, instead.</param>
     /// <param name="switched">The cloth is a part the wearer's settings may hide.</param>
+    /// <param name="facing">The way the skin's vertices say it faces; +Z, the way it does, by default.</param>
     private static byte[] BraOverFlatSkin(bool hole = false, int clothFrom = 2, int clothTo = Rows - 1, float clothZ = 0.01f,
-                                          bool coarse = false, bool switched = false)
+                                          bool coarse = false, bool switched = false, Vector3? facing = null)
     {
         int[] cols = coarse ? [0, 8] : [0, 2, 4, 6, 8];
         int[] rows = coarse ? [4, 13] : [4, 7, 10, 13];
@@ -37,7 +38,7 @@ public partial class BodyRetargetTests
                 int a = j * cols.Length + k, b = a + 1, d = a + cols.Length, e = d + 1;
                 tris.AddRange([a, b, e, a, e, d]);
             }
-        var skin = new SyntheticModel.SurfaceMesh(Skin, [.. pos], [.. pos.Select(_ => Vector3.UnitZ)],
+        var skin = new SyntheticModel.SurfaceMesh(Skin, [.. pos], [.. pos.Select(_ => facing ?? Vector3.UnitZ)],
                                                   [.. pos.Select(_ => Vector2.Zero)],
                                                   [.. pos.Select(_ => ((string, float)[]?)[("j_sebo_c", 1f)])],
                                                   [(0u, [.. tris])]);
@@ -193,6 +194,26 @@ public partial class BodyRetargetTests
         Assert.False(DrawsDip(SwapNipple(garment).Model), "the bump was not cut: the test checks nothing");
         Assert.Equal(drawn, DrawsDip(now.Model));
         if (drawn) Assert.Equal(0.016f, DrawnSkin(now.Model).Proudest, 4);   // nothing laid flat
+    }
+
+    [Fact]
+    public void Bare_skin_with_a_strap_just_before_part_of_it_is_drawn_as_it_stands()
+    {
+        // Cloth 2 mm before the bump's lower half: it covers the skin it lies over, so none of the bump comes through it.
+        var garment = BraOverFlatSkin(clothFrom: 0, clothTo: 8, clothZ: 0.018f);
+        var now = SwapNipple(garment, drawUncut: true);
+        Assert.False(DrawsDip(SwapNipple(garment).Model), "the bump was not cut: the test checks nothing");
+        Assert.True(DrawsDip(now.Model));
+        Assert.Equal(0.016f, DrawnSkin(now.Model).Proudest, 4);   // nothing laid flat
+    }
+
+    [Fact]
+    public void Which_side_of_the_authors_skin_the_body_stands_is_read_from_its_triangles()
+    {
+        // Skin laid under a lower breast keeps normals that no longer face the way it does: here they lean 100 degrees off.
+        var garment = BraOverFlatSkin(clothFrom: 0, clothTo: 3, facing: new Vector3(0f, 0.985f, -0.174f));
+        Assert.False(DrawsDip(SwapNipple(garment, proud: -0.016f).Model), "the dip was not cut: the test checks nothing");
+        Assert.True(DrawsDip(SwapNipple(garment, proud: -0.016f, drawUncut: true).Model));
     }
 
     [Fact]
