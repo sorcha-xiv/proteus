@@ -155,6 +155,9 @@ internal static partial class BodyRetarget
     /// <param name="genitalSwitches">By slot, the garment's own penis switch sets (see <see cref="Bulge.GenitalSwitches"/>):
     /// that slot's new genitals, and the piercings on them, are written once per set, each copy tagged so. Null for none.</param>
     /// <param name="switchLog">Where a slot whose switches could not be written says why.</param>
+    /// <param name="made">The garment as its author made it, which <paramref name="garment"/> is vertex for vertex: where
+    /// its skin runs to its own body's end, the new body's is drawn to its (see <see cref="GrowToBodyEnd"/>). Null cuts at
+    /// the author's edge everywhere.</param>
     /// <returns>The rebuilt model, or null when there was nothing to change.</returns>
     internal static byte[]? Rebuild(byte[] garment, IReadOnlyList<SlotPair> pairs, bool swapSkin, WeightPlan? weights,
                                     out SwapReport report, bool cutHidden = true, bool acrossBodies = false,
@@ -164,7 +167,7 @@ internal static partial class BodyRetarget
                                     IReadOnlySet<string>? swappedSkinTags = null,
                                     Dictionary<string, int>? addedBySlot = null, bool carryPubes = false,
                                     IReadOnlyDictionary<string, IReadOnlyList<IReadOnlySet<string>>>? genitalSwitches = null,
-                                    Action<string>? switchLog = null)
+                                    Action<string>? switchLog = null, ModelParts? made = null)
     {
         report = default;
         var swappable = swapSkin ? pairs.Where(p => p.Swaps).ToList() : [];
@@ -304,6 +307,7 @@ internal static partial class BodyRetarget
         var drawn = anyCut ? new BodySurface(model, BodySurface.CellFor(MeanEdgeOf(model))) : null;
         var drawnEdges = anyCut ? SkinEdges.Of(model) : null;
         var cloth = new ClothCrossings(model);
+        if (Tuned.NoBodyEnds || made?.Positions.Length != model.Positions.Length) made = null;
         var cuts = new Dictionary<int, Dictionary<int, HashSet<ushort>>?>();
         // The author's own cut, where the tuck added to it: what the new body's nails and piercings are judged on.
         var authorCuts = new Dictionary<int, Dictionary<int, HashSet<ushort>>?>();
@@ -328,7 +332,9 @@ internal static partial class BodyRetarget
                                                                       out authorCut, out tuckUnread, out opened,
                                                                       out seenInto, out spanned, seeInside,
                                                                       smallclothes: swappable[s].Smallclothes != null,
-                                                                      openSkin: open);
+                                                                      openSkin: open,
+                                                                      ends: made == null ? null
+                                                                          : BodyEnds.Of(made, drawnEdges!, swappable[s]));
             authorCuts[s] = authorCut ?? cuts[s];
             bodyOf[s] = pulled ?? swappable[s].TargetModel!;
             addedBy[s] = cuts[s] == null ? SkinTriangles(swappable[s].Target) : these;
@@ -570,6 +576,8 @@ internal static partial class BodyRetarget
     /// <see cref="GrowSpannedOpenSkin"/>): a slot the garment only reaches onto. Never with <paramref name="tuck"/>.</param>
     /// <param name="spanned">Triangles <paramref name="openSkin"/> drew, counted in <paramref name="kept"/>; the cut before
     /// it is then <paramref name="authorCut"/>.</param>
+    /// <param name="ends">The author's open edges that are the made-on body's own end, past which the new body's skin is
+    /// drawn to its end (see <see cref="GrowToBodyEnd"/>); null for none.</param>
     private static Dictionary<int, HashSet<ushort>>? CutLike(BodySurface drawn, SkinEdges edges, ClothCrossings cloth,
                                                              byte[] body, IReadOnlySet<string>? hidden, bool tuck,
                                                              out int kept, out int cut, out byte[]? pulled,
@@ -577,7 +585,7 @@ internal static partial class BodyRetarget
                                                              out Dictionary<int, HashSet<ushort>>? authorCut,
                                                              out bool tuckUnread, out int opened, out int seenInto,
                                                              out int spanned, bool seeInside, bool smallclothes = false,
-                                                             bool openSkin = false)
+                                                             bool openSkin = false, BodyEnds? ends = null)
     {
         kept = cut = tucked = opened = seenInto = spanned = 0;
         pulled = null;
@@ -611,6 +619,8 @@ internal static partial class BodyRetarget
             covered[v] = Covers(drawn, At(parts, v), edges);
             drawnBy[v] = covered[v] || (normals != null && PressedUnder(drawn, At(parts, v), normals[v], edges, Pressed));
         }
+
+        var toEnd = ends == null ? [] : GrowToBodyEnd(drawn, edges, ends, parts, drawnBy);
 
         var sets = new Dictionary<int, HashSet<ushort>>();
         var drawnCorners = new HashSet<int>();
@@ -674,7 +684,9 @@ internal static partial class BodyRetarget
         }
         if (cut == 0) { kept = 0; return null; }   // nothing cut: the body goes in whole, as before
         if (smallclothes) CutSmallclothes(drawn, edges, parts, baseOf, sets);
-        pulled = PullToEdge(drawn, edges, cloth, body, parts, drawnCorners, keptTris, out var movedAt) ?? pulled;
+        // Skin drawn on to the body's end is past the author's edge on purpose, and stays.
+        pulled = PullToEdge(drawn, edges, cloth, body, parts, [.. drawnCorners.Where(v => !toEnd.Contains(v))], keptTris,
+                            out var movedAt) ?? pulled;
         if (openSkin && !tuck && !Tuned.NoCutOpenSkin)
         {
             // Never on a slot the tuck runs on: the tuck draws open skin by its own rule, and its snapshot of the author's
@@ -1687,6 +1699,7 @@ internal static partial class BodyRetarget
         private readonly int[] nodeOf;
         private readonly HashSet<(int, int)> shared = [];
         private readonly HashSet<int> boundary = [];
+        private readonly HashSet<(int, int)> open = [];
 
         private SkinEdges(ModelParts m, bool smallclothes)
         {
@@ -1713,6 +1726,7 @@ internal static partial class BodyRetarget
                 {
                     boundary.Add(a);
                     boundary.Add(b);
+                    open.Add((a, b));
                 }
         }
 
@@ -1727,6 +1741,12 @@ internal static partial class BodyRetarget
 
         /// <summary>Whether this vertex is on the skin's open edge — an end of an edge only one triangle uses.</summary>
         internal bool OnBoundary(int v) => v >= 0 && v < nodeOf.Length && boundary.Contains(nodeOf[v]);
+
+        /// <summary>The edges only one triangle uses, by their ends' welded places (<see cref="NodeOf"/>).</summary>
+        internal IReadOnlyCollection<(int A, int B)> Open => open;
+
+        /// <summary>The welded place of a vertex: one for every copy a uv seam splits it into.</summary>
+        internal int NodeOf(int v) => nodeOf[v];
 
         private (int, int) Key(int a, int b)
         {
