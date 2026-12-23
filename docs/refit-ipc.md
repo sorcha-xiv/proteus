@@ -44,6 +44,7 @@ solid ornament, such as a heart over the nipple, that a larger breast would swal
 Version 1.27 refits boots and gloves that carry no body skin, read by the outfit's legs or top, keeps a shoe outside
 stockings that belong to those legs, and no longer lets the skin break a thin strap laid across it.
 Version 1.28 keeps stockings on the leg: cloth laid on it below the crotch is no longer lifted off a rounder leg.
+Cloth between the legs also keeps its author's balance between them, so a narrow strip no longer pinches when seated.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
