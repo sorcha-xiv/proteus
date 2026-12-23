@@ -715,13 +715,41 @@ public class CrotchWeightsTests
         var garment = Garment(Briefs);
         var eased = Refit(garment);
         var before = Refit(garment, ease: false);
+        var authored = Weights(garment);
         var edge = Where(garment, p => Gusset(p) && MathF.Abs(p.X - 0.01f) < 0.001f);
         Assert.NotEmpty(edge);
         Assert.All(edge, v =>
         {
             float Lean(List<(string Bone, float W)> w) => Bone(w, "j_asi_a_l") / (Bone(w, "j_asi_a_l") + Bone(w, "j_asi_a_r"));
-            Assert.Equal(Lean(before.Weights[v]), Lean(eased.Weights[v]), 1);
+            float was = Lean(before.Weights[v]), author = Lean(authored[v]);
+            Assert.True(author > 0.55f);
+            Assert.True(MathF.Abs(Lean(eased.Weights[v]) - MathF.Min(was, author)) <= 0.05f,
+                        $"leans {Lean(eased.Weights[v])}, refitted {was}, its author {author}");
         });
+    }
+
+    [Fact]
+    public void A_strip_both_legs_shared_is_never_left_to_one()
+    {
+        var bones = new HashSet<string> { "j_kosi", "j_asi_a_l", "j_asi_a_r" };
+        (string, float)[] oneLeg = [("j_kosi", 0.44f), ("j_asi_a_l", 0.56f)], shared = [("j_kosi", 0.75f), ("j_asi_a_l", 0.12f), ("j_asi_a_r", 0.13f)];
+        float W((string Bone, float W)[] w, string bone) => w.Where(i => i.Bone == bone).Sum(i => i.W);
+
+        // The new skin under one side of the strip is all one thigh's: the strip keeps its author's share of each leg.
+        var w = BodyRetarget.EaseLegs(oneLeg, 1f, bones, keepLegs: 0.25f, authored: shared)!;
+        Assert.Equal(0.12f, W(w, "j_asi_a_l"), 3);
+        Assert.Equal(0.13f, W(w, "j_asi_a_r"), 3);
+        Assert.Equal(0.75f, W(w, "j_kosi"), 3);
+
+        // Out where the ease fades the split comes in by degrees, and the leg weight is what it was without it.
+        float s = BodyRetarget.CrotchSplitFull / 2f;
+        var faded = BodyRetarget.EaseLegs(oneLeg, s, bones, keepLegs: 0.25f, authored: shared)!;
+        float legs = BodyRetarget.EaseLegs(oneLeg, s, bones, keepLegs: 0.25f)!.Where(i => i.Bone != "j_kosi").Sum(i => i.W);
+        Assert.Equal(legs, W(faded, "j_asi_a_l") + W(faded, "j_asi_a_r"), 3);
+        Assert.Equal(legs * 0.5f * 0.52f, W(faded, "j_asi_a_r"), 3);
+
+        // Cloth its author left to one leg stays shared where the new body shares it.
+        Assert.Null(BodyRetarget.EaseLegs(shared, 1f, bones, keepLegs: 0.56f, authored: oneLeg));
     }
 
     [Fact]
