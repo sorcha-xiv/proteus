@@ -48,8 +48,9 @@ internal static class ClothRender
     /// <summary>Draws an untextured inspection view. The body is a flat grey mask, the cloth is faceted blue, a
     /// body mod's own extras (pubic hair, piercings), which a refit across body mods leaves off, faceted tan.
     /// Enclosed spots are red. Where facing cloth lies just behind the body, yellow to red shows depth in mm.
-    /// A supplied mask limits highlights to the gate's own selection.</summary>
-    internal static void Paint(View view, IReadOnlySet<int>? marked, byte[] rgb, int width, int left, int top)
+    /// A supplied mask limits highlights to the gate's own selection. <paramref name="inside"/> draws skin seen from its
+    /// inside in magenta: the game draws no such face, so it is a hole or an open end there.</summary>
+    internal static void Paint(View view, IReadOnlySet<int>? marked, byte[] rgb, int width, int left, int top, bool inside = false)
     {
         var toCamera = view.Camera.ToCamera;
         marked ??= Through(view).Concat(Over(view)).ToHashSet();
@@ -59,6 +60,12 @@ internal static class ClothRender
             int i = y * Size + x, id = view.Id[i];
             if (id < 0) continue;
             int o = ((top + y) * width + left + x) * 3;
+            var (p, t) = view.Ids[id];
+            if (inside && view.Skin[p] && Vector3.Dot(Normal(view.Model, view.Parts[p], t), toCamera) < 0f)
+            {
+                (rgb[o], rgb[o + 1], rgb[o + 2]) = (200, 0, 200);
+                continue;
+            }
             if (marked.Contains(i))
             {
                 float depth = view.ClothDepth is { } cloth ? view.Depth[i] - cloth[i] : float.PositiveInfinity;
@@ -66,7 +73,6 @@ internal static class ClothRender
                 (rgb[o], rgb[o + 1], rgb[o + 2]) = (255, green, 0);
                 continue;
             }
-            var (p, t) = view.Ids[id];
             if (view.Skin[p])
             {
                 (rgb[o], rgb[o + 1], rgb[o + 2]) = (190, 195, 200);
