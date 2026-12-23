@@ -95,6 +95,23 @@ public class ClothRenderTests
     }
 
     [Fact]
+    public void Skin_seen_from_its_inside_is_told_from_skin_only_when_asked()
+    {
+        static byte[] Centre(bool faces, bool inside)
+        {
+            var view = ClothView.Draw(Squares((SkinMaterial, 0.05f, 0f, faces)), Front, clothBeneath: true);
+            const int size = ClothView.Size, pixel = (size / 2 * size + size / 2) * 3;
+            var rgb = ClothRender.Blank(size, size);
+            ClothRender.Paint(view, null, rgb, size, 0, 0, inside);
+            return rgb[pixel..(pixel + 3)];
+        }
+        byte[] skin = [190, 195, 200];
+        Assert.Equal(skin, Centre(faces: true, inside: true));
+        Assert.Equal(skin, Centre(faces: false, inside: false));
+        Assert.Equal(new byte[] { 200, 0, 200 }, Centre(faces: false, inside: true));
+    }
+
+    [Fact]
     public void A_wide_opening_cannot_pass_as_a_repaired_spot()
     {
         var spot = Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, 0.004f, 0.002f, true));

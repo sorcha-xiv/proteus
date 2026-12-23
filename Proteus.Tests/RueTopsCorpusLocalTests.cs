@@ -11,9 +11,9 @@ namespace Proteus.Tests;
 /// option's size word), and drawn as a camera sees the chest (<see cref="ChestRender.BustShowing"/>): no fit may show
 /// more skin through its cloth near the nipples than the author's own model does on Rue+, past <see cref="Tolerance"/>.
 /// <para/>
-/// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>corpus.tsv</c> and one picture per top: its author's model
-/// on Rue+ above its fit onto each chest, since a count cannot tell a nipple pressed into a pit or a breast the cloth
-/// left bare.
+/// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>corpus.tsv</c> and two pictures per top, from the front and
+/// from below and behind (<see cref="ChestRender.WriteBelow"/>): its author's model on Rue+ above its fit onto each
+/// chest, since a count cannot tell a nipple pressed into a pit or a breast the cloth left bare.
 /// <para/>
 /// The tuned cases each fixed one outfit and measured it with the press's own reading, which could not see what it
 /// missed: "[Adonis] Justice - Lotus Dust" onto Puffy+Buff read clean and showed the areola's rim through the cloth in
@@ -54,7 +54,12 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
                                                                TargetLegs: genA.Rel, SourceHint: file.Hint),
             Fit = (author, bytes) => Showing(RefitCorpus.Read(bytes), author.Options),
             Read = (author, fit) => new RefitCorpus.Reading(fit.Shown, author.Model.Shown, fit.Shown > author.Model.Shown + Tolerance),
-            Sheet = (author, fits, name) => ChestRender.Write([author.Model.Model, .. fits.Select(f => f?.Model)], name),
+            Sheet = (author, fits, name) =>
+            {
+                ModelParts?[] rows = [author.Model.Model, .. fits.Select(f => f?.Model)];
+                ChestRender.Write(rows, name);
+                ChestRender.WriteBelow(rows, name);
+            },
         }, output);
     }
 
