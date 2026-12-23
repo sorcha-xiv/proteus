@@ -151,6 +151,8 @@ internal static partial class BodyRetarget
     /// its author shared it (see <see cref="EaseLegs"/>).</param>
     /// <param name="NoEvenLegs">Leave neighbouring points between the legs as unlike as the skin they read (see
     /// <see cref="EvenLegChange"/>).</param>
+    /// <param name="NoSqueezedSkin">Carry cloth over skin its author squeezed by the old body's nearest skin, as refit IPC
+    /// 1.32 and before did (see <see cref="SqueezedSkin"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -181,7 +183,7 @@ internal static partial class BodyRetarget
                                   bool NoFaceLeave = false, bool NoFollowSkinBetweenLegs = false,
                                   bool NoBodyEnds = false, bool NoPieceLift = false, bool NoPressBetweenCorners = false,
                                   bool NoPressSeen = false, bool NoSealedUncut = false,
-                                  bool NoAuthorSplit = false, bool NoEvenLegs = false);
+                                  bool NoAuthorSplit = false, bool NoEvenLegs = false, bool NoSqueezedSkin = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault

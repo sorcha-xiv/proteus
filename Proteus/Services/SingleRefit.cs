@@ -177,20 +177,29 @@ internal static partial class SingleRefit
         if (outfit != null) times.Lap("outfit legs");
 
         string description = $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}";
+        // The sizes above are read off the whole garment: one version alone may draw a chest squeezed out of its size. The
+        // other version, drawing the same skin where the old body has it, tells that from a chest of another size.
+        var versions = VersionsOf(garment, BodyRetarget.Uv(garmentBytes));
+        bool squeezes = versions != null && slot == "_top" && acrossBodies && !BodyRetarget.Tuned.NoSqueezedSkin
+            && ((string[])[versions.First, versions.Second]).Any(tag => SqueezedBack(BodyRetarget.Without(garment, new HashSet<string> { tag }), garmentBytes, pair) == null);
         Outcome Fitted(ModelParts drawn, byte[] drawnBytes)
-            => Fit(drawn, drawnBytes, slot, male, acrossBodies, [.. pairs], outfit, description, uvRemap, times, log, cancel, trace);
-        // The sizes above are read off the whole garment: one version alone may draw a chest squeezed out of its size.
-        var delivered = VersionsOf(garment, BodyRetarget.Uv(garmentBytes)) is { } versions
-            ? FitVersions(garment, garmentBytes, versions, description, Fitted, log) : null;
+            => Fit(drawn, drawnBytes, slot, male, acrossBodies, squeezes, [.. pairs], outfit, description, uvRemap, times, log, cancel, trace);
+        var delivered = versions != null ? FitVersions(garment, garmentBytes, versions, description, Fitted, log) : null;
         delivered ??= Fitted(garment, garmentBytes);
         log?.Invoke($"refit timing (s): {times}");
         return delivered;
     }
 
+    /// <summary>What <see cref="BodyRetarget.SqueezedSkin.Back"/> reads of a garment on a pair's old body.</summary>
+    private static IReadOnlyList<System.Numerics.Vector3?>? SqueezedBack(ModelParts garment, byte[] garmentBytes, BodyRetarget.SlotPair pair)
+        => pair.SourceModel is { } made
+            ? BodyRetarget.SqueezedSkin.Back(garment, BodyRetarget.Uv(garmentBytes), pair.Correspondence.Source, BodyRetarget.Uv(made)) : null;
+
     /// <summary>One garment fitted by the body pairs, sizes and outfit <see cref="Run"/> read for it.</summary>
+    /// <param name="squeezes">Whether skin off its place on the old body is that body's, squeezed.</param>
     /// <param name="pairs">This fit's own list: the coverage correction replaces the chest's pair in it.</param>
     /// <param name="description">What the outcome's message starts with.</param>
-    private static Outcome Fit(ModelParts garment, byte[] garmentBytes, string slot, bool male, bool acrossBodies,
+    private static Outcome Fit(ModelParts garment, byte[] garmentBytes, string slot, bool male, bool acrossBodies, bool squeezes,
                                List<BodyRetarget.SlotPair> pairs, BodyRetarget.Outfit? outfit, string description,
                                UVRemapService? uvRemap, StageTimes times, Action<string>? log, CancellationToken cancel,
                                Action<string, SecondSkinWriter.Vec3[]>? trace)
@@ -199,13 +208,17 @@ internal static partial class SingleRefit
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
         // A skin swap discards the author's separate shapes with and without the covering cloth.
         var variants = BodyRetarget.SwitchedSkin(garment, slot);
+        // Squeezed skin names places all over the breast, so its pair reads the thin triangles there by their edges too: every
+        // place near one would otherwise land on its first corner. Any other top keeps that corner (see UvAtlasCorrespondence).
+        var squeezedBack = squeezes && variants == null ? SqueezedBack(garment, garmentBytes, pair) : null;
+        if (squeezedBack != null) pairs[0] = pair = ProjectSlivers(pair, uvRemap, male);
         // Preserve the authored compression of a full chest. At a cutout or the lower edge of
         // stockings, the cloth also has to clear skin which the chosen option need not carry.
         BodyRetarget.Planned PlanAt(float nippleMargin)
             => BodyRetarget.Plan(garment, garmentBytes, pairs, slot, pushOut: true, replaceSkin: variants is null,
                                  acrossBodies: acrossBodies, clearBody: variants != null && (variants.Cutout || slot == "_dwn"),
                                  cutHidden: true, keepShape: keepShape, log: log, nippleMargin: nippleMargin, variants: variants,
-                                 trace: trace, pressesSkin: !BodyRetarget.Tuned.NoSkinPress, outfit: outfit);
+                                 trace: trace, pressesSkin: !BodyRetarget.Tuned.NoSkinPress, outfit: outfit, squeezedBack: squeezedBack);
         var planned = PlanAt(BodyRetarget.RefitIpcNippleMargin);
         times.Lap("plan");
 
