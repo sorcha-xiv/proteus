@@ -157,6 +157,7 @@ within 5 mm before it. A strap of "Dragon Princess" lies over one end of the cre
 hole stayed open. Which side of the garment's skin the body stands is read from that skin's triangles, as laid on the new
 body, and no longer from the normals it was made with. From 1.31 the end of the garment's own skin stops this only within
 12 mm of the hole itself, not of a ball round it: the crease under RueXB+ Puffy+Buff's breasts is 140 mm long.
+Where a cup's edge crosses such a hole and the skin would come through the cup, that skin is drawn laid flat.
 
 Last of all, from 1.29, a top onto another body mod is looked at from five sides, and skin still seen by a located
 nipple with cloth all round it and cloth up to 25 mm behind it goes behind that cloth. The press reads small faces no
