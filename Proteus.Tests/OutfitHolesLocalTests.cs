@@ -54,6 +54,11 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
             var (top, legs) = (rows[row][0], rows[row][1]);
             if (Environment.GetEnvironmentVariable("PROTEUS_HOLES_SKIN") is { Length: > 0 })
                 (top, legs) = (With(top, SkinOnly(top)), With(legs, SkinOnly(legs)));
+            // The game may hide a part by its attributes, which these views do not.
+            foreach (var (name, model) in new[] { ("top", top), ("legs", legs) })
+                foreach (var p in SkinOnly(model).Where(p => p.Island < 0))
+                    output.WriteLine($"row {row + 1}, {name} skin {p.Label}: {p.Triangles.Length / 3} faces, y {p.Min.Y:F3} to {p.Max.Y:F3}, "
+                                     + string.Join(' ', model.AttributeNames.Where((_, i) => (p.AttributeMask & (1u << i)) != 0)));
             var outfit = CrumpleStagesLocalTests.Merge(top, legs);
             int topParts = top.Parts.Count(p => p.Island < 0);
             for (int c = 0; c < Cameras.Length; c++)
