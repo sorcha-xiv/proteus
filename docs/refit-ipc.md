@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 30)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 31)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -48,6 +48,7 @@ Version 1.29 draws the new body's skin where a slimmer body or a bare breast lef
 Cloth between the legs also keeps its author's balance between them, so a narrow strip no longer pinches when seated, and follows the legs evenly along its length.
 Skin level with a stocking is pressed under it too, where it showed as a speck.
 Version 1.30 also draws the new body's skin in a hole a strap lies over, as under a breast that hangs lower than the one the garment was made on.
+Version 1.31 fits a garment whose options draw one of two whole versions of it, as a bra worn or pulled down, once for each, and keeps the skin behind stockings its mod draws instead of the bare leg.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -138,7 +139,9 @@ From 1.27 the cloth is read too, every 4 mm across each face: the press reads sk
 can cross a skin triangle 25 mm across that stands through it with every corner beside it, as the thigh did by 0.3-1.1 mm
 through "Dragon Princess"'s hip straps onto RueXB+. Where the author had the cloth over their own skin and it is up to
 2 mm under now, the triangle's corners go in together. An open skin edge and the skin by the nipples stay, and so does
-any place where pressing would sink other cloth deeper, as in a crease.
+any place where pressing would sink other cloth deeper, as in a crease. From 1.31 a place where pressing brings other skin
+through stays too, while the rest of the garment is still pressed, and cloth level with the author's skin counts as over it
+when custom attributes draw one instead of the other: "Cowkini"'s stockings are the leg skin itself in another material.
 
 From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s
@@ -152,13 +155,19 @@ garment's options is on: over a bare breast, as on "Exposed Bikini", the cut too
 From 1.30 cloth near it stops this only where the skin would come through that cloth: with cloth behind the skin and none
 within 5 mm before it. A strap of "Dragon Princess" lies over one end of the crease under each breast, and beside it the
 hole stayed open. Which side of the garment's skin the body stands is read from that skin's triangles, as laid on the new
-body, and no longer from the normals it was made with.
+body, and no longer from the normals it was made with. From 1.31 the end of the garment's own skin stops this only within
+12 mm of the hole itself, not of a ball round it: the crease under RueXB+ Puffy+Buff's breasts is 140 mm long.
 
 Last of all, from 1.29, a top onto another body mod is looked at from five sides, and skin still seen by a located
 nipple with cloth all round it and cloth up to 25 mm behind it goes behind that cloth. The press reads small faces no
 deeper than 2 mm, so where fine cloth lies over RueXB+ Puffy's nipples it left specks 2 to 15 mm through, as on "Tira's
 Basic Crop Top". Skin seen through an opening has no cloth behind it and stays. The round that shows least is kept, and
 none when none shows less.
+
+From 1.31 a garment whose custom attributes (`atrx_`) switch between two whole copies of its skin, each with its own cloth,
+is fitted once for each, without the other's parts, and both fits are written into the one model under those attributes. The
+message gives both results. Read as one garment, "Cowkini"'s chest was put in once for a bra worn and the same bra pulled
+down, and pressed up to 33 mm in to lie behind both. Copies are two versions when most of the UVs of each are the other's.
 
 From 1.10 a top can keep two overlapping torso meshes when one switch shows the full torso and another shows
 a cut torso alongside the cloth that covers its opening. The refit reshapes both meshes instead of filling the opening

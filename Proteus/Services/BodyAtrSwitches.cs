@@ -309,7 +309,10 @@ internal static class BodyAtrSwitches
            || string.Equals(g.Type, "Multi", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Penumbra only reads custom attributes (<c>ShapeAttributeString.ValidateCustomAttributeString</c>).</summary>
-    private static bool Custom(PenumbraPackage.PackAtr e) => e.Attribute.StartsWith(Prefix, StringComparison.Ordinal);
+    private static bool Custom(PenumbraPackage.PackAtr e) => IsCustom(e.Attribute);
+
+    /// <summary>Whether an attribute is one Penumbra's <c>Atr</c> options can switch.</summary>
+    internal static bool IsCustom(string attribute) => attribute.StartsWith(Prefix, StringComparison.Ordinal);
 
     private static string SlotKey(string? slot) => slot?.ToLowerInvariant() ?? "";
 }
