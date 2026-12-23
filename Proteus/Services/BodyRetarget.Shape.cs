@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Vec3 = Proteus.Services.SecondSkinWriter.Vec3;
 
@@ -137,6 +138,8 @@ internal static partial class BodyRetarget
     /// does on the new body, as refit IPC 1.25 and before did (see <see cref="FollowSkinBetweenLegs"/>).</param>
     /// <param name="NoBodyEnds">Cut the new body's skin at the author's edge even where that is their body's own end, as
     /// refit IPC 1.25 and before did (see <see cref="GrowToBodyEnd"/>).</param>
+    /// <param name="NoPieceLift">Let go of a small kept piece that sinks moved whole without first moving it out of the
+    /// skin, as refit IPC 1.25 and before did (see <see cref="LiftBuried"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -165,7 +168,7 @@ internal static partial class BodyRetarget
                                   bool LaidOnSnapped = false, bool NoSkinPress = false, bool NoSealedHoles = false,
                                   bool NoGiveUpReach = false, bool NoCopyAtSkin = false,
                                   bool NoFaceLeave = false, bool NoFollowSkinBetweenLegs = false,
-                                  bool NoBodyEnds = false);
+                                  bool NoBodyEnds = false, bool NoPieceLift = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
@@ -662,6 +665,135 @@ internal static partial class BodyRetarget
             hi = Vector3.Max(hi, at[n]);
         }
         return nodes.Count == 0 ? 0f : MathF.Max(hi.X - lo.X, MathF.Max(hi.Y - lo.Y, hi.Z - lo.Z));
+    }
+
+    /// <summary>
+    /// The largest a buried piece may be across and still be moved out of the skin instead of let go (5 cm): a heart over
+    /// the nipple, a bow, a flower. The cloth <see cref="ReleaseSink"/> lets go of is larger (Ash's cup cover 11.3 cm) and
+    /// drapes when it bends; a small sculpted piece crumples.
+    /// </summary>
+    internal const float LiftMaxSize = 0.05f;
+
+    /// <summary>
+    /// How far off the skin a piece's middle point may be authored and still count as lying on it (5 mm), for the same
+    /// rule. e-bebe's hearts lie within 0.4 mm. Edin's 4.6 cm bridge between the cups hangs 14 mm off, and bends into the
+    /// larger cleavage better than it is moved: nothing presses skin back from the points left under it.
+    /// </summary>
+    internal const float LiftLiesWithin = 0.005f;
+
+    /// <summary>The furthest a buried piece is moved out of the skin (12 mm); one that needs more is let go.</summary>
+    internal const float LiftMost = 0.012f;
+
+    /// <summary>How deep a piece moved out of the skin may still sink, but for the points past <see cref="LiftedShare"/>
+    /// (1 mm).</summary>
+    internal const float LiftedSink = 0.001f;
+
+    /// <summary>
+    /// The share of a piece's points that must come that clear (93%). The rest lie over the nipple, which the refit smooths
+    /// and presses under the cloth afterwards: clearing its tip leaves the piece floating. Measured on "e-bebe"'s hearts
+    /// (3.6 cm), Rue+ Medium onto RueXB+ Puffy: 33 pixels of skin show at 90%, 16 at 93%, against 115 left buried; at 95%
+    /// one heart of the Large needs more than <see cref="LiftMost"/> and is let go.
+    /// </summary>
+    internal const float LiftedShare = 0.93f;
+
+    private const int LiftRounds = 16;
+
+    /// <summary>
+    /// Keeps each small piece lying on the skin that <paramref name="shapes"/> lets go, curved as one to the new body
+    /// (<see cref="Curved"/>) and moved out of the drawn skin: bent point by point, a sculpted ornament crumples (e-bebe's
+    /// hearts came out 13% of their size out of shape, and 1% this way). One that does not come clear within
+    /// <see cref="LiftMost"/> is still let go.
+    /// </summary>
+    /// <param name="pushedDelta">The push-out's own answer, point by point.</param>
+    /// <param name="keptDelta">The pieces moved whole; written with where a piece ends up.</param>
+    /// <param name="shapes">The pieces as judged; one that is kept after all is written back as not released.</param>
+    private static void LiftBuried(Sets sets, int[] owner, Vec3[] pushedDelta, Vec3[] keptDelta, TargetBody drawn,
+                                   TargetBody before, ShapeOutcome[] shapes)
+    {
+        if (Tuned.NoPieceLift) return;
+        var (after, authored) = (SignedOff(drawn), SignedOff(before));
+        for (int k = 0; k < shapes.Length; k++)
+        {
+            if (!shapes[k].Released) continue;
+            var nodes = Enumerable.Range(0, owner.Length).Where(n => owner[n] == k).ToArray();
+            var at = nodes.Select(n => ToVector(sets.NodeAt[n])).ToArray();
+            var whole = nodes.Select((n, i) => at[i] + ToVector(keptDelta[n])).ToArray();
+            // The depth each point may keep: what the push-out left it, or what its author gave it.
+            var allowed = nodes.Select((n, i) => MathF.Max(0f, MathF.Max(-after(at[i] + ToVector(pushedDelta[n])), -authored(at[i])))).ToArray();
+            if (PieceSize(Enumerable.Range(0, at.Length).ToArray(), at) > LiftMaxSize
+                || at.Select(authored).Order().ElementAt(at.Length / 2) > LiftLiesWithin) continue;
+            whole = Curved(at, whole, nodes.Select((n, i) => at[i] + ToVector(pushedDelta[n])).ToArray());
+
+            var shift = Vector3.Zero;
+            for (int round = 0; round < LiftRounds && shift.Length() <= LiftMost; round++)
+            {
+                var way = Vector3.Zero;
+                var depths = new float[whole.Length];
+                for (int i = 0; i < whole.Length; i++)
+                {
+                    if (!drawn.Deepest(whole[i] + shift, PushProbeRange, out var hit)) continue;
+                    float deeper = -Vector3.Dot(whole[i] + shift - hit.Point, hit.Normal) - allowed[i];
+                    if (!(deeper > 0f)) continue;
+                    way += hit.Normal * deeper;
+                    depths[i] = deeper;
+                }
+                Array.Sort(depths);
+                float sink = depths[Math.Min((int)(depths.Length * LiftedShare), depths.Length - 1)];
+                if (sink <= LiftedSink)
+                {
+                    for (int i = 0; i < nodes.Length; i++) keptDelta[nodes[i]] = ToVec(whole[i] + shift - at[i]);
+                    shapes[k] = shapes[k] with { Sink = depths[^1], Released = false };
+                    break;
+                }
+                if (way.LengthSquared() < 1e-12f) break;
+                shift += Vector3.Normalize(way) * (sink - LiftedSink + 1e-4f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A piece moved whole, curved as a whole toward the push-out's answer: the one quadratic move over the piece, as
+    /// authored, that comes nearest the push-out's own. It follows the larger body's rounding, which no turn or scale can,
+    /// and leaves out what crumples the piece, the differences between neighbouring points.
+    /// </summary>
+    /// <param name="at">The piece's points as authored.</param>
+    /// <param name="whole">Where moving it whole puts them; returned as it is when no curve can be fitted.</param>
+    /// <param name="pushed">Where the push-out puts them.</param>
+    private static Vector3[] Curved(Vector3[] at, Vector3[] whole, Vector3[] pushed)
+    {
+        const int terms = 10;
+        var centre = at.Aggregate(Vector3.Zero, (sum, p) => sum + p) / at.Length;
+        float reach = at.Max(p => Vector3.Distance(p, centre));
+        if (at.Length < terms || !(reach > 0f)) return whole;
+        double[] Terms(Vector3 p)
+        {
+            var q = (p - centre) / reach;
+            return [1, q.X, q.Y, q.Z, q.X * q.X, q.Y * q.Y, q.Z * q.Z, q.X * q.Y, q.Y * q.Z, q.Z * q.X];
+        }
+
+        var (a, b) = (new double[terms, terms], new double[terms, 3]);
+        for (int i = 0; i < at.Length; i++)
+        {
+            var t = Terms(at[i]);
+            var off = pushed[i] - whole[i];
+            for (int r = 0; r < terms; r++)
+            {
+                for (int c = 0; c < terms; c++) a[r, c] += t[r] * t[c];
+                b[r, 0] += t[r] * off.X;
+                b[r, 1] += t[r] * off.Y;
+                b[r, 2] += t[r] * off.Z;
+            }
+        }
+        // A shallow piece says little about the terms through its thickness; a slight pull to zero settles them.
+        for (int r = 1; r < terms; r++) a[r, r] += at.Length * 1e-3;
+        if (ChestField.Solve(a, b) is not { } x) return whole;
+        return [.. at.Select((p, i) =>
+        {
+            var t = Terms(p);
+            var move = Vector3.Zero;
+            for (int r = 0; r < terms; r++) move += new Vector3((float)x[r, 0], (float)x[r, 1], (float)x[r, 2]) * (float)t[r];
+            return whole[i] + move;
+        })];
     }
 
     /// <summary>Each kept piece judged after the push-out: its <see cref="ShapeOutcome"/>, released when
