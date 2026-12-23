@@ -156,7 +156,9 @@ ring or bracelet slot as a thin skinless shell over the body they made the outfi
 through it. Its sizes are read off the outfit's top and legs. At least 90% of its cloth points must lie within 3 mm of
 that body's skin, the forearm and hand left out, and each part with 5% of them or more moves it with its body pair, as
 Proteus's automatic refit moves an accessory garment (cloth cleared of the new body wherever it is buried). A piece that
-does not lie on the skin, such as real jewellery, is refused and keeps its shape.
+does not lie on the skin is refused and keeps its shape, such as real jewellery. The exception, since 1.26, is a garment
+on the bracelet slot, such as sleeves or arm warmers: covering at least 2.9% of the source body off the forearm and hand,
+on one part only, with its cloth clear of that body, it is refitted by that part as made and not laid on the skin.
 
 It does not yet bring
 along the hands, a legs garment's chest, or the racial bake, so the garment and the target body must be for the same
