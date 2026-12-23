@@ -59,6 +59,30 @@ internal static class Creases
         return most;
     }
 
+    /// <summary>Where the creased edges <see cref="Find"/> gives lie closest together: the spots of 40 mm radius holding at
+    /// least 10, at most three, the fullest first, each with its creases and its middle on the body as authored.</summary>
+    internal static List<(int Creases, Vector3 At)> Places(List<Vector3> found)
+    {
+        var places = new List<(int Creases, Vector3 At)>();
+        var left = found;
+        while (places.Count < 3 && left.Count >= 10)
+        {
+            List<Vector3> fullest = [];
+            foreach (var p in left)
+            {
+                var near = left.FindAll(q => Vector3.DistanceSquared(p, q) <= 0.04f * 0.04f);
+                if (near.Count > fullest.Count) fullest = near;
+            }
+            if (fullest.Count < 10) break;
+            var sum = Vector3.Zero;
+            foreach (var p in fullest) sum += p;
+            places.Add((fullest.Count, sum / fullest.Count));
+            var taken = new HashSet<Vector3>(fullest);
+            left = left.FindAll(p => !taken.Contains(p));
+        }
+        return places;
+    }
+
     /// <summary>The hem corners a refit sharpened: cloth nodes on an open edge whose two hem neighbours close in on each
     /// other by more than <paramref name="turn"/> against how they were authored. A hem cut into teeth is a row of them.
     /// Null when the moves are not of the sets' nodes.</summary>
