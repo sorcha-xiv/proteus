@@ -11,8 +11,10 @@ namespace Proteus.Tests;
 
 /// <summary>
 /// An outfit's shoes over its legs, as made, with only the legs refitted onto RueXB+ Gen A, and with both refitted: how far
-/// each shaft stands off the legs, and which of the legs' cloth faces sank under the skin the author had them over. <c>PROTEUS_OUTFIT_SHOES</c> and <c>PROTEUS_OUTFIT_LEGS</c> name the two models,
-/// <c>PROTEUS_CRUMPLE_SOURCE</c> the body mod they were made on. The models and a sheet from below are left in
+/// each shaft stands off the legs, and which of the legs' cloth faces sank under the skin the author had them over.
+/// A second sheet draws the straps over the hips close, as made and refitted without and with
+/// <see cref="SkinPress.BetweenCorners"/>. <c>PROTEUS_OUTFIT_SHOES</c> and <c>PROTEUS_OUTFIT_LEGS</c> name the two models,
+/// <c>PROTEUS_CRUMPLE_SOURCE</c> the body mod they were made on. The models and both sheets are left in
 /// <c>PROTEUS_RENDERS</c>.
 /// </summary>
 [Trait("Speed", "Slow")]
@@ -25,6 +27,11 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
     private static readonly ClothView.Camera[] Cameras =
         [.. new[] { (0f, 0f), (0f, -50f), (45f, -50f), (90f, -30f), (180f, -50f), (-45f, -50f) }
             .Select(a => new ClothView.Camera(new Vector3(0f, 0.72f, 0f), 0.2f, a.Item1, a.Item2))];
+
+    /// <summary>The straps over the hips and thighs, close: each hip from its front and side, the back, and a thigh's side.</summary>
+    private static readonly ClothView.Camera[] Straps =
+        [new(new(0.12f, 0.96f, 0.08f), 0.09f, 35f), new(new(-0.12f, 0.96f, 0.08f), 0.09f, -35f), new(new(0.14f, 0.99f, 0.03f), 0.09f, 75f),
+         new(new(-0.14f, 0.99f, 0.03f), 0.09f, -75f), new(new(0f, 0.98f, -0.1f), 0.09f, 180f), new(new(0.17f, 0.8f, 0f), 0.09f, 90f)];
 
     [LocalDataFact(RefitCorpus.RueXb, LocalData.UvMaps)]
     public void Outfit_shoes()
@@ -49,17 +56,23 @@ public class OutfitShoesLocalTests(ITestOutputHelper output)
         var rows = new List<(string Name, ModelParts Shoes, ModelParts Legs)>
             { ("author", madeShoes, madeLegs), ("shoes as made", madeShoes, fitLegs) };
         if (fitShoes != null) rows.Add(("fit", fitShoes, fitLegs));
-        int width = ClothView.Size * Cameras.Length;
-        var rgb = ClothRender.Blank(width, ClothView.Size * rows.Count);
-        for (int row = 0; row < rows.Count; row++)
-        {
-            Shafts(rows[row].Name, madeShoes, rows[row].Shoes, rows[row].Legs);
-            var outfit = CrumpleStagesLocalTests.Merge(rows[row].Shoes, rows[row].Legs);
-            for (int c = 0; c < Cameras.Length; c++)
-                ClothRender.Paint(ClothView.Draw(outfit, Cameras[c]), new HashSet<int>(), rgb, width, c * ClothView.Size, row * ClothView.Size);
-        }
+        foreach (var (name, over, under) in rows) Shafts(name, madeShoes, over, under);
         Sunk(madeLegs, fitLegs);
-        output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * rows.Count, "shoes") ?? "set PROTEUS_RENDERS");
+        Sheet([.. rows.Select(r => CrumpleStagesLocalTests.Merge(r.Shoes, r.Legs))], Cameras, "shoes");
+        var unpressed = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoPressBetweenCorners: true),
+                                                () => SingleRefit.Run(new(legs, "_dwn", "0201", source, null, null, target, genA.Rel, null), maps));
+        Sheet([madeLegs, RefitCorpus.Read(unpressed.Model!), fitLegs], Straps, "straps");
+    }
+
+    /// <summary>One row per model, one column per camera.</summary>
+    private void Sheet(IReadOnlyList<ModelParts> models, ClothView.Camera[] cameras, string name)
+    {
+        int width = ClothView.Size * cameras.Length;
+        var rgb = ClothRender.Blank(width, ClothView.Size * models.Count);
+        for (int row = 0; row < models.Count; row++)
+            for (int c = 0; c < cameras.Length; c++)
+                ClothRender.Paint(ClothView.Draw(models[row], cameras[c]), new HashSet<int>(), rgb, width, c * ClothView.Size, row * ClothView.Size);
+        output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * models.Count, name) ?? "set PROTEUS_RENDERS");
     }
 
     /// <summary>How far the shoes' cloth stands off the legs, up each leg in 20 mm bands: in each of 24 directions round the
