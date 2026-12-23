@@ -84,6 +84,43 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The cloth of <see cref="Outfit_holes"/>'s models that lies up to <see cref="Buried"/> behind the skin a view shows:
+    /// <see cref="ClothView.Through"/> leaves out skin that comes over the edge of a cup or a band, which has no cloth
+    /// on its far side. Listed by cloth part and by height, 10 mm a step.
+    /// </summary>
+    [LocalDataFact(RefitCorpus.RueXb)]
+    public void Outfit_buried()
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_HOLES_MODELS") is not { Length: > 0 } models) return;
+        var rows = models.Split('|').Select(row => row.Split(';').Select(file => OutfitViewsLocalTests.Drawn(File.ReadAllBytes(file)))
+            .Aggregate(CrumpleStagesLocalTests.Merge)).ToArray();
+        int width = ClothView.Size * Cameras.Length;
+        var rgb = ClothRender.Blank(width, ClothView.Size * rows.Length);
+        for (int row = 0; row < rows.Length; row++)
+            for (int c = 0; c < Cameras.Length; c++)
+            {
+                var view = ClothView.Draw(Facing(rows[row], Cameras[c].ToCamera), Cameras[c], clothBeneath: true);
+                var buried = Enumerable.Range(0, view.Id.Length)
+                    .Where(i => view.Id[i] >= 0 && view.Skin[view.Ids[view.Id[i]].Part] && view.Depth[i] - view.ClothDepth![i] < Buried).ToList();
+                ClothRender.Paint(view, buried.ToHashSet(), rgb, width, c * ClothView.Size, row * ClothView.Size);
+                output.WriteLine($"row {row + 1}, view {c + 1}: {buried.Count} px of buried cloth");
+                foreach (var part in buried.GroupBy(i => view.Parts[view.Ids[view.ClothId![i]].Part]).Where(g => g.Count() >= 15).OrderByDescending(g => g.Count()))
+                {
+                    float Y(int i) => Cameras[c].Centre.Y + (0.5f - (i / ClothView.Size + 0.5f) / ClothView.Size) * 2f * Cameras[c].Half;
+                    float X(int i) => ((i % ClothView.Size + 0.5f) / ClothView.Size - 0.5f) * 2f * Cameras[c].Half;
+                    output.WriteLine($"  {part.Key.Label} {string.Join(' ', rows[row].AttributeNames.Where((_, i) => (part.Key.AttributeMask & (1u << i)) != 0))}: {part.Count()} px: "
+                        + string.Join(", ", part.GroupBy(i => (int)MathF.Floor(Y(i) * 100f)).Where(g => g.Count() >= 5).OrderByDescending(g => g.Key)
+                            .Select(g => $"y {g.Key / 100f:F2} {g.Count()} px x {g.Min(X) * 1000f:F0}..{g.Max(X) * 1000f:F0} up to {g.Max(i => view.Depth[i] - view.ClothDepth![i]) * 1000f:F1} mm")));
+                }
+            }
+        output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * rows.Length, "buried") ?? "set PROTEUS_RENDERS");
+    }
+
+    /// <summary>How far behind the skin cloth lies at most to be cloth the skin came through (20 mm), and not the far side of
+    /// a limb.</summary>
+    private const float Buried = 0.02f;
+
+    /// <summary>
     /// The holes of many fits at once, as made, refitted without <see cref="BodyRetarget.Tuning.NoSealedUncut"/>'s rule and
     /// as shipped: the pixels, over views round the chest or the hips, where a face turned away lies nearest and nothing or
     /// the far side shows instead. <c>PROTEUS_HOLES_FITS</c> names a file of lines "garment, tab, size", as the corpus

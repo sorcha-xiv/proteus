@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 31)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 32)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -49,6 +49,7 @@ Cloth between the legs also keeps its author's balance between them, so a narrow
 Skin level with a stocking is pressed under it too, where it showed as a speck.
 Version 1.30 also draws the new body's skin in a hole a strap lies over, as under a breast that hangs lower than the one the garment was made on.
 Version 1.31 fits a garment whose options draw one of two whole versions of it, as a bra worn or pulled down, once for each, and keeps the skin behind stockings its mod draws instead of the bare leg.
+Version 1.32 brings the bands of such stockings back over the skin.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -143,6 +144,8 @@ through "Dragon Princess"'s hip straps onto RueXB+. Where the author had the clo
 any place where pressing would sink other cloth deeper, as in a crease. From 1.31 a place where pressing brings other skin
 through stays too, while the rest of the garment is still pressed, and cloth level with the author's skin counts as over it
 when custom attributes draw one instead of the other: "Cowkini"'s stockings are the leg skin itself in another material.
+From 1.32 skin drawn only while such cloth is not is left out of what the author had: the bare thigh swells over the place of
+the stockings' band, which stayed under the new skin all round.
 
 From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s
