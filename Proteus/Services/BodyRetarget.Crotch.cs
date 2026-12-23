@@ -63,6 +63,19 @@ internal static partial class BodyRetarget
     /// up the back and front of a strip, where the ease fades, its two edges still part when they follow one leg each.</summary>
     internal const float CrotchSplitFull = 0.25f;
 
+    /// <summary>Rounds of <see cref="EvenLegChange"/>, each half way to the neighbours' mean: about a centimetre along a
+    /// strip's own fine edges.</summary>
+    private const int LegChangeRounds = 6;
+
+    /// <summary>How much of a leg <see cref="EvenLegChange"/> may take from a point (half a hundredth). With none, one point
+    /// well over its neighbours pulls them all up to it, and Cultist's Patrician bottoms fold more seated; from a hundredth
+    /// more skin comes through "Sloppy Fiend" with the legs spread.</summary>
+    internal const float LegChangeTaken = 0.005f;
+
+    /// <summary>How much of a leg <see cref="EvenLegChange"/> may add to a point (a fiftieth). That takes out most of the folds
+    /// of a seated strip; with no limit more skin came through "Sloppy Fiend" without its fishnet, at the front of the strip when seated.</summary>
+    internal const float LegChangeAdded = 0.02f;
+
     /// <summary>The crotch height every extent above is measured at (0.80 m): a Midlander woman's. Smaller and larger
     /// races scale with their own crotch's height.</summary>
     internal const float CrotchReferenceHeight = 0.80f;
@@ -432,11 +445,12 @@ internal static partial class BodyRetarget
     /// <param name="keepShape">The pieces kept whole, as vertex sets; null for none.</param>
     /// <param name="skinLegs">Per vertex, the leg share to leave cloth that follows its skin (see
     /// <see cref="FollowSkinBetweenLegs"/>); null for none.</param>
+    /// <param name="evenLegs">Even out the change along the cloth afterwards (see <see cref="EvenLegChange"/>).</param>
     private static CrotchOutcome EaseCrotch(ModelParts model, XivLiveMesh.SkinnedMesh own, IReadOnlyList<SlotPair> pairs,
                                             List<(BodySurface Surface, XivLiveMesh.SkinnedMesh Skin)> targets,
                                             (string Bone, float W)[]?[] result, IReadOnlySet<string> bodyBones,
                                             IReadOnlySet<int>? held, (string Bone, float W)[]?[] legFill,
-                                            IReadOnlyList<IReadOnlyCollection<int>>? keepShape, float[]? skinLegs)
+                                            IReadOnlyList<IReadOnlyCollection<int>>? keepShape, float[]? skinLegs, bool evenLegs)
     {
         var notes = new List<string>();
         int vc = model.Positions.Length / 3;
@@ -568,7 +582,81 @@ internal static partial class BodyRetarget
             result[v] = w;
             eased++;
         }
+        // Cloth held off the legs is no neighbour here: it would pull what follows its skin off that skin.
+        if (evenLegs)
+            EvenLegChange(model, own, result, bodyBones, [.. cloth.Where(v => legFill[v] == null)],
+                          v => Free(v) && !(skinLegs?[v] > 0f) && !vetoed.ContainsKey(piece[v]) && !whole.ContainsKey(v)
+                               && CrotchStrength(At(v), a) > 0f);
         return new CrotchOutcome(eased, added, reached.Count, notes);
+    }
+
+    /// <summary>
+    /// Evens out, along the cloth, how much of each leg the refit gave or took: two points of a strip that read the skin
+    /// either side of something sharp otherwise part as the legs move. Mostly upwards, a point following its skin
+    /// well being the one to match, by a little either way, and only the change: the author's own differences between neighbours stay. What it
+    /// adds comes from the hips, where the ease put it, so the ease's middle ends a little over its author's share. In the
+    /// refit IPC only.
+    /// </summary>
+    /// <param name="cloth">The cloth that counts as a neighbour.</param>
+    /// <param name="moves">Which of it may change.</param>
+    private static void EvenLegChange(ModelParts model, XivLiveMesh.SkinnedMesh own, (string Bone, float W)[]?[] result,
+                                      IReadOnlySet<string> bodyBones, List<int> cloth, Func<int, bool> moves)
+    {
+        if (!bodyBones.Contains("j_kosi")) return;
+        (int, int, int) Place(int v) => ((int)MathF.Round(model.Positions[v * 3] * 1e5f), (int)MathF.Round(model.Positions[v * 3 + 1] * 1e5f),
+                                         (int)MathF.Round(model.Positions[v * 3 + 2] * 1e5f));
+        static Vector2 Sides(IEnumerable<(string Bone, float W)> w)
+        {
+            var s = Vector2.Zero;
+            foreach (var (bone, x) in w)
+                if (IsLegBone(bone)) s += BoneSide(bone) > 0 ? new Vector2(x, 0f) : BoneSide(bone) < 0 ? new Vector2(0f, x) : Vector2.Zero;
+            return s;
+        }
+        IReadOnlyList<(string Bone, float W)> Now(int v) => result[v] is { } w ? w : Influences(own, v);
+
+        var places = cloth.GroupBy(Place).ToDictionary(g => g.Key, g => g.ToList());
+        var free = places.Where(p => p.Value.All(moves)).Select(p => p.Key).ToHashSet();
+        if (free.Count == 0) return;
+        var near = new Dictionary<(int, int, int), HashSet<(int, int, int)>>();
+        foreach (var part in model.Parts)
+        {
+            if (part.Island >= 0 || SecondSkinWriter.IsBodySkinMaterial(part.Material)) continue;
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    var (p, q) = (Place(part.Triangles[t + e]), Place(part.Triangles[t + (e + 1) % 3]));
+                    if (p == q || !places.ContainsKey(p) || !places.ContainsKey(q)) continue;
+                    if (free.Contains(p)) (near.TryGetValue(p, out var l) ? l : near[p] = []).Add(q);
+                    if (free.Contains(q)) (near.TryGetValue(q, out var l2) ? l2 : near[q] = []).Add(p);
+                }
+        }
+        var change = near.SelectMany(n => n.Value.Append(n.Key)).Distinct()
+                         .ToDictionary(p => p, p => Sides(Now(places[p][0])) - Sides(Influences(own, places[p][0])));
+        // Hardly less of either leg than it had: cloth that follows its skin well goes on doing so, and its neighbours come up.
+        var least = near.Keys.ToDictionary(p => p, p => change[p] - new Vector2(LegChangeTaken));
+        var most = near.Keys.ToDictionary(p => p, p => change[p] + new Vector2(LegChangeAdded));
+        for (int round = 0; round < LegChangeRounds; round++)
+        {
+            var next = near.Select(n => (n.Key, Value: (change[n.Key] + n.Value.Aggregate(Vector2.Zero, (s, q) => s + change[q])
+                                                        / n.Value.Count) / 2f)).ToList();
+            foreach (var (p, value) in next) change[p] = Vector2.Clamp(value, least[p], most[p]);
+        }
+
+        foreach (var p in near.Keys)
+            foreach (int v in places[p])
+            {
+                var now = Now(v);
+                var (was, want) = (Sides(now), Vector2.Max(Vector2.Zero, Sides(Influences(own, v)) + change[p]));
+                // A leg the point does not follow yet has no bone here to give it weight by.
+                if (was.X <= 1e-4f) want.X = was.X;
+                if (was.Y <= 1e-4f) want.Y = was.Y;
+                float kosi = now.Where(i => i.Bone == "j_kosi").Sum(i => i.W) + was.X + was.Y - want.X - want.Y;
+                if (kosi < 0f || Vector2.Distance(was, want) < 0.005f) continue;
+                float Scale(string bone)
+                    => !IsLegBone(bone) ? 1f : BoneSide(bone) > 0 ? want.X / was.X : BoneSide(bone) < 0 ? want.Y / was.Y : 1f;
+                (string Bone, float W)[] w = [.. now.Where(i => i.Bone != "j_kosi").Select(i => (i.Bone, i.W * Scale(i.Bone))), ("j_kosi", kosi)];
+                if (w.Length <= Math.Max(4, now.Count)) result[v] = w;
+            }
     }
 
     /// <summary>
