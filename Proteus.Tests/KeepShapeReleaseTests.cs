@@ -94,6 +94,23 @@ public class KeepShapeReleaseTests
     }
 
     [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_small_plate_over_a_growing_bump_is_moved_out_of_it_instead()
+    {
+        const float dome = 0.035f;   // tall enough to bury a plate this small
+        var plate = Plate(Vector3.Zero, 0.045f, 0.001f);
+        var keep = new[] { AllVertices(plate) };
+
+        var solved = Solve(plate, dome, keep);
+        var old = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoPieceLift: true), () => Solve(plate, dome, keep));
+
+        Assert.True(Assert.Single(old.Shapes!).Released, "moved whole, the plate should sink past the threshold, or this proves nothing");
+        Assert.False(Assert.Single(solved.Shapes!).Released);
+        Assert.True(DeepestInside(plate, solved, Box(dome)) < BodyRetarget.ReleaseSink,
+                    $"kept, the plate is still {DeepestInside(plate, solved, Box(dome)) * 1000:F2} mm inside the dome");
+    }
+
+    [Fact]
     [Trait("Plan", "EDGE-keep-shape-release-1")]
     public void Buries_is_strict_at_the_threshold()
     {
