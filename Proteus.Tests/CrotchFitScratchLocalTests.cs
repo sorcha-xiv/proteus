@@ -49,7 +49,10 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
         output.WriteLine($"shown {string.Join(", ", CrotchRender.Poses.Select((p, i) => $"{p.Name} {look.Shown[i]} ({look.Over[i]} over), author {authorLook.Shown[i]}"))}");
         CrotchRender.Write([authorLook.Strip, look.Strip], "fit-dwn");
         foreach (var p in CrotchRender.Poses)
+        {
             output.WriteLine($"STRETCH {p.Name}: fit {Stretch(outcome.Model!, p)}, author {Stretch(authorBytes, p)}");
+            output.WriteLine($"FOLDS {p.Name}: fit {Folds(outcome.Model!, p)}; author {Folds(authorBytes, p)}");
+        }
         foreach (var (name, bytes) in new[] { ("author", authorBytes), ("fit", outcome.Model!) })
             foreach (var p in RefitCorpus.Read(bytes).Parts)
                 output.WriteLine($"PART {name} {p.Label} island {p.Island} {p.Material}: {p.Triangles.Length / 3} faces, cloth {FacePoke.IsCloth(p)}, skin {SecondSkinWriter.IsBodySkinMaterial(p.Material)}");
@@ -63,6 +66,7 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
                 Hidden(outcome.Model!, p, yaw, $"fit {side}");
             }
         }
+        Worst(authorBytes, outcome.Model!, pose);
         Shown(outcome.Model!, pose, "fit");
         Shown(authorBytes, pose, "author");
         Report(outcome.Model!, pose, authorBytes);
@@ -208,7 +212,74 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
                 }
         if (ratio.Count == 0) return "no cloth";
         ratio.Sort();
-        return $"p95 {ratio[(int)(ratio.Count * 0.95f)]:0.00} most {ratio[^1]:0.00}";
+        return $"p95 {ratio[(int)(ratio.Count * 0.95f)]:0.00} most {ratio[^1]:0.00}, squeezed p05 {ratio[(int)(ratio.Count * 0.05f)]:0.00} least {ratio[0]:0.00}";
+    }
+
+    /// <summary>The fit's cloth edges near the crotch a pose stretches most: where, how much, and what each end is rigged to
+    /// as fitted and as made, beside the skin nearest it.</summary>
+    private void Worst(byte[] author, byte[] fit, ThighPose.Pose pose)
+    {
+        var (made, m) = (RefitCorpus.Read(author), RefitCorpus.Read(fit));
+        var (was, now) = (ModelSkinReader.Read(author, null, null)!, ModelSkinReader.Read(fit, null, null)!);
+        if (BodyRetarget.FindCrotch([(m, now)]) is not { } a) return;
+        var posed = ThighPose.Turn(m, now, a, pose);
+        var skin = m.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material)).SelectMany(p => p.Triangles).Distinct()
+                    .Where(v => Vector3.Distance(ClothView.At(m, v), a.At) < 0.1f).ToArray();
+        var parts = made.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p)).Zip(m.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p)));
+        string Legs(XivLiveMesh.SkinnedMesh s, int v)
+        {
+            var w = BodyRetarget.Influences(s, v);
+            float Side(int side) => w.Where(x => BodyRetarget.IsLegBone(x.Bone) && BodyRetarget.BoneSide(x.Bone) == side).Sum(x => x.W);
+            return $"L {Side(1):0.00} R {Side(-1):0.00}";
+        }
+        var edges = new Dictionary<(Vector3, Vector3), (float Ratio, string Line)>();
+        foreach (var (x, y) in parts)
+            for (int t = 0; t + 2 < y.Triangles.Length; t += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    int i = y.Triangles[t + e], j = y.Triangles[t + (e + 1) % 3], oi = x.Triangles[t + e], oj = x.Triangles[t + (e + 1) % 3];
+                    var (p, q) = (ClothView.At(m, i), ClothView.At(m, j));
+                    float rest = Vector3.Distance(p, q);
+                    if (rest < 0.001f || Vector3.Distance(p, a.At) > 0.06f || p.X > q.X) continue;
+                    float ratio = Vector3.Distance(ClothView.At(posed, i), ClothView.At(posed, j)) / rest;
+                    string End(int v, int o)
+                    {
+                        var c = (ClothView.At(m, v) - a.At) * 1000f;
+                        int near = skin.MinBy(s => Vector3.DistanceSquared(ClothView.At(m, s), ClothView.At(m, v)));
+                        return $"<{c.X:0},{c.Y:0},{c.Z:0}> now {Legs(now, v)}, made {Legs(was, o)}, skin {Legs(now, near)}";
+                    }
+                    edges[(p, q)] = (ratio, $"WORST x{ratio:0.0} over {rest * 1000f:0.0} mm: {End(i, oi)} | {End(j, oj)}");
+                }
+        foreach (var (_, line) in edges.Values.OrderByDescending(e => e.Ratio).Take(16)) output.WriteLine(line);
+    }
+
+    /// <summary>The cloth edges within 6 cm of the crotch a pose folds by over 45 degrees more than they are at rest, and
+    /// the sum of what every edge there turns: a pinched strip packs many. Faces under 1 mm² are left out.</summary>
+    private static string Folds(byte[] bytes, ThighPose.Pose pose)
+    {
+        var m = RefitCorpus.Read(bytes);
+        var skin = ModelSkinReader.Read(bytes, null, null)!;
+        if (BodyRetarget.FindCrotch([(m, skin)]) is not { } a) return "no crotch";
+        var posed = ThighPose.Turn(m, skin, a, pose);
+        var faces = new Dictionary<(Vector3, Vector3), List<(Vector3 Made, Vector3 Now)>>();
+        foreach (var part in m.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p)))
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+            {
+                int[] v = part.Triangles[t..(t + 3)];
+                Vector3 Cross(ModelParts of) => Vector3.Cross(ClothView.At(of, v[1]) - ClothView.At(of, v[0]), ClothView.At(of, v[2]) - ClothView.At(of, v[0]));
+                var rest = Cross(m);
+                if (rest.Length() < 2e-6f || Vector3.Distance(ClothView.At(m, v[0]), a.At) > 0.06f) continue;
+                for (int e = 0; e < 3; e++)
+                {
+                    var (p, q) = (ClothView.At(m, v[e]), ClothView.At(m, v[(e + 1) % 3]));
+                    var key = p.GetHashCode() < q.GetHashCode() ? (p, q) : (q, p);
+                    if (!faces.TryGetValue(key, out var list)) faces[key] = list = [];
+                    list.Add((Vector3.Normalize(rest), Vector3.Normalize(Cross(posed))));
+                }
+            }
+        static float Angle(Vector3 u, Vector3 w) => MathF.Acos(Math.Clamp(Vector3.Dot(u, w), -1f, 1f)) * 180f / MathF.PI;
+        var turns = faces.Values.Where(f => f.Count == 2).Select(f => Angle(f[0].Now, f[1].Now) - Angle(f[0].Made, f[1].Made)).ToList();
+        return $"{turns.Count(t => t > 45f)} folds over 45 deg, {turns.Count(t => t > 90f)} over 90, turn {turns.Sum(t => MathF.Max(0f, t)):0} deg over {turns.Count} edges";
     }
 
     /// <summary>The new body's skin as the weight pass reads it, and the fit's own skin, near a point: the nearest
