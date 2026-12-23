@@ -864,10 +864,14 @@ internal static partial class BodyRetarget
             bool bare = drawOpen && allCloth != null && !behind && free.All(n => Bare(At(parts, members[n][0]), NormalAt(parts, members[n][0])));
             if (reach > SealedHoleRadius && !open && !behind && !bare || free.Any(n => onEdge[n])) continue;
             authorEdge ??= drawn.SkinVertices.Where(edges.OnBoundary).Select(drawn.PositionOf).ToList();
-            float clear = reach + CutSagMax;
-            if (authorEdge.Any(p => Vector3.DistanceSquared(p, middle) <= clear * clear)) continue;
-            // Laid flat only under cloth, all round: in the open the body's own shape is what is seen.
             var ring = free.SelectMany(n => near[n]).Where(k => !free.Contains(k)).Distinct().ToList();
+            // Measured from the patch itself: a crease under a breast is 140 mm long, and a ball round its middle that wide
+            // takes in the end of the author's skin at the waist.
+            float clear = reach + CutSagMax;
+            var edgesNear = authorEdge.Where(p => Vector3.DistanceSquared(p, middle) <= clear * clear).ToList();
+            if (edgesNear.Count > 0 && free.Concat(ring).Select(n => At(parts, members[n][0]))
+                    .Any(at => edgesNear.Any(p => Vector3.DistanceSquared(p, at) <= CutSagMax * CutSagMax))) continue;
+            // Laid flat only under cloth, all round: in the open the body's own shape is what is seen.
             var up = ring.Aggregate(Vector3.Zero, (s, k) => s + NormalAt(parts, members[k][0]));
             if (up.LengthSquared() < 1e-12f) continue;
             up = Vector3.Normalize(up);

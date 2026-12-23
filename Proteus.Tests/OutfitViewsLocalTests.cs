@@ -14,7 +14,8 @@ namespace Proteus.Tests;
 /// fit with each piece kept from knowing the other and open holes left, and the fit as shipped, one row each. The top is
 /// blue, the legs green, and legs cloth the author's top covered orange. <c>PROTEUS_OUTFIT_TOP</c> and
 /// <c>PROTEUS_OUTFIT_LEGS</c> name the two models, <c>PROTEUS_CRUMPLE_SOURCE</c> the body mod they were made on (default
-/// Rue+). The shipped fit's models are left beside the sheet for <see cref="OutfitHolesLocalTests"/>.
+/// Rue+). <c>PROTEUS_OUTFIT_HIDDEN</c> names attributes the wearer's options switch off, split at '|': their parts are
+/// fitted but not drawn or counted. The shipped fit's models are left beside the sheet for <see cref="OutfitHolesLocalTests"/>.
 /// </summary>
 [Trait("Speed", "Slow")]
 [Trait("Suite", "Diagnostic")]
@@ -39,7 +40,7 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
             new(legs, "_dwn", "0201", source, null, null, target, genA.Rel, null),
         ];
 
-        var author = requests.Select(r => RefitCorpus.Read(File.ReadAllBytes(r.Garment))).ToArray();
+        var author = requests.Select(r => Drawn(File.ReadAllBytes(r.Garment))).ToArray();
         ModelParts[] Fit(BodyRetarget.Tuning tuning, bool keep = false) => [.. requests.Select(r =>
         {
             var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(r, maps, output.WriteLine));
@@ -47,7 +48,7 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
             Assert.NotNull(outcome.Model);
             if (keep && ClothRender.Folder is { } folder)
                 File.WriteAllBytes(System.IO.Path.Combine(folder, $"fit{r.Slot}.mdl"), outcome.Model);
-            return RefitCorpus.Read(outcome.Model);
+            return Drawn(outcome.Model);
         })];
         (string Name, ModelParts[] Pieces)[] rows =
             [("author", author), ("apart", Fit(new(NoOutfitOrder: true, NoSealedHoles: true))), ("fit", Fit(new(), keep: true))];
@@ -100,6 +101,11 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
         }
         output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * rows.Length, "outfit") ?? "set PROTEUS_RENDERS");
     }
+
+    /// <summary>A model without the parts <c>PROTEUS_OUTFIT_HIDDEN</c>'s attributes switch.</summary>
+    internal static ModelParts Drawn(byte[] model)
+        => BodyRetarget.Without(RefitCorpus.Read(model), (Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_HIDDEN") ?? "")
+            .Split('|', StringSplitOptions.RemoveEmptyEntries).ToHashSet());
 
     /// <summary>Pixels with nothing drawn and the outfit close by on every side: a hole in the skin.</summary>
     private static int Holes(ClothView.View view)

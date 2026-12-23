@@ -32,10 +32,12 @@ internal static class ModelSubsetWriter
     /// <summary>
     /// A copy of <paramref name="mdl"/> drawing only the parts named in <paramref name="keptLabels"/>.
     /// <paramref name="parts"/> must be <see cref="ModelPartReader.Read"/> of these very bytes (or of bytes with the same
-    /// topology): its rebased triangles are matched against the file's own.
+    /// topology): its rebased triangles are matched against the file's own. <paramref name="clearVariants"/> off keeps the
+    /// IMC variant tags, for a cut that is refitted as the garment it still is.
     /// </summary>
     /// <exception cref="ModelAttributeWriter.ModelEditException">The model can't be read, or no triangle is kept.</exception>
-    internal static byte[] Keep(byte[] mdl, ModelParts parts, IReadOnlySet<string> keptLabels, out SubsetStats stats)
+    internal static byte[] Keep(byte[] mdl, ModelParts parts, IReadOnlySet<string> keptLabels, out SubsetStats stats,
+                                bool clearVariants = true)
     {
         SecondSkinWriter.Source src;
         try { src = SecondSkinWriter.Parse(mdl); }
@@ -102,8 +104,9 @@ internal static class ModelSubsetWriter
         int collapsed = collapse.Count == 0 ? 0 : ModelPartHider.CollapseTriangles(o, collapse);
         foreach (var m in empty) EmptyMesh(o, src, m);
 
-        foreach (var name in src.AttrNames.Where(SecondSkinWriter.IsVariantAttribute).ToList())
-            o = ModelAttributeWriter.ClearAttribute(o, name);
+        if (clearVariants)
+            foreach (var name in src.AttrNames.Where(SecondSkinWriter.IsVariantAttribute).ToList())
+                o = ModelAttributeWriter.ClearAttribute(o, name);
 
         stats = new SubsetStats(keptCount, collapsed, empty, SecondSkinWriter.DrawnMaterialNames(o), src.BoneNames);
         return o;
