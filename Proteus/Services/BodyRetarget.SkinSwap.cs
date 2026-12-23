@@ -158,7 +158,7 @@ internal static partial class BodyRetarget
     /// <param name="made">The garment as its author made it, which <paramref name="garment"/> is vertex for vertex: where
     /// its skin runs to its own body's end, the new body's is drawn to its (see <see cref="GrowToBodyEnd"/>). Null cuts at
     /// the author's edge everywhere.</param>
-    /// <param name="drawBehind">Draw a hole the cut leaves where the body lies behind the author's laid skin (see
+    /// <param name="drawUncut">Draw a hole the cut leaves behind the author's laid skin, or before it with no cloth near (see
     /// <see cref="SealedHoles"/>): the refit IPC. Off, that cut stands, as a refit written into a modder's own mod needs.</param>
     /// <returns>The rebuilt model, or null when there was nothing to change.</returns>
     internal static byte[]? Rebuild(byte[] garment, IReadOnlyList<SlotPair> pairs, bool swapSkin, WeightPlan? weights,
@@ -169,7 +169,7 @@ internal static partial class BodyRetarget
                                     IReadOnlySet<string>? swappedSkinTags = null,
                                     Dictionary<string, int>? addedBySlot = null, bool carryPubes = false,
                                     IReadOnlyDictionary<string, IReadOnlyList<IReadOnlySet<string>>>? genitalSwitches = null,
-                                    Action<string>? switchLog = null, ModelParts? made = null, bool drawBehind = false)
+                                    Action<string>? switchLog = null, ModelParts? made = null, bool drawUncut = false)
     {
         report = default;
         var swappable = swapSkin ? pairs.Where(p => p.Swaps).ToList() : [];
@@ -309,6 +309,8 @@ internal static partial class BodyRetarget
         var drawn = anyCut ? new BodySurface(model, BodySurface.CellFor(MeanEdgeOf(model))) : null;
         var drawnEdges = anyCut ? SkinEdges.Of(model) : null;
         var cloth = new ClothCrossings(model);
+        // Skin is bare only where no cloth lies near under any of the wearer's settings.
+        var allCloth = drawUncut ? new ClothCrossings(model, countVariants: true) : null;
         if (Tuned.NoBodyEnds || made?.Positions.Length != model.Positions.Length) made = null;
         var cuts = new Dictionary<int, Dictionary<int, HashSet<ushort>>?>();
         // The author's own cut, where the tuck added to it: what the new body's nails and piercings are judged on.
@@ -337,7 +339,7 @@ internal static partial class BodyRetarget
                                                                       openSkin: open,
                                                                       ends: made == null ? null
                                                                           : BodyEnds.Of(made, drawnEdges!, swappable[s]),
-                                                                      drawBehind: drawBehind);
+                                                                      allCloth: allCloth);
             authorCuts[s] = authorCut ?? cuts[s];
             bodyOf[s] = pulled ?? swappable[s].TargetModel!;
             addedBy[s] = cuts[s] == null ? SkinTriangles(swappable[s].Target) : these;
@@ -581,7 +583,8 @@ internal static partial class BodyRetarget
     /// it is then <paramref name="authorCut"/>.</param>
     /// <param name="ends">The author's open edges that are the made-on body's own end, past which the new body's skin is
     /// drawn to its end (see <see cref="GrowToBodyEnd"/>); null for none.</param>
-    /// <param name="drawBehind">See <see cref="Rebuild"/>.</param>
+    /// <param name="allCloth">The garment's cloth, variant parts counted, to draw the holes its author never cut with (see
+    /// <see cref="Rebuild"/>'s drawUncut); null leaves them.</param>
     private static Dictionary<int, HashSet<ushort>>? CutLike(BodySurface drawn, SkinEdges edges, ClothCrossings cloth,
                                                              byte[] body, IReadOnlySet<string>? hidden, bool tuck,
                                                              out int kept, out int cut, out byte[]? pulled,
@@ -590,7 +593,7 @@ internal static partial class BodyRetarget
                                                              out bool tuckUnread, out int opened, out int seenInto,
                                                              out int spanned, bool seeInside, bool smallclothes = false,
                                                              bool openSkin = false, BodyEnds? ends = null,
-                                                             bool drawBehind = false)
+                                                             ClothCrossings? allCloth = null)
     {
         kept = cut = tucked = opened = seenInto = spanned = 0;
         pulled = null;
@@ -668,7 +671,7 @@ internal static partial class BodyRetarget
         var sealedTris = Tuned.NoSealedHoles ? new List<(int A, int B, int C, int Mesh)>()
                                              : SealedHoles(drawn, edges, cloth, parts, cutTris, drawnBy, laid,
                                                            drawOpen: !tuck && !openSkin,
-                                                           drawBehind: drawBehind && !Tuned.NoSealedBehind);
+                                                           allCloth: Tuned.NoSealedUncut ? null : allCloth);
         if (sealedTris.Count > 0 && (laid.Count == 0 ? body : LayFlat(body, parts, laid)) is { } flat)
         {
             if (laid.Count > 0) body = pulled = flat;
@@ -747,6 +750,10 @@ internal static partial class BodyRetarget
     /// <see cref="CutSagMax"/> holds elsewhere: nothing else of the body lies near.</summary>
     private const float OpenHoleOff = 0.025f;
 
+    /// <summary>How far before the author's skin the body may stand in a hole of <see cref="SealedHoles"/> with no cloth near
+    /// any of it (35 mm): RueXB+ Puffy+Buff's nipples stand 25.3 mm out of LaRue Omoi's.</summary>
+    private const float BareHoleOff = 0.035f;
+
     /// <summary>How far behind the cloth <see cref="SealedHoles"/> lays skin that laid flat came through it (0.5 mm).</summary>
     private const float SealedClear = 0.0005f;
 
@@ -766,9 +773,12 @@ internal static partial class BodyRetarget
     /// author's skin by no more than that skin's own chord could sag (<see cref="CutSagShare"/>, up to
     /// <see cref="OpenHoleOff"/>). "TightAndFirm-Lingerie-3-2-1" draws the thighs in 100 mm triangles; RueXB+'s rounder thighs
     /// stood 12-17 mm out of them, past <see cref="CutSagMax"/>, and showed as specks of nothing. The body's own detail, prouder
-    /// than that for its size, stays cut. With <paramref name="drawBehind"/> a hole all of which lies behind the author's
+    /// than that for its size, stays cut. With <paramref name="allCloth"/> a hole all of which lies behind the author's
     /// skin is drawn as the body stands too, up to <see cref="OpenHoleOff"/> and with cloth near or not, since skin behind
     /// theirs comes through nothing: over the cups of "Cultist - Rising Star" (Large) the laid skin spans 4-14 mm before RueXB+ Puffy's breasts, a patch 80 mm wide.
+    /// So is one before it, up to <see cref="BareHoleOff"/>, detail and all, with no cloth near any of it to come through:
+    /// "Exposed Bikini" leaves the breasts bare, and RueXB+ Puffy's nipples and the skin under them stand 4-24 mm out of the
+    /// skin it was made on.
     /// <para/>
     /// Drawn as it stood, the nipple would come through the cloth by more than the press can take in without folding it,
     /// so the patch and the skin around it the author's skin does not draw are laid flat into <paramref name="laid"/>:
@@ -782,13 +792,13 @@ internal static partial class BodyRetarget
     /// <see cref="CutLike"/>).</param>
     /// <param name="laid">Filled with where each vertex laid flat goes, and its normal there.</param>
     /// <param name="drawOpen">No later pass draws open skin, so a hole in the open is drawn here.</param>
-    /// <param name="drawBehind">See <see cref="Rebuild"/>.</param>
+    /// <param name="allCloth">See <see cref="CutLike"/>.</param>
     private static List<(int A, int B, int C, int Mesh)> SealedHoles(BodySurface drawn, SkinEdges edges,
                                                                      ClothCrossings cloth, ModelParts parts,
                                                                      List<(int A, int B, int C, int Mesh)> cutTris,
                                                                      bool[] drawnBy,
                                                                      Dictionary<int, (Vector3 At, Vector3 Normal)> laid,
-                                                                     bool drawOpen, bool drawBehind)
+                                                                     bool drawOpen, ClothCrossings? allCloth)
     {
         var sealedTris = new List<(int A, int B, int C, int Mesh)>();
         if (cutTris.Count == 0) return sealedTris;
@@ -845,8 +855,9 @@ internal static partial class BodyRetarget
                 }
             float reach = free.Max(n => Vector3.Distance(At(parts, members[n][0]), middle));
             bool open = drawOpen && free.All(n => StandsOver(At(parts, members[n][0])));
-            bool behind = drawOpen && drawBehind && free.All(n => StandsBehind(At(parts, members[n][0])));
-            if (reach > SealedHoleRadius && !open && !behind || free.Any(n => onEdge[n])) continue;
+            bool behind = drawOpen && allCloth != null && free.All(n => StandsBehind(At(parts, members[n][0])));
+            bool bare = drawOpen && allCloth != null && !behind && free.All(n => Bare(At(parts, members[n][0]), NormalAt(parts, members[n][0])));
+            if (reach > SealedHoleRadius && !open && !behind && !bare || free.Any(n => onEdge[n])) continue;
             authorEdge ??= drawn.SkinVertices.Where(edges.OnBoundary).Select(drawn.PositionOf).ToList();
             float clear = reach + CutSagMax;
             if (authorEdge.Any(p => Vector3.DistanceSquared(p, middle) <= clear * clear)) continue;
@@ -857,7 +868,7 @@ internal static partial class BodyRetarget
             up = Vector3.Normalize(up);
             int crowded = ring.Count(k => cloth.Crowds(At(parts, members[k][0]), up, NippleCoverReach, NippleCoverBehind));
             bool flat = crowded == ring.Count && reach <= SealedHoleRadius;
-            if (!flat && (crowded == 0 && open || behind)) sealedTris.AddRange(tris);
+            if (!flat && (crowded == 0 && (open || bare) || behind)) sealedTris.AddRange(tris);
             if (!flat) continue;
 
             // Gauss-Seidel toward each neighbour ring's middle, the drawn ring held.
@@ -911,8 +922,18 @@ internal static partial class BodyRetarget
                                       && hit.Distance <= CutSagShare * chord && Vector3.Dot(p - hit.Point, hit.Normal) > 0f;
 
         // Behind the author's skin where that skin runs on, however far within the same reach.
-        bool StandsBehind(Vector3 p) => drawn.Nearest(p, OpenHoleOff, out var hit) && Vector3.Dot(p - hit.Point, hit.Normal) < 0f
-                                        && (ChordUnder(drawn, hit, edges) is not null || !edges.OnBoundary(hit.A) && !edges.OnBoundary(hit.B) && !edges.OnBoundary(hit.C));
+        bool StandsBehind(Vector3 p) => ByWholeSkin(p, OpenHoleOff, out var hit) && Vector3.Dot(p - hit.Point, hit.Normal) < 0f;
+
+        // Cloth is looked for from the author's skin outwards, not only round the body: a body far before that skin stands
+        // through cloth laid on it, further behind the body than cloth crowding it lies.
+        bool Bare(Vector3 p, Vector3 normal)
+            => ByWholeSkin(p, BareHoleOff, out var hit) && !allCloth!.Crowds(p, normal, NippleCoverReach, hit.Distance + NippleCoverBehind)
+               && !allCloth.Crowds(p, hit.Normal, NippleCoverReach, hit.Distance + NippleCoverBehind);
+
+        // By the author's skin where no edge of it lies near: they drew it on there.
+        bool ByWholeSkin(Vector3 p, float reach, out BodySurface.Hit hit)
+            => drawn.Nearest(p, reach, out hit)
+               && (ChordUnder(drawn, hit, edges) is not null || !edges.OnBoundary(hit.A) && !edges.OnBoundary(hit.B) && !edges.OnBoundary(hit.C));
     }
 
     /// <summary>The body with the vertices <see cref="SealedHoles"/> laid flat moved there and given their normals; null
