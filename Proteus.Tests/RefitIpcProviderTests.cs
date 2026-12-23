@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 26), g.VersionFunc!());
+        Assert.Equal((1, 27), g.VersionFunc!());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RefitIpcProviderTests : IDisposable
 
         Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
                      g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
-        Assert.Equal((1, 26), g.VersionFunc!());
+        Assert.Equal((1, 27), g.VersionFunc!());
     }
 
     [Fact]
@@ -356,8 +356,22 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl", OutfitLegs = Path.Combine(root, "missing.mdl") }));
     }
 
+    /// <summary>1.27's boot or glove with no skin of its own: a shoe brings the outfit's legs without target legs, its own
+    /// target size being one, and a glove the outfit's top.</summary>
+    [Fact]
+    public void Refusal_takes_a_shoe_with_the_outfits_legs_and_a_glove_with_its_top()
+    {
+        var shoe = new SingleRefit.Request(garment, "_sho", "0201", source, null, null, target, "legs/a.mdl", null);
+        Assert.Null(SingleRefit.Refusal(shoe with { OutfitLegs = garment }));
+        Assert.NotNull(SingleRefit.Refusal(shoe with { OutfitLegs = Path.Combine(root, "missing.mdl") }));
+        Assert.NotNull(SingleRefit.Refusal(shoe with { OutfitTop = garment }));
+        Assert.NotNull(SingleRefit.Refusal(shoe with { TargetLegs = "legs/a.mdl", OutfitLegs = garment }));
+        Assert.Null(SingleRefit.Refusal(shoe with { Slot = "_glv", OutfitTop = garment }));
+        Assert.NotNull(SingleRefit.Refusal(shoe with { Slot = "_glv", OutfitLegs = garment }));
+    }
+
     /// <summary>1.16's accessory lying on the skin: its sizes come from the outfit's own top or legs, so it needs one of
-    /// them and names no source size; an outfit top is for an accessory alone.</summary>
+    /// them and names no source size; an outfit top is for no other clothes but a glove.</summary>
     [Fact]
     public void Refusal_takes_an_accessory_with_the_outfit_it_is_read_by()
     {
