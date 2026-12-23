@@ -82,6 +82,59 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
         output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * lines * rows.Length, "holes") ?? "set PROTEUS_RENDERS");
     }
 
+    /// <summary>
+    /// The holes of many fits at once, as made, refitted without <see cref="BodyRetarget.Tuning.NoSealedBehind"/>'s rule and
+    /// as shipped: the pixels, over views round the chest or the hips, where a face turned away lies nearest and nothing or
+    /// the far side shows instead. <c>PROTEUS_HOLES_FITS</c> names a file of lines "garment, tab, size", as the corpus
+    /// lists them. An open waist or neck counts alike in all three. A list of up to 12 is drawn too, a sheet per fit with the
+    /// three as rows and the holes red.
+    /// </summary>
+    [LocalDataFact(RefitCorpus.Rue, RefitCorpus.RueXb)]
+    public void Hole_counts()
+    {
+        if (Environment.GetEnvironmentVariable("PROTEUS_HOLES_FITS") is not { Length: > 0 } list) return;
+        string source = LocalData.Path(RefitCorpus.Rue), target = LocalData.Path(RefitCorpus.RueXb);
+        var lines = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var fits = File.ReadAllLines(list);
+        System.Threading.Tasks.Parallel.ForEach(fits, new() { MaxDegreeOfParallelism = 6 }, (line, _, number) =>
+        {
+            var (garment, size) = (line.Split('\t')[0], line.Split('\t')[1]);
+            string slot = garment.EndsWith("_dwn.mdl") ? "_dwn" : "_top";
+            var onto = SingleRefit.Sizes(target, slot, "0201").First(o => o.FullLabel.EndsWith(" " + size));
+            var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
+            string rel = Path.GetRelativePath(Environment.GetEnvironmentVariable(LocalData.Mods)!, garment).Replace('\\', '/');
+            var request = new SingleRefit.Request(garment, slot, "0201", source, null, null, target, onto.Rel, null,
+                TargetLegs: slot == "_top" ? genA.Rel : null, SourceHint: SingleRefitSweepLocalTests.Hint(rel[(rel.IndexOf('/') + 1)..]));
+            float[] yaws = [0f, 40f, -40f, 180f];
+            var rgb = ClothRender.Blank(ClothView.Size * yaws.Length, ClothView.Size * 3);
+            int Holes(byte[] bytes, int row)
+            {
+                var model = RefitCorpus.Read(bytes);
+                float y = slot == "_top" ? 1.2f : 0.9f;
+                return Enumerable.Range(0, yaws.Length).Sum(v =>
+                {
+                    var camera = new ClothView.Camera(new Vector3(0f, y, 0f), 0.2f, yaws[v]);
+                    var (all, shown) = (ClothView.Draw(model, camera), ClothView.Draw(Facing(model, camera.ToCamera), camera));
+                    var holes = Enumerable.Range(0, all.Id.Length).Where(i => all.Id[i] >= 0 && (shown.Id[i] < 0 || all.Depth[i] - shown.Depth[i] > Deep)).ToHashSet();
+                    if (fits.Length <= 12)
+                    {
+                        ClothRender.Paint(shown, new HashSet<int>(), rgb, ClothView.Size * yaws.Length, v * ClothView.Size, row * ClothView.Size);
+                        foreach (int i in holes)
+                        {
+                            int o = ((row * ClothView.Size + i / ClothView.Size) * ClothView.Size * yaws.Length + v * ClothView.Size + i % ClothView.Size) * 3;
+                            (rgb[o], rgb[o + 1], rgb[o + 2]) = (255, 0, 0);
+                        }
+                    }
+                    return holes.Count;
+                });
+            }
+            int Of(BodyRetarget.Tuning tuning, int row) => BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(request, null, null)).Model is { } model ? Holes(model, row) : -1;
+            lines.Add($"HOLES author {Holes(File.ReadAllBytes(garment), 0)}, without {Of(new(NoSealedBehind: true), 1)}, with {Of(new(), 2)}: {size} {rel}");
+            if (fits.Length <= 12) ClothRender.WritePng(rgb, ClothView.Size * yaws.Length, ClothView.Size * 3, $"h{number + 1}");
+        });
+        foreach (string line in lines.Order()) output.WriteLine(line);
+    }
+
     /// <summary>The model without the faces turned away from a camera.</summary>
     private static ModelParts Facing(ModelParts model, Vector3 toCamera) => With(model, model.Parts.Select(p =>
     {
