@@ -753,6 +753,24 @@ public class CrotchWeightsTests
     }
 
     [Fact]
+    public void Evened_cloth_comes_toward_its_neighbours_by_a_little()
+    {
+        var garment = Garment(Briefs);
+        var at = Positions(garment);
+        var even = SyntheticCrotch.Refit(garment, source: Made(), target: Body(), evenLegs: true);
+        var uneven = Refit(garment);
+        float Side(List<(string Bone, float W)> w, int side)
+            => w.Where(i => BodyRetarget.IsLegBone(i.Bone) && BodyRetarget.BoneSide(i.Bone) == side).Sum(i => i.W);
+        var all = Enumerable.Range(0, at.Length).ToList();
+        Assert.Contains(all, v => Legs(even.Weights[v]) > Legs(uneven.Weights[v]) + 0.01f);
+        Assert.All(all, v => Assert.All(new[] { 1, -1 }, side =>
+            Assert.InRange(Side(even.Weights[v], side) - Side(uneven.Weights[v], side), -BodyRetarget.LegChangeTaken - Tol, BodyRetarget.LegChangeAdded + Tol)));
+        Assert.All(all, v => Assert.Equal(1f, even.Weights[v].Sum(i => i.W), 2));
+        // Only where the ease reaches.
+        Same(even.Weights, uneven.Weights, Where(garment, p => p.Y > Crotch + BodyRetarget.CrotchFade + 0.001f));
+    }
+
+    [Fact]
     public void Buttock_and_genital_bones_gain_nothing()
     {
         // [EDGE-crotch-leg-weights-16]

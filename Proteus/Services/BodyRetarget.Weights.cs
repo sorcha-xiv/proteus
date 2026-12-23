@@ -124,10 +124,11 @@ internal static partial class BodyRetarget
     /// which is what a rigid heel did when it was held but reweighted.</param>
     /// <param name="keepShape">The pieces the refit kept whole, as vertex sets: each eases off the legs whole (see
     /// <see cref="EaseCrotch"/>). Null for none.</param>
+    /// <param name="evenLegs">Even out the change in the legs' weight along cloth between them (<see cref="EvenLegChange"/>).</param>
     internal static WeightPlan? PlanWeights(byte[] garment, IReadOnlyList<SlotPair> pairs, bool acrossBodies = false,
                                             byte[]? before = null, IReadOnlySet<int>? held = null,
                                             IReadOnlyList<IReadOnlyCollection<int>>? keepShape = null,
-                                            float[]? seamFade = null)
+                                            float[]? seamFade = null, bool evenLegs = false)
     {
         if (pairs.Count == 0 || pairs.Any(p => p.SourceModel == null || p.TargetModel == null)) return null;
 
@@ -321,7 +322,8 @@ internal static partial class BodyRetarget
         CrotchOutcome? crotch = null;
         if (acrossBodies && !tuned.NoCrotchEase)
         {
-            crotch = EaseCrotch(model, own, pairs, targets, result, bodyBones, held, legFill, keepShape, skinLegs);
+            crotch = EaseCrotch(model, own, pairs, targets, result, bodyBones, held, legFill, keepShape, skinLegs,
+                                evenLegs && !tuned.NoEvenLegs);
             reweighted += crotch.Added;
         }
 
