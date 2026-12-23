@@ -691,6 +691,12 @@ internal static partial class BodyRetarget
         /// <summary>Where node <paramref name="n"/> stands now.</summary>
         public Vector3 At(int n, Vec3[] nodeDelta) => Placed(sets, nodeDelta, n);
 
+        /// <summary>Whether the author laid every corner of a face on the skin, as a stocking: up to <see cref="CloseLaid"/>
+        /// off it, or <see cref="CloseInside"/> inside.</summary>
+        public bool LaidClose(int a, int b, int c) => Close(a) && Close(b) && Close(c);
+
+        private bool Close(int n) => authored[n] is >= -CloseInside and <= CloseLaid;
+
         /// <summary>The longest edge of a face where it stands now (see <see cref="ClearFaceCap(float)"/>).</summary>
         public float LongestEdge((int A, int B, int C, bool EdgeA, bool EdgeB, bool EdgeC) face, Vec3[] nodeDelta)
         {
@@ -1274,6 +1280,14 @@ internal static partial class BodyRetarget
     /// <summary>Rounds <see cref="ClearFaces"/> gets.</summary>
     private const int ClearFaceRounds = 8;
 
+    /// <summary>The furthest off the skin (2 mm) cloth counts as laid on it, for <see cref="FaceCheck.LaidClose"/>.</summary>
+    internal const float CloseLaid = 0.002f;
+
+    /// <summary>How far inside the skin (0.6 mm) such cloth may be: "Dragon Princess"'s stocking tops are 0.5 mm in at some
+    /// corners. Let in as deep as <see cref="LaidOnDepth"/>, the crotch covers of "[HS] Cultist - Rising Star" were left to the
+    /// press too, and one onto RueXB+ Gen C went from 195 px of skin seated to 1795.</summary>
+    internal const float CloseInside = 0.0006f;
+
     /// <summary>
     /// The most a face may ask of <see cref="ClearFaces"/> (2 mm, its depth plus the standoff — skin about a millimetre
     /// through it): a face the skin is further through than that is not sagging into the skin between its corners, and
@@ -1432,6 +1446,26 @@ internal static partial class BodyRetarget
                 if (surface.Nearest(p, best, out var h)) (best, own) = (h.Distance, mine);
             return own;
         };
+    }
+
+    /// <summary>How far below the new body's crotch (40 mm, by its scale) <see cref="LegTest"/> starts.</summary>
+    internal const float LegBelowCrotch = 0.04f;
+
+    /// <summary>
+    /// Whether a point lies down the legs over the skin <paramref name="slot"/>'s swap draws (see
+    /// <see cref="OwnSkinTest"/>), <see cref="LegBelowCrotch"/> or more under the crotch; null when that skin has none.
+    /// Nearer the crotch the thighs fold and spread, and only cloth held clear of them covers them there: "[HS] Cultist -
+    /// Rising Star" (plump, rue small) onto RueXB+ Gen C went from 195 px of skin seated to 1756 with its close cloth left
+    /// to the press up there too.
+    /// </summary>
+    internal static Func<Vector3, bool>? LegTest(IReadOnlyList<SlotPair> pairs, string slot)
+    {
+        var own = pairs.FirstOrDefault(p => p.Slot == slot && p.Swaps);
+        if (own.TargetModel is not { } bytes || ModelSkinReader.Read(bytes, null, null) is not { } skin
+            || FindCrotch([(own.Target, skin)]) is not { } crotch) return null;
+        var mine = OwnSkinTest(pairs, slot);
+        float below = crotch.Y - LegBelowCrotch * crotch.Scale;
+        return p => p.Y < below && mine(p);
     }
 
     /// <summary>How far off the hip and upper thigh <see cref="LiftUnderbust"/> holds the cloth (3 mm).</summary>
@@ -1687,10 +1721,13 @@ internal static partial class BodyRetarget
     /// needed nothing, and its hem comes out in teeth: "[Anno] Loco Moco Vacation" (Tre Large) onto RueXB+ Puffy+Buff went
     /// from 266 creased edges to 687 here, a crumpled rosette over each breast. A coarser face stays this pass's: left to
     /// the press, "[TiraXIV] Tira's Basic Crop Top" showed the nipple through its 20-30 mm faces. Null leaves none.</param>
+    /// <param name="close">Leave the faces laid on that skin (<see cref="FaceCheck.LaidClose"/>) instead, whatever their
+    /// size: a stocking 0.5 mm off the leg shows as a gap at its hem when each coarse face is lifted off the rounder leg,
+    /// "Dragon Princess" onto RueXB+ Gen A by up to 5.3 mm.</param>
     /// <returns>How many nodes it pushed that nothing before it had.</returns>
     internal static int ClearFaces(FaceCheck check, Vec3[] nodeDelta, float[] pushedBy, ref float worst,
-                                   bool[]? stay = null, Func<Vector3, bool>? pressed = null)
-        => ClearFaces(check, nodeDelta, pushedBy, ref worst, stay, null, out _, pressed);
+                                   bool[]? stay = null, Func<Vector3, bool>? pressed = null, bool close = false)
+        => ClearFaces(check, nodeDelta, pushedBy, ref worst, stay, null, out _, pressed, close);
 
     /// <inheritdoc cref="ClearFaces(FaceCheck, Vec3[], float[], ref float, bool[])"/>
     /// <param name="goal">A second, opt-in pass (the knee standoff): only these faces, in every round; each asked to stand
@@ -1699,7 +1736,8 @@ internal static partial class BodyRetarget
     /// face settle as it always ran.</param>
     /// <param name="tally">With a goal, the distinct nodes the pass moved and its largest move of one.</param>
     internal static int ClearFaces(FaceCheck check, Vec3[] nodeDelta, float[] pushedBy, ref float worst,
-                                   bool[]? stay, FaceGoal? goal, out KneeTally tally, Func<Vector3, bool>? pressed = null)
+                                   bool[]? stay, FaceGoal? goal, out KneeTally tally, Func<Vector3, bool>? pressed = null,
+                                   bool close = false)
     {
         string tag = goal == null ? "" : "knee-";
         int count = pushedBy.Length;
@@ -1724,7 +1762,7 @@ internal static partial class BodyRetarget
             foreach (int f in candidates)
             {
                 var face = check.Faces[f];
-                if (check.LongestEdge(face, nodeDelta) > FacePoke.MinEdge) continue;
+                if (close ? !check.LaidClose(face.A, face.B, face.C) : check.LongestEdge(face, nodeDelta) > FacePoke.MinEdge) continue;
                 if (pressed((check.At(face.A, nodeDelta) + check.At(face.B, nodeDelta) + check.At(face.C, nodeDelta)) / 3f)) left.Add(f);
             }
         candidates.ExceptWith(left);
