@@ -54,6 +54,8 @@ internal static partial class SingleRefit
                 return outcome with
                 {
                     Model = joined,
+                    OtherPlanIndex = outcome.Plans + other.PlanIndex,
+                    Plans = outcome.Plans + other.Plans,
                     Message = $"{outcome.Message} With {versions.Second} drawn instead of {versions.First}:{other.Message[description.Length..]}",
                 };
             log?.Invoke($"refit versions: {versions.First} and {versions.Second} fitted as one, a fit was refused or the two do not go into one model");

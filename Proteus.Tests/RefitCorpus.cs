@@ -13,10 +13,12 @@ using Xunit.Abstractions;
 namespace Proteus.Tests;
 
 /// <summary>
-/// What the corpus gates share. Every Rue+ garment of one slot installed under <c>PROTEUS_MODS</c> is refitted through
-/// the refit IPC onto several RueXB+ sizes and read beside its author's own model on Rue+; a <see cref="Gate{TAuthor,
-/// TFit}"/> says which sizes, how a model is read and what fails. A garment is any <c>c0201e*</c> model of the slot
-/// whose path inside its mod names Rue and not RueXB, or names no body while its mod's description names Rue and no
+/// What the corpus gates share. Every garment a <see cref="Gate{TAuthor, TFit}"/> lists from the mods under
+/// <c>PROTEUS_MODS</c> is refitted through the refit IPC onto several RueXB+ sizes and read beside its author's own model;
+/// the gate says which sizes, how a model is read and what fails. The tops and bottoms gates take Rue+ garments
+/// (<see cref="Garments"/>), the outfits gate whole outfits made on other bodies (<see cref="ModOutfits"/>).
+/// <para/>
+/// A Rue+ garment is any <c>c0201e*</c> model of the slot whose path inside its mod names Rue and not RueXB, or names no body while its mod's description names Rue and no
 /// other body (Sorcha reads "[Pocky] Laced in Leather" so: "Fit for RUE M WC"), once per file content; the body mods,
 /// the fits Sorcha installed and Proteus's backups are left out. Its size hint is the size word after Rue where Rue is
 /// named, as Sorcha sends it. A garment the refit refuses (not made on Rue+, or a size it cannot tell) is listed, not
@@ -39,8 +41,14 @@ internal static class RefitCorpus
     internal const string Collection = "Refit corpus";
 
     /// <summary>One garment: its mod, its path inside the mod and on disk, and the size its mod names for it
-    /// (<see cref="SingleRefit.Request.SourceHint"/>).</summary>
-    internal sealed record Garment(string Mod, string Rel, string Path, string? Hint);
+    /// (<see cref="SingleRefit.Request.SourceHint"/>); <paramref name="Outfit"/> what is worn with it, for the outfits
+    /// gate.</summary>
+    internal sealed record Garment(string Mod, string Rel, string Path, string? Hint, ModOutfits.Outfit? Outfit = null)
+    {
+        /// <summary>What tells it from its mod's other garments: its option's folder, or its path without one.</summary>
+        internal string Label => SingleRefitSweepLocalTests.Option(Rel) is { Length: > 0 } option ? option
+            : System.IO.Path.ChangeExtension(Rel, null);
+    }
 
     /// <summary>What a fit shows beside its author's model, whether that fails it, and the gate's own columns of the
     /// result file, split at tabs.</summary>
@@ -50,10 +58,10 @@ internal static class RefitCorpus
     /// shared by its fits; <typeparamref name="TFit"/> one fit of it, kept until the garment's picture is drawn.</summary>
     internal sealed class Gate<TAuthor, TFit> where TFit : class
     {
-        /// <summary>The slot of the garments: <c>_top</c> or <c>_dwn</c>.</summary>
-        internal required string Slot { get; init; }
+        /// <summary>Lists the corpus.</summary>
+        internal required Func<IEnumerable<Garment>> Garments { get; init; }
 
-        /// <summary>What the garments are called in the run's output: "tops".</summary>
+        /// <summary>What the garments are called in the run's output: "Rue+ tops".</summary>
         internal required string Kind { get; init; }
 
         /// <summary>Where the gate looks, for the output: "near the nipples".</summary>
@@ -73,21 +81,28 @@ internal static class RefitCorpus
         /// <summary>What the author's own model shows, for a fit the refit refused.</summary>
         internal required Func<TAuthor, int> AuthorShown { get; init; }
 
-        internal required Func<Garment, BodyOption, SingleRefit.Request> Request { get; init; }
-        internal required Func<TAuthor, byte[], TFit> Fit { get; init; }
+        /// <summary>The refits that make one fit, the garment's own first: with that one refused the fit is refused, while
+        /// a refusal of a later one (a shoe that reaches no leg) leaves its piece as made.</summary>
+        internal required Func<Garment, BodyOption, IReadOnlyList<SingleRefit.Request>> Requests { get; init; }
+
+        /// <summary>The texture-layout maps, for garments made on a body of another layout.</summary>
+        internal UVRemapService? Maps { get; init; }
+
+        /// <summary>One fit from its models, one per request, null for one refused.</summary>
+        internal required Func<TAuthor, IReadOnlyList<byte[]?>, TFit> Fit { get; init; }
         internal required Func<TAuthor, TFit, Reading> Read { get; init; }
 
         /// <summary>Draws a garment's picture under the given name: its author's model, then its fit onto each size, null
-        /// for one the refit refused.</summary>
+        /// for one the refit refused. The name is unique and sorts failing garments first.</summary>
         internal required Action<TAuthor, IReadOnlyList<TFit?>, string> Sheet { get; init; }
     }
 
     /// <summary>Runs a gate over its corpus and fails when no garment was refitted or any fit fails.</summary>
     internal static void Run<TAuthor, TFit>(Gate<TAuthor, TFit> gate, ITestOutputHelper output) where TFit : class
     {
-        var files = Share(Garments(gate.Slot)).ToList();
+        var files = Share(gate.Garments()).ToList();
         var sizes = gate.Sizes;
-        output.WriteLine($"{files.Count} Rue+ {gate.Kind} in {files.Select(f => f.Mod).Distinct().Count()} mods");
+        output.WriteLine($"{files.Count} {gate.Kind} in {files.Select(f => f.Mod).Distinct().Count()} mods");
 
         // A refit runs on one thread and some take minutes, so the fits are one queue, handed out one by one: a
         // garment's sizes cost unlike (a proud chest up to several times the flat one), and a mod's garments sit
@@ -101,39 +116,32 @@ internal static class RefitCorpus
         {
             int garment = job / sizes.Count, size = job % sizes.Count;
             var (file, onto, author) = (files[garment], sizes[size], made[garment].Value);
-            SingleRefit.Outcome outcome;
             var stages = new List<string>();
-            // Each plan's creases and teeth, as it solved.
-            var solved = new List<(int Creases, int Teeth)>();
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            BodyRetarget.SolvedTrace.Value = (sets, delta) =>
-            {
-                lock (solved) solved.Add((Creases.Count(sets, delta) ?? 0, Creases.Teeth(sets, delta) ?? 0));
-            };
-            try
-            {
-                outcome = SingleRefit.Run(gate.Request(file, onto), null, line =>
-                {
-                    if (!line.Contains(" timing (s): ", StringComparison.Ordinal)) return;
-                    lock (stages) stages.Add(line);
-                });
-            }
-            catch (Exception ex) { outcome = new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"); }
-            finally { BodyRetarget.SolvedTrace.Value = null; }
+            // As the IPC keeps an outfit's fitted legs for the pieces worn over them. They go first: fitted within another
+            // piece's refit, their solves would be counted as that piece's.
+            var legs = new SingleRefit.KeptLegs(TimeProvider.System);
+            var requests = gate.Requests(file, onto);
+            var pieces = new (SingleRefit.Outcome Outcome, (int Creases, int Teeth)? Kept)[requests.Count];
+            foreach (int piece in Enumerable.Range(0, requests.Count).OrderByDescending(p => requests[p].Slot == "_dwn"))
+                pieces[piece] = Refit(requests[piece], gate.Maps, legs, stages);
             double seconds = clock.Elapsed.TotalSeconds;
-            var fit = outcome.Model is { } bytes ? gate.Fit(author, bytes) : null;
+            var models = pieces.Select(p => p.Outcome.Model).ToList();
+            bool refused = models[0] is null;
+            var fit = refused ? null : gate.Fit(author, models);
             var reading = fit is null ? null : gate.Read(author, fit);
-            string hash = outcome.Model is { } fitted ? Convert.ToHexString(SHA256.HashData(fitted))[..12] : string.Empty;
-            (int Creases, int Teeth)? kept = outcome.Model is null || solved.Count == 0 ? null
-                : solved[outcome.PlanIndex];
+            string hash = refused ? string.Empty
+                : Convert.ToHexString(SHA256.HashData([.. models.SelectMany(m => m ?? [])]))[..12];
+            var kept = refused ? [] : pieces.Where(p => p.Kept is not null).Select(p => p.Kept!.Value).ToList();
             fits[garment][size] = (new Row(file, onto.FullLabel.Split('·').Last().Trim(), reading?.Shown,
                                            reading?.Author ?? gate.AuthorShown(author), reading?.Fails ?? false, seconds,
-                                           outcome.Message, hash, kept?.Creases, kept?.Teeth, string.Join(" | ", stages),
-                                           reading?.More ?? ""), fit);
+                                           string.Join(" / ", pieces.Select(p => p.Outcome.Message)), hash,
+                                           kept.Count == 0 ? null : kept.Sum(k => k.Creases), kept.Count == 0 ? null : kept.Sum(k => k.Teeth),
+                                           string.Join(" | ", stages), reading?.More ?? ""), fit);
             if (Interlocked.Decrement(ref left[garment]) > 0) return;
             // Failing garments sort first in the folder.
             gate.Sheet(author, [.. fits[garment].Select(f => f.Fit)], (fits[garment].Any(f => f.Row.Fails) ? "FAIL-" : "")
-                + $"{Safe(file.Mod)}-{Safe(SingleRefitSweepLocalTests.Option(file.Rel))}-{Path.GetFileNameWithoutExtension(file.Path)}");
+                + $"{Safe(file.Mod)}-{Safe(file.Label)}-{Path.GetFileNameWithoutExtension(file.Path)}");
             for (int k = 0; k < sizes.Count; k++) fits[garment][k].Fit = null;
             made[garment] = null!;
         });
@@ -142,14 +150,14 @@ internal static class RefitCorpus
         var failed = new List<string>();
         foreach (var row in rows)
         {
-            string name = $"{row.File.Mod} / {SingleRefitSweepLocalTests.Option(row.File.Rel)} -> {row.Onto}";
+            string name = $"{row.File.Mod} / {row.File.Label} -> {row.Onto}";
             if (row.Shown is not { } px)
             {
                 output.WriteLine($"refused  {name}: {row.Message}");
                 continue;
             }
             string more = row.More.Length > 0 ? $" ({row.More.Replace("\t", ": ")})" : "";
-            output.WriteLine($"{row.Result,-8} {name}: {px} px showing {gate.Where} [author on Rue+: {row.Author} px]{more}");
+            output.WriteLine($"{row.Result,-8} {name}: {px} px showing {gate.Where} [author: {row.Author} px]{more}");
             if (row.Fails) failed.Add($"{name}: {px} px [author {row.Author} px]{more}");
         }
         int fitted = rows.Count(r => r.Shown is not null);
@@ -164,8 +172,35 @@ internal static class RefitCorpus
                 .Prepend($"result\tmod\tfile\t{gate.SizeColumn}\tshown\tauthor\tseconds\tmessage\thash\tcreases\tteeth\tstages"
                          + (gate.MoreColumns.Length > 0 ? "\t" + gate.MoreColumns : "")));
         }
-        Assert.True(fitted > 0, $"none of the Rue+ {gate.Kind} was refitted");
+        Assert.True(fitted > 0, $"none of the {gate.Kind} was refitted");
         Assert.True(failed.Count == 0, $"skin shows through the cloth {gate.Where}:\n" + string.Join("\n", failed));
+    }
+
+    /// <summary>One refit, its stages' timings added to <paramref name="stages"/>, with the creases and teeth of the plan
+    /// it kept, of both versions of a garment that draws one of two (null when refused).</summary>
+    private static (SingleRefit.Outcome Outcome, (int Creases, int Teeth)? Kept) Refit(
+        SingleRefit.Request request, UVRemapService? maps, SingleRefit.KeptLegs legs, List<string> stages)
+    {
+        // Each plan's creases and teeth, as it solved.
+        var solved = new List<(int Creases, int Teeth)>();
+        BodyRetarget.SolvedTrace.Value = (sets, delta) =>
+        {
+            lock (solved) solved.Add((Creases.Count(sets, delta) ?? 0, Creases.Teeth(sets, delta) ?? 0));
+        };
+        try
+        {
+            var outcome = SingleRefit.Run(request, maps, line =>
+            {
+                if (!line.Contains(" timing (s): ", StringComparison.Ordinal)) return;
+                lock (stages) stages.Add(line);
+            }, kept: legs);
+            if (outcome.Model is null || solved.Count == 0) return (outcome, null);
+            var first = solved[outcome.PlanIndex];
+            var second = outcome.OtherPlanIndex is { } other ? solved[other] : default;
+            return (outcome, (first.Creases + second.Creases, first.Teeth + second.Teeth));
+        }
+        catch (Exception ex) { return (new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"), null); }
+        finally { BodyRetarget.SolvedTrace.Value = null; }
     }
 
     /// <summary>One garment onto one size: the skin it shows (null when the refit refused it) beside its author's, how
@@ -192,13 +227,18 @@ internal static class RefitCorpus
         return garments.Where((_, place) => place % share[2] >= share[0] && place % share[2] <= share[1]);
     }
 
-    private static IEnumerable<Garment> Garments(string slot)
+    /// <summary>Whether this run takes a garment: <c>PROTEUS_CORPUS_MODS</c>, when set, keeps only those whose "&lt;mod>/&lt;path
+    /// inside it>" contains one of its parts, split at '|', to rerun a few: a mod's name takes all of its garments, more
+    /// of the path one option's.</summary>
+    internal static bool Asked(string mod, string rel)
+        => Environment.GetEnvironmentVariable("PROTEUS_CORPUS_MODS") is not { Length: > 0 } only
+           || only.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                  .Any(part => $"{mod}/{rel}".Contains(part, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Every Rue+ garment of a slot (<c>_top</c> or <c>_dwn</c>).</summary>
+    internal static IEnumerable<Garment> Garments(string slot)
     {
         string mods = LocalData.Path(LocalData.Mods);
-        // PROTEUS_CORPUS_MODS, when set, keeps only the garments whose "<mod>/<path inside it>" contains one of its
-        // parts, split at '|', to rerun a few: a mod's name takes all of its garments, more of the path one option's.
-        string[]? only = Environment.GetEnvironmentVariable("PROTEUS_CORPUS_MODS") is { Length: > 0 } o
-            ? o.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dir in Directory.EnumerateDirectories(mods).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
         {
@@ -217,7 +257,7 @@ internal static class RefitCorpus
                 if (lower.Contains("rue")) hint = SingleRefitSweepLocalTests.Hint(rel);
                 else if (!OtherBody.IsMatch(lower) && described.Value.Rue) hint = described.Value.Hint;
                 else continue;
-                if (only != null && !only.Any(part => $"{mod}/{rel}".Contains(part, StringComparison.OrdinalIgnoreCase))) continue;
+                if (!Asked(mod, rel)) continue;
                 if (!seen.Add(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))) continue;
                 yield return new Garment(mod, rel, path, hint);
             }

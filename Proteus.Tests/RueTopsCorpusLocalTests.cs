@@ -37,8 +37,8 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
         var genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A"));
         RefitCorpus.Run(new RefitCorpus.Gate<Made, Drawn>
         {
-            Slot = "_top",
-            Kind = "tops",
+            Garments = () => RefitCorpus.Garments("_top"),
+            Kind = "Rue+ tops",
             Where = "near the nipples",
             ResultFile = "corpus.tsv",
             SizeColumn = "chest",
@@ -50,9 +50,9 @@ public class RueTopsCorpusLocalTests(ITestOutputHelper output)
                 return new Made(options, Showing(model, options));
             },
             AuthorShown = author => author.Model.Shown,
-            Request = (file, chest) => new SingleRefit.Request(file.Path, "_top", "0201", source, null, null, target, chest.Rel, null,
-                                                               TargetLegs: genA.Rel, SourceHint: file.Hint),
-            Fit = (author, bytes) => Showing(RefitCorpus.Read(bytes), author.Options),
+            Requests = (file, chest) => [new SingleRefit.Request(file.Path, "_top", "0201", source, null, null, target, chest.Rel, null,
+                                                                 TargetLegs: genA.Rel, SourceHint: file.Hint)],
+            Fit = (author, models) => Showing(RefitCorpus.Read(models[0]!), author.Options),
             Read = (author, fit) => new RefitCorpus.Reading(fit.Shown, author.Model.Shown, fit.Shown > author.Model.Shown + Tolerance),
             Sheet = (author, fits, name) =>
             {

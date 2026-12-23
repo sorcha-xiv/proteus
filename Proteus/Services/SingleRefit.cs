@@ -59,6 +59,13 @@ internal static partial class SingleRefit
     {
         /// <summary>Which solve the diagnostic traces should read, in order of execution.</summary>
         internal int PlanIndex { get; init; }
+
+        /// <summary>The same for the second version of a garment that draws one of two (<see cref="VersionsOf"/>), null for
+        /// any other.</summary>
+        internal int? OtherPlanIndex { get; init; }
+
+        /// <summary>How many solves the refit made, kept or not.</summary>
+        internal int Plans { get; init; }
     }
 
     internal static readonly string[] Slots = ["_top", "_dwn", "_glv", "_sho"];
@@ -283,7 +290,7 @@ internal static partial class SingleRefit
             delivered = delivered with { Model = seen };
             times.Lap("seen");
         }
-        return delivered;
+        return delivered with { Plans = lastPlan + 1 };
     }
 
     /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its skin pressed
