@@ -45,7 +45,8 @@ internal static class ClothRender
         }
     }
 
-    /// <summary>Draws an untextured inspection view. The body is a flat grey mask, the cloth is faceted blue.
+    /// <summary>Draws an untextured inspection view. The body is a flat grey mask, the cloth is faceted blue, a
+    /// body mod's own extras (pubic hair, piercings), which a refit across body mods leaves off, faceted tan.
     /// Enclosed spots are red. Where facing cloth lies just behind the body, yellow to red shows depth in mm.
     /// A supplied mask limits highlights to the gate's own selection.</summary>
     internal static void Paint(View view, IReadOnlySet<int>? marked, byte[] rgb, int width, int left, int top)
@@ -73,7 +74,8 @@ internal static class ClothRender
             }
             var n = Normal(view.Model, view.Parts[p], t);
             float shade = 0.3f + 0.7f * MathF.Abs(Vector3.Dot(Vector3.Normalize(n), toCamera));
-            (rgb[o], rgb[o + 1], rgb[o + 2]) = ((byte)(70 * shade), (byte)(105 * shade), (byte)(215 * shade));
+            var (red, blue) = view.Cloth[p] ? (70, 215) : (215, 70);
+            (rgb[o], rgb[o + 1], rgb[o + 2]) = ((byte)(red * shade), (byte)((view.Cloth[p] ? 105 : 160) * shade), (byte)(blue * shade));
         }
     }
 
