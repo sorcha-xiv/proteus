@@ -338,13 +338,13 @@ internal static class SyntheticCrotch
     /// weights planned and rebuilt — with the ease, or as builds before it did.</summary>
     internal static (BodyRetarget.WeightPlan Plan, byte[] Rebuilt, List<(string Bone, float W)>[] Weights) Refit(
         byte[] garment, bool ease = true, byte[]? source = null, byte[]? target = null, bool acrossBodies = true,
-        IReadOnlySet<int>? held = null, IReadOnlyList<IReadOnlyCollection<int>>? keepShape = null)
+        IReadOnlySet<int>? held = null, IReadOnlyList<IReadOnlyCollection<int>>? keepShape = null, bool evenLegs = false)
     {
         source ??= Body();
         target ??= source;
         var pairs = new[] { Pair(source, target) };
         var plan = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoCrotchEase: !ease),
-            () => BodyRetarget.PlanWeights(garment, pairs, acrossBodies, before: garment, held: held, keepShape: keepShape));
+            () => BodyRetarget.PlanWeights(garment, pairs, acrossBodies, before: garment, held: held, keepShape: keepShape, evenLegs: evenLegs));
         Assert.NotNull(plan);
         var rebuilt = BodyRetarget.Rebuild(garment, pairs, swapSkin: false, plan, out var report)!;
         Assert.NotNull(rebuilt);

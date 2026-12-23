@@ -149,6 +149,8 @@ internal static partial class BodyRetarget
     /// <see cref="SkinPress.PressSeen"/>).</param>
     /// <param name="NoAuthorSplit">Leave cloth between the legs leaning on the leg whose skin it lies over, however evenly
     /// its author shared it (see <see cref="EaseLegs"/>).</param>
+    /// <param name="NoEvenLegs">Leave neighbouring points between the legs as unlike as the skin they read (see
+    /// <see cref="EvenLegChange"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -179,7 +181,7 @@ internal static partial class BodyRetarget
                                   bool NoFaceLeave = false, bool NoFollowSkinBetweenLegs = false,
                                   bool NoBodyEnds = false, bool NoPieceLift = false, bool NoPressBetweenCorners = false,
                                   bool NoPressSeen = false, bool NoSealedUncut = false,
-                                  bool NoAuthorSplit = false);
+                                  bool NoAuthorSplit = false, bool NoEvenLegs = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault

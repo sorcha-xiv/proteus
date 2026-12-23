@@ -1090,7 +1090,8 @@ internal static partial class BodyRetarget
     /// <param name="pressesSkin">The caller presses the swapped skin under whatever cloth it still comes through
     /// (<see cref="SkinPress"/>), so <see cref="ClearFaces"/> leaves a top's fine faces over that skin to it, and legs'
     /// faces laid on the skin: the refit IPC. It also draws the body in holes the author never cut (see
-    /// <see cref="Rebuild"/>'s drawUncut).</param>
+    /// <see cref="Rebuild"/>'s drawUncut) and evens the legs' weight along cloth between them
+    /// (<see cref="EvenLegChange"/>).</param>
     public static Planned Plan(ModelParts garment, byte[] garmentBytes, IReadOnlyList<SlotPair> pairs,
                                string? garmentSlot = null, bool pushOut = true, IReadOnlySet<int>? held = null,
                                bool replaceSkin = false, bool acrossBodies = false, bool clearBody = false,
@@ -1228,7 +1229,7 @@ internal static partial class BodyRetarget
         // A geometry-only pair moved the garment but never weights it: the same list when there is none.
         var weightPairs = pairs.Any(p => p.GeometryOnly) ? pairs.Where(p => !p.GeometryOnly).ToList() : pairs;
         var weights = PlanWeights(model, weightPairs, acrossBodies, before: garmentBytes, held: held, keepShape: whole,
-                                  seamFade: seamPin is { Kept: true } ? seamPin.VertexFade : null);
+                                  seamFade: seamPin is { Kept: true } ? seamPin.VertexFade : null, evenLegs: pressesSkin);
         times.Lap("weights");
         if (weights?.CrotchNotes is { } crotchNotes)
         {
