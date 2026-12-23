@@ -15,7 +15,8 @@ namespace Proteus.Tests;
 /// <see cref="Deep"/> behind it, or nothing does. The first model's skin is grey, the second's (the legs) sand.
 /// <c>PROTEUS_HOLES_MODELS</c> names the rows, split at '|', each a top and its legs split at ';';
 /// <c>PROTEUS_HOLES_CAMERAS</c> other views, split at '|', each "x y half yaw pitch"; <c>PROTEUS_HOLES_SKIN</c>, set, draws
-/// the skin alone, for where it ends under the cloth.
+/// the skin alone, for where it ends under the cloth; <c>PROTEUS_OUTFIT_HIDDEN</c> leaves parts out as
+/// <see cref="OutfitViewsLocalTests"/> does.
 /// </summary>
 [Trait("Speed", "Slow")]
 [Trait("Suite", "Diagnostic")]
@@ -44,7 +45,7 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
     {
         var rows = (Environment.GetEnvironmentVariable("PROTEUS_HOLES_MODELS")
                     ?? throw new InvalidOperationException("set PROTEUS_HOLES_MODELS")).Split('|')
-            .Select(row => row.Split(';').Select(file => RefitCorpus.Read(File.ReadAllBytes(file))).ToArray()).ToArray();
+            .Select(row => row.Split(';').Select(file => OutfitViewsLocalTests.Drawn(File.ReadAllBytes(file))).ToArray()).ToArray();
         // Four views a line, each row's seven over two lines.
         const int across = 4;
         int width = ClothView.Size * across, lines = (Cameras.Length + across - 1) / across;
@@ -54,7 +55,7 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
             var (top, legs) = (rows[row][0], rows[row][1]);
             if (Environment.GetEnvironmentVariable("PROTEUS_HOLES_SKIN") is { Length: > 0 })
                 (top, legs) = (With(top, SkinOnly(top)), With(legs, SkinOnly(legs)));
-            // The game may hide a part by its attributes, which these views do not.
+            // The game may hide a part by its attributes, which these views do only when told.
             foreach (var (name, model) in new[] { ("top", top), ("legs", legs) })
                 foreach (var p in SkinOnly(model).Where(p => p.Island < 0))
                     output.WriteLine($"row {row + 1}, {name} skin {p.Label}: {p.Triangles.Length / 3} faces, y {p.Min.Y:F3} to {p.Max.Y:F3}, "
@@ -136,7 +137,7 @@ public class OutfitHolesLocalTests(ITestOutputHelper output)
     }
 
     /// <summary>The model without the faces turned away from a camera.</summary>
-    private static ModelParts Facing(ModelParts model, Vector3 toCamera) => With(model, model.Parts.Select(p =>
+    internal static ModelParts Facing(ModelParts model, Vector3 toCamera) => With(model, model.Parts.Select(p =>
     {
         var kept = Enumerable.Range(0, p.Triangles.Length / 3)
             .Where(t => Vector3.Dot(ClothView.Normal(model, p, t), toCamera) > 0f).ToArray();
