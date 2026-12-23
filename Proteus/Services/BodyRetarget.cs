@@ -1259,7 +1259,8 @@ internal static partial class BodyRetarget
                         var byGarment = new Dictionary<string, IReadOnlyList<IReadOnlySet<string>>> { [switchPair.Slot] = sets };
                         var tried = Rebuild(model, rebuildPairs, replaceSkin, weights, out var report2, cutHidden, acrossBodies,
                                             swapMeshes, tuckSlot, carryPiercings, parted, see, openSkin, swappedSkinTags,
-                                            added, carryPubes: carryPubes, genitalSwitches: byGarment, switchLog: log);
+                                            added, carryPubes: carryPubes, genitalSwitches: byGarment, switchLog: log,
+                                            made: garment);
                         if (report2.SwitchCopies > 0)
                         {
                             // Read back: the rebuilt model holds the copies and the garment's own set-tagged parts it kept,
@@ -1290,7 +1291,7 @@ internal static partial class BodyRetarget
             if (!switchedDone)
                 rebuilt = Rebuild(model, rebuildPairs, replaceSkin, weights, out swapped, cutHidden, acrossBodies,
                                   swapMeshes, tuckSlot, carryPiercings, parted, see, openSkin, swappedSkinTags,
-                                  addedBySlot, carryPubes: carryPubes);
+                                  addedBySlot, carryPubes: carryPubes, made: garment);
             if (rebuilt != null)
             {
                 model = rebuilt;

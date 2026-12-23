@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 25)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 26)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -38,6 +38,8 @@ Version 1.24 keeps a top outside the legs worn with it, as its author had it, an
 rounder body left specks of it out in the open.
 Version 1.25 keeps an open edge laid against its own piece with it, such as a bodice sewn behind its trim, so no slit
 of skin opens beside it.
+Version 1.26 leaves no gap at the waist when the new body's chest and legs meet lower than those of the body the garment
+was made on, and keeps a crotch panel rigged to the hips on its skin with the legs parted.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls

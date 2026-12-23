@@ -14,7 +14,7 @@ namespace Proteus.Tests;
 /// fit with each piece kept from knowing the other and open holes left, and the fit as shipped, one row each. The top is
 /// blue, the legs green, and legs cloth the author's top covered orange. <c>PROTEUS_OUTFIT_TOP</c> and
 /// <c>PROTEUS_OUTFIT_LEGS</c> name the two models, <c>PROTEUS_CRUMPLE_SOURCE</c> the body mod they were made on (default
-/// Rue+).
+/// Rue+). The shipped fit's models are left beside the sheet for <see cref="OutfitHolesLocalTests"/>.
 /// </summary>
 [Trait("Speed", "Slow")]
 [Trait("Suite", "Diagnostic")]
@@ -40,15 +40,17 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
         ];
 
         var author = requests.Select(r => RefitCorpus.Read(File.ReadAllBytes(r.Garment))).ToArray();
-        ModelParts[] Fit(BodyRetarget.Tuning tuning) => [.. requests.Select(r =>
+        ModelParts[] Fit(BodyRetarget.Tuning tuning, bool keep = false) => [.. requests.Select(r =>
         {
             var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(r, maps, output.WriteLine));
             output.WriteLine(outcome.Message);
             Assert.NotNull(outcome.Model);
+            if (keep && ClothRender.Folder is { } folder)
+                File.WriteAllBytes(System.IO.Path.Combine(folder, $"fit{r.Slot}.mdl"), outcome.Model);
             return RefitCorpus.Read(outcome.Model);
         })];
         (string Name, ModelParts[] Pieces)[] rows =
-            [("author", author), ("apart", Fit(new(NoOutfitOrder: true, NoSealedHoles: true))), ("fit", Fit(new()))];
+            [("author", author), ("apart", Fit(new(NoOutfitOrder: true, NoSealedHoles: true))), ("fit", Fit(new(), keep: true))];
 
         // Legs cloth a viewer would see on the legs alone and the author's top covers from every side.
         HashSet<(int, int)> LegsCloth(ModelParts model, int skip) => [.. Cameras.SelectMany(camera =>

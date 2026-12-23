@@ -141,9 +141,12 @@ public sealed class RefitIpcProvider : IDisposable
     /// (<see cref="BodyRetarget.KeepOutfitOrder"/>), and draws the new body's skin in an open hole the author never made.
     /// Version 1.25 brings an open edge laid on its own piece back to it where the refit pulled the two apart
     /// (<see cref="BodyRetarget.CloseTuckedEdges"/>), so a bodice sewn behind its trim no longer opens beside it.
+    /// Version 1.26 draws the new body's skin on to its own waist, neck or wrists where the author's ran to theirs
+    /// (<see cref="BodyRetarget.GrowToBodyEnd"/>), so a body parted lower no longer leaves a gap there, and lets a gusset
+    /// rigged to the hips like the skin under it follow that skin (<see cref="BodyRetarget.FollowSkinBetweenLegs"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 25);
+    private static (int, int) ApiVersion() => (1, 26);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
