@@ -39,8 +39,8 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
         bool draw = ClothRender.Folder is not null;
         RefitCorpus.Run(new RefitCorpus.Gate<Made, CrotchRender.Look>
         {
-            Slot = "_dwn",
-            Kind = "bottoms",
+            Garments = () => RefitCorpus.Garments("_dwn"),
+            Kind = "Rue+ bottoms",
             Where = "near the crotch",
             ResultFile = "bottoms.tsv",
             SizeColumn = "legs",
@@ -53,9 +53,9 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
                 return new Made(options, Showing(bytes, options, draw));
             },
             AuthorShown = author => author.Look.Shown.Max(),
-            Request = (file, size) => new SingleRefit.Request(file.Path, "_dwn", "0201", source, null, null, target, size.Rel, null,
-                                                              SourceHint: file.Hint),
-            Fit = (author, bytes) => Showing(bytes, author.Options, draw),
+            Requests = (file, size) => [new SingleRefit.Request(file.Path, "_dwn", "0201", source, null, null, target, size.Rel, null,
+                                                                SourceHint: file.Hint)],
+            Fit = (author, models) => Showing(models[0]!, author.Options, draw),
             Read = (author, fit) =>
             {
                 // The pose that shows the most past the author's model stands for the fit.

@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using Proteus.Services;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Proteus.Tests;
+
+/// <summary>
+/// Every outfit installed under <c>PROTEUS_MODS</c> that was made on Eve, Gen3 or Tre (<see cref="ModOutfits"/>), its top,
+/// legs and shoes refitted together onto RueXB+ Small and Puffy+Buff, Gen A, as Sorcha asks for them, and read as the game
+/// draws them, faces from their front only, from chest to thigh all round and from below. Each view counts three
+/// <see cref="Faults"/>, and a fit fails when one view shows more of one than the author's outfit does in the same view,
+/// past <see cref="Tolerance"/>. A top with two skins to switch between is read with each.
+/// Where an outfit has no piece for the chest or the legs, the bare body is drawn there.
+/// <para/>
+/// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>outfits.tsv</c>, whose last column lists a fit's faults by view
+/// with where the largest spot lies on the body (mm: x to the wearer's left, y up from the floor, z forward; for a hole, the
+/// inside of the body seen through it), and three
+/// sheets per outfit (chest and waist, hips and thighs, from below): the author's above each fit, holes in magenta, other
+/// faults yellow to red. <c>PROTEUS_OUTFIT_INSPECT</c>, set, also takes outfits made on Rue+ and leaves every fitted model
+/// beside the sheets, to look into one mod.
+/// </summary>
+[Trait("Speed", "Slow")]
+[Trait("Suite", "Diagnostic")]
+[Collection(RefitCorpus.Collection)]
+public class OutfitsCorpusLocalTests(ITestOutputHelper output)
+{
+    /// <summary>Pixels (about 1 mm² each) of one fault a view may show past the author's: this many, and this share of
+    /// the author's, since an opening or a hem reads differently on another body.</summary>
+    private const int Tolerance = ClothView.Tolerance;
+    private const float ToleranceShare = 0.25f;
+
+    /// <summary>How far behind a face turned away the next one must lie to be the far side of the body (30 mm), and not the
+    /// outside of the same cloth's lining.</summary>
+    private const float Deep = 0.03f;
+
+    private static readonly bool Inspect = Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_INSPECT") is { Length: > 0 };
+
+    /// <summary>All round, with how far down a view from below looks from there: a hole in the crease under a breast shows
+    /// only from behind each side, and only from a little below.</summary>
+    private static readonly (string Name, float Yaw, float Below)[] Around =
+        [("front", 0f, -40f), ("left", 50f, -40f), ("left behind", 130f, -20f), ("back", 180f, -40f), ("right behind", -130f, -20f), ("right", -50f, -40f)];
+
+    /// <summary>The sheets, each a list of views: a place on the body from all round, level or from below.</summary>
+    private static readonly (string Name, (string Name, ClothView.Camera Camera)[] Views)[] Sheets =
+    [
+        ("", [.. Ring("chest", 1.22f, 0.17f), .. Ring("waist", 1.02f, 0.17f)]),
+        ("-low", [.. Ring("hips", 0.86f, 0.17f), .. Ring("thighs", 0.62f, 0.17f)]),
+        ("-below", [.. Ring("chest from below", 1.16f, 0.18f, below: true), .. Ring("hips from below", 0.86f, 0.18f, below: true)]),
+    ];
+
+    private static readonly (string Name, ClothView.Camera Camera)[] Views = [.. Sheets.SelectMany(s => s.Views)];
+
+    private static readonly string[] Faults = ["hole", "skin through cloth", "cloth under skin"];
+
+    [LocalDataFact(RefitCorpus.RueXb, LocalData.UvMaps)]
+    public void Every_outfit_onto_RueXB_shows_no_more_faults_than_its_author()
+    {
+        string mods = LocalData.Path(LocalData.Mods), target = LocalData.Path(RefitCorpus.RueXb);
+        var chests = SingleRefit.Sizes(target, "_top", "0201");
+        string genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A")).Rel;
+        var bare = new Dictionary<string, byte[]>
+        {
+            ["_top"] = File.ReadAllBytes(Path.Combine(target, chests.First(o => o.FullLabel.EndsWith(" Small")).Rel)),
+            ["_dwn"] = File.ReadAllBytes(Path.Combine(target, genA)),
+        };
+        RefitCorpus.Run(new RefitCorpus.Gate<Made, Fitted>
+        {
+            Garments = () => ModOutfits.All(mods, rue: Inspect),
+            Kind = "outfits",
+            Where = "past the author's",
+            ResultFile = "outfits.tsv",
+            SizeColumn = "chest",
+            MoreColumns = "faults",
+            Sizes = [.. new[] { " Small", " Puffy+Buff" }.Select(chest => chests.First(o => o.FullLabel.EndsWith(chest)))],
+            Maps = new UVRemapService(NSubstitute.Substitute.For<Dalamud.Plugin.Services.IPluginLog>(), LocalData.Path(LocalData.UvMaps)),
+            Author = file =>
+            {
+                byte[][] models = [.. Pieces(file).Select(piece => File.ReadAllBytes(piece.File))];
+                string body = Path.Combine(mods, file.Outfit!.Body);
+                string? half = BareHalf(file, models[0]);
+                if (half is not null)
+                    models = [.. models, File.ReadAllBytes(SingleRefit.Sizes(body, half, "0201").Select(o => Path.Combine(body, o.Rel)).First(File.Exists))];
+                return new Made(file, models, half, Drawn(models, file));
+            },
+            AuthorShown = author => author.Drawn.Sum(state => state.Sum(v => v.Sum(spot => spot.Pixels))),
+            Requests = (file, chest) => [.. Pieces(file).Select(piece => new SingleRefit.Request(piece.File, piece.Slot, "0201",
+                Path.Combine(mods, file.Outfit!.Body), null, null, target, piece.Slot == "_top" ? chest.Rel : genA, null,
+                TargetLegs: piece.Slot == "_top" ? genA : null, OutfitLegs: piece.Slot == "_dwn" ? null : file.Outfit.Legs,
+                SourceHint: file.Hint))],
+            Fit = (author, models) =>
+            {
+                // A piece the refit refused is worn as made.
+                var worn = models.Select((model, piece) => model ?? author.Models[piece]).ToList();
+                if (author.Half is { } half) worn.Add(bare[half]);
+                return new Fitted(worn, Drawn(worn, author.File));
+            },
+            Read = Read,
+            Sheet = Draw,
+        }, output);
+    }
+
+    /// <summary>An outfit as made: its models, the bare half of the body last where <paramref name="Half"/> names its slot,
+    /// and what each state and view of it shows.</summary>
+    private sealed record Made(RefitCorpus.Garment File, byte[][] Models, string? Half, Spot[][][] Drawn);
+
+    /// <summary>The slot the game draws bare beside this outfit: the chest over legs alone, or the legs under a top that has
+    /// none with it and no skin of its own below the hips (850 mm up).</summary>
+    private static string? BareHalf(RefitCorpus.Garment file, byte[] garment)
+    {
+        if (file.Outfit!.Slot == "_dwn") return "_top";
+        if (file.Outfit.Legs is not null) return null;
+        var read = RefitCorpus.Read(garment);
+        return read.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material)).SelectMany(p => p.Triangles)
+            .Any(v => read.Positions[v * 3 + 1] < 0.85f) ? null : "_dwn";
+    }
+
+    /// <summary>One fit of it.</summary>
+    private sealed record Fitted(IReadOnlyList<byte[]> Models, Spot[][][] Drawn);
+
+    /// <summary>One fault in one view: its pixels, and the size and place of its largest spot.</summary>
+    private readonly record struct Spot(int Pixels, int Largest, Vector3 At);
+
+    /// <summary>The models of an outfit, the garment's own first.</summary>
+    private static IEnumerable<(string Slot, string File)> Pieces(RefitCorpus.Garment file)
+    {
+        yield return (file.Outfit!.Slot, file.Path);
+        if (file.Outfit.Legs is { } legs) yield return ("_dwn", legs);
+        if (file.Outfit.Shoes is { } shoes) yield return ("_sho", shoes);
+    }
+
+    private static IEnumerable<(string, ClothView.Camera)> Ring(string name, float height, float half, bool below = false)
+        => Around.Select(a => ($"{name}, {a.Name}", new ClothView.Camera(new Vector3(0f, height, 0f), half, a.Yaw, below ? a.Below : 0f)));
+
+    /// <summary>The outfit's states: as the mod's default options draw it, and when its garment has two skins to switch
+    /// between, with each of them.</summary>
+    private static List<ModelParts> States(IReadOnlyList<byte[]> models, RefitCorpus.Garment file)
+    {
+        var parts = models.Select(RefitCorpus.Read).ToList();
+        // Read off the author's garment: a refit may leave out what it was switched by.
+        var skins = BodyRetarget.SwitchedSkin(RefitCorpus.Read(File.ReadAllBytes(file.Path)), file.Outfit!.Slot);
+        ModelParts Without(IEnumerable<string> hidden)
+        {
+            var off = hidden.ToHashSet();
+            return parts.Select(p => BodyRetarget.Without(p, off)).Aggregate(CrumpleStagesLocalTests.Merge);
+        }
+        return skins is null ? [Without(file.Outfit.Hidden)]
+            : [Without(file.Outfit.Hidden.Except(skins.Covered).Union(skins.Bare)), Without(file.Outfit.Hidden.Except(skins.Bare).Union(skins.Covered))];
+    }
+
+    private static Spot[][][] Drawn(IReadOnlyList<byte[]> models, RefitCorpus.Garment file)
+        => [.. States(models, file).Select(state => Views.Select(v => Look(state, v.Camera).Faults
+            .Select(fault => Largest(fault.Marked, fault.View)).ToArray()).ToArray())];
+
+    /// <summary>One view as the game draws it, and the pixels of each of <see cref="Faults"/>. A hole is where a face turned
+    /// away lies nearest and nothing, or the far side of the body, shows instead.</summary>
+    private static (ClothView.View Shown, (HashSet<int> Marked, ClothView.View View)[] Faults) Look(ModelParts outfit, ClothView.Camera camera)
+    {
+        var all = ClothView.Draw(outfit, camera);
+        var shown = ClothView.Draw(OutfitHolesLocalTests.Facing(outfit, camera.ToCamera), camera, clothBeneath: true);
+        var holes = Enumerable.Range(0, all.Id.Length)
+            .Where(i => all.Id[i] >= 0 && (shown.Id[i] < 0 || all.Depth[i] - shown.Depth[i] > Deep)).ToHashSet();
+        return (shown, [(holes, all), (ClothView.Through(shown).ToHashSet(), shown), (ClothRender.Over(shown).ToHashSet(), shown)]);
+    }
+
+    /// <summary>The largest of the spots the marked pixels make, touching side by side.</summary>
+    private static Spot Largest(HashSet<int> marked, ClothView.View view)
+    {
+        var left = new HashSet<int>(marked);
+        List<int> largest = [];
+        while (left.Count > largest.Count)
+        {
+            List<int> spot = [left.First()];
+            left.Remove(spot[0]);
+            for (int k = 0; k < spot.Count; k++)
+            {
+                int x = spot[k] % ClothView.Size;
+                foreach (int next in new[] { spot[k] - ClothView.Size, spot[k] + ClothView.Size, x > 0 ? spot[k] - 1 : -1, x < ClothView.Size - 1 ? spot[k] + 1 : -1 })
+                    if (left.Remove(next)) spot.Add(next);
+            }
+            if (spot.Count > largest.Count) largest = spot;
+        }
+        return largest.Count == 0 ? default
+            : new Spot(marked.Count, largest.Count, largest.Aggregate(Vector3.Zero, (sum, i) => sum + view.CentreAt(i)) / largest.Count);
+    }
+
+    /// <summary>How much more of a fault a fit's view shows than its author's, zero within the tolerance.</summary>
+    private static int Past(Spot fit, Spot author)
+        => fit.Pixels - author.Pixels is var more && more > Tolerance + ToleranceShare * author.Pixels ? more : 0;
+
+    private static RefitCorpus.Reading Read(Made author, Fitted fit)
+    {
+        var faults = (from state in Enumerable.Range(0, fit.Drawn.Length)
+                      from view in Enumerable.Range(0, Views.Length)
+                      from kind in Enumerable.Range(0, Faults.Length)
+                      let now = fit.Drawn[state][view][kind]
+                      let was = author.Drawn[state][view][kind]
+                      let more = Past(now, was)
+                      where more > 0
+                      orderby more descending
+                      select (More: more, Text: $"{Faults[kind]} {now.Pixels}/{was.Pixels} px, {Views[view].Name}{(state > 0 ? ", other skin" : "")}, "
+                          + $"largest {now.Largest} px at {now.At.X * 1000f:F0} {now.At.Y * 1000f:F0} {now.At.Z * 1000f:F0}")).ToList();
+        return new RefitCorpus.Reading(faults.Sum(f => f.More), author.Drawn.Sum(state => state.Sum(v => v.Sum(spot => spot.Pixels))),
+            faults.Count > 0, string.Join("; ", faults.Select(f => f.Text)));
+    }
+
+    private static void Draw(Made author, IReadOnlyList<Fitted?> fits, string name)
+    {
+        if (ClothRender.Folder is not { } folder) return;
+        if (Inspect)
+            for (int size = 0; size < fits.Count; size++)
+                foreach (var ((slot, _), model) in Pieces(author.File).Zip(fits[size]?.Models ?? (IReadOnlyList<byte[]>)[]))
+                    File.WriteAllBytes(Path.Combine(folder, $"{name}-{size + 1}{slot}.mdl"), model);
+        // Every state is counted; the one drawn is the one with the most past the author's, over all sizes.
+        int state = Enumerable.Range(0, author.Drawn.Length).MaxBy(s => fits.OfType<Fitted>().Sum(fit => Enumerable.Range(0, Views.Length)
+            .Sum(v => Faults.Select((_, kind) => Past(fit.Drawn[s][v][kind], author.Drawn[s][v][kind])).Sum())));
+        ModelParts?[] rows = [.. fits.Select(f => f?.Models).Prepend((IReadOnlyList<byte[]>)author.Models).Select(models => models is null ? null : States(models, author.File)[state])];
+        foreach (var (sheet, views) in Sheets)
+        {
+            int width = ClothView.Size * views.Length;
+            var rgb = ClothRender.Blank(width, ClothView.Size * rows.Length);
+            for (int row = 0; row < rows.Length; row++)
+                for (int c = 0; rows[row] is { } outfit && c < views.Length; c++)
+                {
+                    int left = c * ClothView.Size, above = row * ClothView.Size;
+                    var (shown, faults) = Look(outfit, views[c].Camera);
+                    ClothRender.Paint(shown, faults[1].Marked.Union(faults[2].Marked).ToHashSet(), rgb, width, left, above);
+                    foreach (int i in faults[0].Marked)
+                    {
+                        int o = ((above + i / ClothView.Size) * width + left + i % ClothView.Size) * 3;
+                        (rgb[o], rgb[o + 1], rgb[o + 2]) = (200, 0, 200);
+                    }
+                }
+            ClothRender.WritePng(rgb, width, ClothView.Size * rows.Length, name + sheet);
+        }
+    }
+}

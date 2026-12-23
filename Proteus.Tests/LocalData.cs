@@ -247,8 +247,9 @@ internal static class LocalData
 
     /// <summary>
     /// The uv transfer maps, which live in the repository (<c>Proteus/uvmaps</c>) but through Git LFS, so a checkout
-    /// may hold only their pointers. Not a variable: found by walking up from the test binaries. <see cref="Path"/> gives
-    /// the folder to hand <c>UVRemapService</c> as its plugin folder.
+    /// may hold only their pointers: found by walking up from the test binaries, unless <c>PROTEUS_UVMAPS</c> names a
+    /// folder whose <c>uvmaps</c> holds them (a worker PC's). <see cref="Path"/> gives the folder to hand
+    /// <c>UVRemapService</c> as its plugin folder.
     /// </summary>
     internal const string UvMaps = "<uv transfer maps>";
 
@@ -258,6 +259,8 @@ internal static class LocalData
     /// <summary>The plugin folder whose <c>uvmaps</c> hold a real <paramref name="map"/>, or null.</summary>
     private static string? UvMapsFolder(string map = "gen3_to_bibo_transfer.tif")
     {
+        if (Environment.GetEnvironmentVariable("PROTEUS_UVMAPS") is { Length: > 0 } named
+            && System.IO.Path.Combine(named, "uvmaps", map) is var sent && File.Exists(sent) && IsTiff(sent)) return named;
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
         {
             var path = System.IO.Path.Combine(dir.FullName, "Proteus", "uvmaps", map);
