@@ -112,8 +112,11 @@ internal static partial class BodyRetarget
     /// — and lifts that would turn a face over are backed off as the push-out's own guard backs off (see
     /// <see cref="PullIn"/>), so the fold count the solve reports still stands.
     /// </summary>
+    /// <param name="leave">Whether a face, by its corners, is left where it is: a stocking's hem, whose skin is pressed under
+    /// it afterwards (see <see cref="ClearFaces"/>). Null leaves none.</param>
     /// <returns>How many rim nodes moved.</returns>
-    internal static int LiftRims(Sets sets, TargetBody drawn, Vec3[] nodeDelta, bool[]? stay)
+    internal static int LiftRims(Sets sets, TargetBody drawn, Vec3[] nodeDelta, bool[]? stay,
+                                 Func<int, int, int, bool>? leave = null)
     {
         var isCloth = new bool[sets.NodeCount];
         foreach (int n in sets.ClothNodes) isCloth[n] = true;
@@ -127,7 +130,8 @@ internal static partial class BodyRetarget
         }
         var onRim = new bool[sets.NodeCount];
         var rimFaces = new List<(int A, int B, int C)>();
-        foreach (int i in RimFaces(cloth, n => ToVector(sets.NodeAt[n]), onRim)) rimFaces.Add(cloth[i]);
+        foreach (int i in RimFaces(cloth, n => ToVector(sets.NodeAt[n]), onRim))
+            if (leave?.Invoke(cloth[i].A, cloth[i].B, cloth[i].C) != true) rimFaces.Add(cloth[i]);
         if (rimFaces.Count == 0) return 0;
 
         // Each cloth node's faces, for the fold and layer guards.
