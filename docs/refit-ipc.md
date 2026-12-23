@@ -45,6 +45,7 @@ Version 1.27 refits boots and gloves that carry no body skin, read by the outfit
 stockings that belong to those legs, and no longer lets the skin break a thin strap laid across it.
 Version 1.28 keeps stockings on the leg: cloth laid on it below the crotch is no longer lifted off a rounder leg.
 Cloth between the legs also keeps its author's balance between them, so a narrow strip no longer pinches when seated.
+Skin level with a stocking is pressed under it too, where it showed as a speck.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -125,7 +126,7 @@ refit's nipple smoothing leaves RueXB+ Puffy's nipples (18 mm proud) as they are
 made for Rue+. From 1.13 that holds for every located nipple prouder than the old body's, smoothed or not, and skin
 of any facing counts there, as an areola's rim curling under the breast. A press that leaves skin more than 10 mm
 through by the nipples is replaced by one read at the usual depth: that skin is cloth the refit left inside the breast,
-and pressing toward it only digs into the breast. From 1.9 a fine pass follows: skin through any face by 0.05 mm or more, up to 2 mm, small faces
+and pressing toward it only digs into the breast. From 1.9 a fine pass follows: skin through any face by 0.01 mm or more (0.05 mm before the last 1.28 builds), up to 2 mm, small faces
 included, is pressed the same way, as under a stocking drawn 0.4 mm over the skin, where the new skin rose 0.05-0.5 mm
 through in spots too fine for the main press. Through a face with no edge over 15 mm it reads no deeper than 2 mm,
 since deeper is another surface. Pressing it can uncover cloth sunk under the skin, which the main press then presses;
@@ -161,7 +162,7 @@ Version 1.11 also covers two full shapes, such as a chest compressed under a bra
 band. The model must carry two overlapping skin options for that slot, with only one switched with the cloth.
 The refit checks overlap against the other skin's surface so small differences in the author's shaping survive.
 For each option the press also checks skin edge midpoints and triangle centres for crossings and checks the
-cloth against the skin down to 0.05 mm. The caller need not specify which option is visible.
+cloth against the skin down to 0.01 mm. The caller need not specify which option is visible.
 
 From 1.12, when a transfer folds the fabric, the refit tries smoothing the movement around the switched skin
 at two scales. It keeps the result with fewer folds and holds the seams next to other gear. During the press,

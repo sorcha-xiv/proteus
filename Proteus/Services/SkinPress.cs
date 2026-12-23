@@ -43,11 +43,12 @@ internal sealed partial class SkinPress(IReadOnlySet<string>? hidden, BodyRetarg
     /// <summary>A face whose skin comes through by less than this (0.5 mm) is left to the fine pass.</summary>
     internal const float Floor = BodyRetarget.ExcessFloor;
 
-    /// <summary>The fine pass presses skin through by this (0.05 mm) up to <see cref="FacePoke.SmallReach"/>, through any
+    /// <summary>The fine pass presses skin through by this (0.01 mm, a point's own rounding) up to <see cref="FacePoke.SmallReach"/>, through any
     /// face, small ones too: on a layer drawn flush with the skin any more shows in game, as on "Cultist - Confession"'s
-    /// stockings onto RueXB+. It runs after the main press, apart: run with it, the shallow presses around RueXB+ Puffy's
+    /// stockings onto RueXB+; left level with the cloth, 0.04 mm through, it still shows as a speck at the back of the
+    /// thigh on "Cultist - Not Safe For Work"'s. It runs after the main press, apart: run with it, the shallow presses around RueXB+ Puffy's
     /// nipples left them 6.1 mm through that outfit's dress instead of 0.4 mm.</summary>
-    internal const float FineFloor = 5e-5f;
+    internal const float FineFloor = 1e-5f;
 
     /// <summary>How far behind the face a pressed point ends (0.5 mm).</summary>
     internal const float Margin = 5e-4f;

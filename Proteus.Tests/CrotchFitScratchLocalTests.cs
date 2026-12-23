@@ -67,6 +67,9 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
             }
         }
         Worst(authorBytes, outcome.Model!, pose);
+        Seams(authorBytes, outcome.Model!, pose);
+        Pinholes(outcome.Model!, pose, "fit");
+        Pinholes(authorBytes, pose, "author");
         Shown(outcome.Model!, pose, "fit");
         Shown(authorBytes, pose, "author");
         Report(outcome.Model!, pose, authorBytes);
@@ -124,6 +127,53 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
                         return $"x {(q.Min(v => v.X) - midX) * 1000,4:0}..{(q.Max(v => v.X) - midX) * 1000,3:0}, y {(q.Average(v => v.Y) - at.Y) * 1000,4:0}, z {(q.Min(v => v.Z) - at.Z) * 1000,3:0}..{(q.Max(v => v.Z) - at.Z) * 1000,3:0}";
                     }
                     output.WriteLine($"  PIECE dy {row.Key * 10,4}: author {Of(both[0], a.MidX, a.At, v => v)} | fit {Of(both[1], b.MidX, b.At, v => pair[v])} ({row.Count()} pts)");
+                }
+            }
+        }
+    }
+
+    /// <summary>The small patches of skin a pose's views show inside the garment, each with its own first face and those round it: their
+    /// material, side, and place at rest and posed.</summary>
+    private void Pinholes(byte[] bytes, ThighPose.Pose pose, string name)
+    {
+        var model = RefitCorpus.Read(bytes);
+        if (BodyRetarget.SwitchedSkin(model, "_dwn") is { } switched) model = BodyRetarget.Without(model, switched.Bare);
+        var skin = ModelSkinReader.Read(bytes, null, null)!;
+        if (BodyRetarget.FindCrotch([(model, skin)]) is not { } a) return;
+        var posed = ThighPose.Turn(model, skin, a, pose);
+        int size = ClothView.Size;
+        static bool Bare(ClothView.View view, int i) => view.Id[i] >= 0 && view.Skin[view.Ids[view.Id[i]].Part];
+        foreach (var (yaw, pitch, label) in new[] { (0f, -20f, "front"), (0f, -75f, "under"), (180f, -20f, "back") })
+        {
+            var view = ClothView.Draw(posed, new ClothView.Camera(a.At, 0.17f, yaw, pitch), clothBeneath: true);
+            var done = new bool[view.Id.Length];
+            for (int start = 0; start < view.Id.Length; start++)
+            {
+                if (done[start] || !Bare(view, start)) continue;
+                var (patch, queue, round) = (new List<int>(), new Queue<int>([start]), new HashSet<int>());
+                bool open = false;
+                done[start] = true;
+                while (queue.TryDequeue(out int i))
+                {
+                    patch.Add(i);
+                    foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        int x = i % size + dx, y = i / size + dy;
+                        if (x < 0 || y < 0 || x >= size || y >= size) { open = true; continue; }
+                        int j = y * size + x;
+                        if (!Bare(view, j)) { if (view.Id[j] >= 0) round.Add(view.Id[j]); else open = true; }
+                        else if (!done[j]) { done[j] = true; queue.Enqueue(j); }
+                    }
+                }
+                if (open || patch.Count > 400) continue;
+                round = [view.Id[patch[0]], .. round];
+                output.WriteLine($"PINHOLE {name} {pose.Name} {label} at {patch[0] % size},{patch[0] / size}: {patch.Count} px, {round.Count} faces round it");
+                foreach (int id in round.Take(10))
+                {
+                    var (part, tri) = view.Ids[id];
+                    var t = view.Parts[part].Triangles[(tri * 3)..(tri * 3 + 3)];
+                    string At(ModelParts m, int v) { var c = (ClothView.At(m, v) - a.At) * 1000f; return $"<{c.X:0.0},{c.Y:0.0},{c.Z:0.0}>"; }
+                    output.WriteLine($"  ROUND {view.Parts[part].Material} {string.Join(" ", t.Select(v => $"{v} {At(model, v)} to {At(posed, v)}"))}");
                 }
             }
         }
@@ -251,6 +301,35 @@ public class CrotchFitScratchLocalTests(ITestOutputHelper output)
                     edges[(p, q)] = (ratio, $"WORST x{ratio:0.0} over {rest * 1000f:0.0} mm: {End(i, oi)} | {End(j, oj)}");
                 }
         foreach (var (_, line) in edges.Values.OrderByDescending(e => e.Ratio).Take(16)) output.WriteLine(line);
+    }
+
+    /// <summary>Where cloth its author sewed point to point comes apart in the fit, at rest and in a pose: the widest
+    /// gaps with their place from the crotch and what each point is rigged to.</summary>
+    private void Seams(byte[] author, byte[] fit, ThighPose.Pose pose)
+    {
+        var (made, m) = (RefitCorpus.Read(author), RefitCorpus.Read(fit));
+        var (was, now) = (ModelSkinReader.Read(author, null, null)!, ModelSkinReader.Read(fit, null, null)!);
+        if (BodyRetarget.FindCrotch([(m, now)]) is not { } a || BodyRetarget.FindCrotch([(made, was)]) is not { } b) return;
+        var (posed, posedMade) = (ThighPose.Turn(m, now, a, pose), ThighPose.Turn(made, was, b, pose));
+        var points = made.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p)).Zip(m.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p)))
+                         .Where(p => p.First.Triangles.Length == p.Second.Triangles.Length)
+                         .SelectMany(p => p.First.Triangles.Zip(p.Second.Triangles)).Distinct();
+        var gaps = new List<(float Still, float Posed, float Made, int U, int V)>();
+        foreach (var seam in points.GroupBy(p => Vector3.Round(ClothView.At(made, p.First) * 1e5f)))
+        {
+            var (u, own) = (seam.First().Second, seam.First().First);
+            foreach (var (o, v) in seam.Skip(1))
+                gaps.Add((Vector3.Distance(ClothView.At(m, u), ClothView.At(m, v)) * 1000f,
+                          Vector3.Distance(ClothView.At(posed, u), ClothView.At(posed, v)) * 1000f,
+                          Vector3.Distance(ClothView.At(posedMade, own), ClothView.At(posedMade, o)) * 1000f, u, v));
+        }
+        output.WriteLine($"SEAMS {pose.Name}: {gaps.Count} sewn pairs; over 0.1 mm at rest {gaps.Count(g => g.Still > 0.1f)}, posed {gaps.Count(g => g.Posed > 0.1f)}, author posed {gaps.Count(g => g.Made > 0.1f)}");
+        string Bones(int v) => string.Join(" ", BodyRetarget.Influences(now, v).OrderByDescending(i => i.W).Select(i => $"{i.Bone} {i.W:0.00}"));
+        foreach (var g in gaps.OrderByDescending(g => MathF.Max(g.Still, g.Posed)).Take(12))
+        {
+            var c = (ClothView.At(m, g.U) - a.At) * 1000f;
+            output.WriteLine($"  SEAM <{c.X:0},{c.Y:0},{c.Z:0}> rest {g.Still:0.00} posed {g.Posed:0.00} author posed {g.Made:0.00}: {Bones(g.U)} | {Bones(g.V)}");
+        }
     }
 
     /// <summary>The cloth edges within 6 cm of the crotch a pose folds by over 45 degrees more than they are at rest, and
