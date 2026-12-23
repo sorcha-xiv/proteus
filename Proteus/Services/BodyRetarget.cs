@@ -1089,8 +1089,8 @@ internal static partial class BodyRetarget
     /// <param name="variants">A garment's paired skin options to keep together through the transfer.</param>
     /// <param name="pressesSkin">The caller presses the swapped skin under whatever cloth it still comes through
     /// (<see cref="SkinPress"/>), so <see cref="ClearFaces"/> leaves a top's fine faces over that skin to it, and legs'
-    /// faces laid on the skin: the refit IPC. It also draws the body where it lies behind the author's skin (see
-    /// <see cref="Rebuild"/>'s drawBehind).</param>
+    /// faces laid on the skin: the refit IPC. It also draws the body in holes the author never cut (see
+    /// <see cref="Rebuild"/>'s drawUncut).</param>
     public static Planned Plan(ModelParts garment, byte[] garmentBytes, IReadOnlyList<SlotPair> pairs,
                                string? garmentSlot = null, bool pushOut = true, IReadOnlySet<int>? held = null,
                                bool replaceSkin = false, bool acrossBodies = false, bool clearBody = false,
@@ -1261,7 +1261,7 @@ internal static partial class BodyRetarget
                         var tried = Rebuild(model, rebuildPairs, replaceSkin, weights, out var report2, cutHidden, acrossBodies,
                                             swapMeshes, tuckSlot, carryPiercings, parted, see, openSkin, swappedSkinTags,
                                             added, carryPubes: carryPubes, genitalSwitches: byGarment, switchLog: log,
-                                            made: garment, drawBehind: pressesSkin);
+                                            made: garment, drawUncut: pressesSkin);
                         if (report2.SwitchCopies > 0)
                         {
                             // Read back: the rebuilt model holds the copies and the garment's own set-tagged parts it kept,
@@ -1292,7 +1292,7 @@ internal static partial class BodyRetarget
             if (!switchedDone)
                 rebuilt = Rebuild(model, rebuildPairs, replaceSkin, weights, out swapped, cutHidden, acrossBodies,
                                   swapMeshes, tuckSlot, carryPiercings, parted, see, openSkin, swappedSkinTags,
-                                  addedBySlot, carryPubes: carryPubes, made: garment, drawBehind: pressesSkin);
+                                  addedBySlot, carryPubes: carryPubes, made: garment, drawUncut: pressesSkin);
             if (rebuilt != null)
             {
                 model = rebuilt;
