@@ -144,7 +144,9 @@ stockings, 0.3 mm off the leg at the hem as made, stood up to 5.3 mm off RueXB+'
 
 From 1.28 the new body's skin is also drawn where it lies up to 25 mm behind the garment's own, with that skin running on
 all round. The skin is cut to follow the author's, and where the new body is slimmer than theirs that cut left holes: over
-the cups of "Cultist - Rising Star" (Large) onto RueXB+ Puffy, and in the bottoms made on Rue+'s LavaRue legs.
+the cups of "Cultist - Rising Star" (Large) onto RueXB+ Puffy, and in the bottoms made on Rue+'s LavaRue legs. Skin up to
+35 mm before the garment's own is drawn too, as the body stands, where no cloth lies near any of it whichever of the
+garment's options is on: over a bare breast, as on "Exposed Bikini", the cut took the nipples and the skin under them.
 
 Last of all, also from 1.28, a top onto another body mod is looked at from five sides, and skin still seen by a located
 nipple with cloth all round it and cloth up to 25 mm behind it goes behind that cloth. The press reads small faces no
