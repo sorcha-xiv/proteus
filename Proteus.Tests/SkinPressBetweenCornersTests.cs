@@ -52,6 +52,17 @@ public class SkinPressBetweenCornersTests
         if (after != null) Assert.True(StrapHeight(Read(after)) > 0f);
     }
 
+    [Theory]
+    [InlineData(1u, 2u, true)]    // the thigh swells over the stocking's band only while the stocking is off
+    [InlineData(1u, 0u, false)]
+    public void Cloth_partly_under_skin_drawn_instead_of_it_goes_back_over(uint cloth, uint skin, bool pressed)
+    {
+        var authored = Garment(0f, strap: 0f, masks: (cloth, skin), tucked: 0.0005f);
+        var after = SkinPress.BetweenCorners(Garment(Raised, strap: 0f, tucked: 0.0005f), Read(authored));
+        Assert.Equal(pressed, after != null);
+        if (after != null) Assert.True(StrapHeight(Read(after)) > 0f);
+    }
+
     [Fact]
     public void An_open_skin_edge_stays()
         => Assert.Null(SkinPress.BetweenCorners(Garment(Raised, strap: 0.0005f, row: 0), Read(Garment(0f, strap: 0.0005f, row: 0))));
@@ -59,7 +70,8 @@ public class SkinPressBetweenCornersTests
     /// <param name="row">The row of skin points the strap crosses and whose middle two the body raises; the first is the
     /// plate's open edge.</param>
     /// <param name="masks">The strap's and the skin's attributes, two custom switches.</param>
-    private static byte[] Garment(float raised, float strap, int row = N / 2, (uint Cloth, uint Skin) masks = default)
+    /// <param name="tucked">How far the strap lies lower than two more beside it, which stay at <paramref name="strap"/>.</param>
+    private static byte[] Garment(float raised, float strap, int row = N / 2, (uint Cloth, uint Skin) masks = default, float tucked = 0f)
     {
         var skin = new List<Vector3>();
         var tris = new List<int>();
@@ -73,9 +85,16 @@ public class SkinPressBetweenCornersTests
                 tris.AddRange([a, a + 1, a + N, a + 1, a + N + 1, a + N]);
             }
         float x = 1.5f * Step, y = row * Step;
-        List<Vector3> band = [new(x - 0.002f, y, strap), new(x + 0.002f, y, strap), new(x + 0.002f, y + 0.003f, strap), new(x - 0.002f, y + 0.003f, strap)];
+        List<Vector3> band = [];
+        List<int> faces = [];
+        for (int s = 0; s < (tucked > 0f ? 3 : 1); s++)
+        {
+            float z = s == 0 ? strap - tucked : strap, low = y + s * 0.004f;
+            faces.AddRange([.. new[] { 0, 1, 2, 0, 2, 3 }.Select(i => band.Count + i)]);
+            band.AddRange([new(x - 0.002f, low, z), new(x + 0.002f, low, z), new(x + 0.002f, low + 0.003f, z), new(x - 0.002f, low + 0.003f, z)]);
+        }
         return SyntheticModel.BuildSurface(masks == default ? [] : ["atrx_stockings", "atrx_legs"],
-            Mesh(SyntheticChest.Skin, skin, tris, masks.Skin), Mesh(Cloth, band, [0, 1, 2, 0, 2, 3], masks.Cloth));
+            Mesh(SyntheticChest.Skin, skin, tris, masks.Skin), Mesh(Cloth, band, faces, masks.Cloth));
     }
 
     /// <summary>The least the strap's points stand over the skin.</summary>
