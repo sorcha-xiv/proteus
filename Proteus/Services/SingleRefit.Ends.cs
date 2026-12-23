@@ -18,7 +18,7 @@ internal static partial class SingleRefit
 {
     private static Outcome RunEnds(Request request, string limb, BodySizeCatalog src, BodySizeCatalog dst,
                                    ModelParts garment, byte[] bytes, bool male, ushort? race, bool acrossBodies,
-                                   UVRemapService? uvRemap, Action<string>? log, CancellationToken cancel)
+                                   UVRemapService? uvRemap, Action<string>? log, CancellationToken cancel, KeptLegs? kept)
     {
         string slot = request.Slot;
         string end = slot == "_sho" ? "feet" : "hands", reach = limb == "_dwn" ? "legs" : "arms";
@@ -76,7 +76,7 @@ internal static partial class SingleRefit
                   s == limb ? RefitCore.MaskOf(dst.ModRoot, dst, s, request.TargetSelected, race)?.Onto(to)
                             : RefitCore.MaskOf(dst.ModRoot, dst, s, request.TargetSelected, race)),
             s => s, System.IO.Path.GetFileName(request.Garment), names,
-            Outfit: () => LegsBeneath(request, request.TargetSize, uvRemap, cancel));
+            Outfit: () => LegsBeneath(request, request.TargetSize, uvRemap, cancel, kept));
         var planned = KeepEnds.StudioPlan(input, (plan, _) => plan, uvRemap, ActionPluginLog.To(log));
         if (planned.Planned is not [var (_, plan)])
             return new Outcome(null, planned.Error.Length > 0 ? planned.Error

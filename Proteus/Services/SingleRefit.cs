@@ -106,11 +106,15 @@ internal static partial class SingleRefit
     /// <see cref="OperationCanceledException"/>; a plan already under way runs to its end.</summary>
     /// <param name="trace">Each solve stage's moves, as <see cref="BodyRetarget.Solve"/> gives them, for every plan the
     /// refit makes; null skips the copies.</param>
+    /// <param name="kept">The outfit's legs, fitted once for its pieces; null fits them for each piece that needs them.</param>
     internal static Outcome Run(Request request, UVRemapService? uvRemap, Action<string>? log = null,
-                                CancellationToken cancel = default, Action<string, SecondSkinWriter.Vec3[]>? trace = null)
+                                CancellationToken cancel = default, Action<string, SecondSkinWriter.Vec3[]>? trace = null,
+                                KeptLegs? kept = null)
     {
         if (Refusal(request) is { } refusal) return new Outcome(null, refusal);
         cancel.ThrowIfCancellationRequested();
+        if (kept != null && request.Slot == "_dwn")
+            return kept.Legs(request, () => Run(request, uvRemap, log, cancel, trace));
 
         string slot = request.Slot;
         bool male = BodySizeCatalog.IsMaleRace(request.Race);
@@ -126,7 +130,7 @@ internal static partial class SingleRefit
         if (AutoRefitDecisions.IsAccessory(slot))
             return RunAccessory(request, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel);
         if (AutoRefitDecisions.LimbOf(slot) is { } limb)
-            return RunEnds(request, limb, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel);
+            return RunEnds(request, limb, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel, kept);
 
         if (Find(dst, slot, request.TargetSize, request.TargetSelected) is not { } to)
             return new Outcome(null, $"The target body has no {slot} size \"{request.TargetSize}\".");
@@ -169,7 +173,7 @@ internal static partial class SingleRefit
             times.Lap("hips");
             cancel.ThrowIfCancellationRequested();
         }
-        var outfit = pairs.Count > 1 && request.TargetLegs is { } legsBeneath ? LegsBeneath(request, legsBeneath, uvRemap, cancel) : null;
+        var outfit = pairs.Count > 1 && request.TargetLegs is { } legsBeneath ? LegsBeneath(request, legsBeneath, uvRemap, cancel, kept) : null;
         if (outfit != null) times.Lap("outfit legs");
 
         string description = $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}";
@@ -360,11 +364,12 @@ internal static partial class SingleRefit
     /// lace through the corset all round the waist. The legs are refitted here as their own request asks for them, which
     /// gives the model the caller gets for it. Null without legs, or when they are refused.
     /// </summary>
-    private static BodyRetarget.Outfit? LegsBeneath(Request over, string size, UVRemapService? uvRemap, CancellationToken cancel)
+    private static BodyRetarget.Outfit? LegsBeneath(Request over, string size, UVRemapService? uvRemap, CancellationToken cancel,
+                                                    KeptLegs? kept)
     {
         if (over.OutfitLegs is not { } legs || BodyRetarget.Tuned.NoOutfitOrder) return null;
         var fit = Run(new Request(legs, "_dwn", over.Race, over.SourceBody, null, over.SourceSelected, over.TargetBody, size,
-                                  over.TargetSelected, SourceHint: over.SourceHint), uvRemap, cancel: cancel);
+                                  over.TargetSelected, SourceHint: over.SourceHint), uvRemap, cancel: cancel, kept: kept);
         return fit.Model is { } model && ModelPartReader.Read(File.ReadAllBytes(legs)) is { } authored
                && ModelPartReader.Read(model) is { } refitted ? new(authored, refitted) : null;
     }
