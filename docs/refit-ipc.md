@@ -140,6 +140,12 @@ From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more bel
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s
 stockings, 0.3 mm off the leg at the hem as made, stood up to 5.3 mm off RueXB+'s there, a gap seen from below.
 
+Last of all, also from 1.28, a top onto another body mod is looked at from five sides, and skin still seen by a located
+nipple with cloth all round it and cloth up to 25 mm behind it goes behind that cloth. The press reads small faces no
+deeper than 2 mm, so where fine cloth lies over RueXB+ Puffy's nipples it left specks 2 to 15 mm through, as on "Tira's
+Basic Crop Top". Skin seen through an opening has no cloth behind it and stays. The round that shows least is kept, and
+none when none shows less.
+
 From 1.10 a top can keep two overlapping torso meshes when one switch shows the full torso and another shows
 a cut torso alongside the cloth that covers its opening. The refit reshapes both meshes instead of filling the opening
 with the target body's skin. It measures nipple clearance with the cloth on and presses each torso only against
