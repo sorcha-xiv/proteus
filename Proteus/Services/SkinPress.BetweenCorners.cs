@@ -11,8 +11,9 @@ namespace Proteus.Services;
 /// through the straps over its hips, which broke there. Here the cloth is what is read, point by point across each face, and
 /// only where the author had it over their own skin: a lining they tucked in stays as they made it.
 /// <para/>
-/// Cloth a custom attribute draws instead of the skin at its place counts as over it too, though it lies level with it:
-/// "Cowkini"'s stockings are the leg skin itself in another material, and the author's skin under them is switched off.
+/// Cloth a custom attribute draws instead of the skin at its place (<see cref="MadeSkin"/>) had none there to lie under:
+/// "Cowkini"'s stockings are the leg skin itself in another material, with a band the bare thigh swells over once its
+/// option draws that instead, and the new body's thigh, always drawn, came over the band all round.
 /// </summary>
 internal sealed partial class SkinPress
 {
@@ -45,10 +46,10 @@ internal sealed partial class SkinPress
     {
         var press = new SkinPress(null, null, new Models());
         if (press.Read(model) is not { } parts) return null;
-        var made = new BodySurface(authored, BodySurface.CellFor(SampleStep));
-        if (made.IsEmpty) return null;
         var pairs = ClothPairs(authored, parts);
         if (pairs.Count == 0) return null;
+        var made = new MadeSkin(authored, pairs.Select(p => p.Made));
+        if (made.IsEmpty) return null;
 
         var before = Shown(parts, nipples);
         var shown = Deep(parts, nipples).ToLookup(p => p.Centre, p => p.Depth);
@@ -111,22 +112,66 @@ internal sealed partial class SkinPress
             : [.. made.Zip(now).Where(p => p.First.Material == p.Second.Material && p.First.Triangles.Length == p.Second.Triangles.Length)];
     }
 
+    /// <summary>The author's skin as each piece of cloth is drawn with it. Skin of another custom attribute that at least
+    /// half the cloth's faces by it lie level with is drawn instead of that cloth, never with it.</summary>
+    private sealed class MadeSkin
+    {
+        private readonly BodySurface all;
+        private readonly uint custom;
+        private readonly Dictionary<uint, BodySurface> drawnWith = [];
+
+        internal MadeSkin(ModelParts authored, IEnumerable<ModelPart> cloth)
+        {
+            all = new BodySurface(authored, BodySurface.CellFor(SampleStep));
+            custom = authored.AttributeNames.Take(32).Select((name, i) => BodyAtrSwitches.IsCustom(name) ? 1u << i : 0u).Aggregate(0u, (a, b) => a | b);
+            if (custom == 0 || all.IsEmpty) return;
+            var skinTags = new uint[authored.Positions.Length / 3];
+            foreach (var skin in authored.Parts.Where(s => s.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(s.Material)))
+                foreach (int v in skin.Triangles) skinTags[v] = skin.AttributeMask & custom;
+            foreach (var pieces in cloth.GroupBy(c => c.AttributeMask & custom).Where(g => g.Key != 0))
+            {
+                var faces = new Dictionary<uint, (int Level, int All)>();
+                foreach (var piece in pieces)
+                    for (int t = 0; t + 2 < piece.Triangles.Length; t += 3)
+                    {
+                        var at = (Point(authored, piece.Triangles[t]) + Point(authored, piece.Triangles[t + 1]) + Point(authored, piece.Triangles[t + 2])) / 3f;
+                        if (!all.Nearest(at, FacePoke.Reach, out var hit)) continue;
+                        uint tags = skinTags[hit.A];
+                        if ((tags & ~pieces.Key) == 0 || (pieces.Key & ~tags) == 0) continue;
+                        var (level, count) = faces.GetValueOrDefault(tags);
+                        faces[tags] = (level + (hit.Distance < FineFloor ? 1 : 0), count + 1);
+                    }
+                uint off = faces.Where(f => f.Value.Level * 2 >= f.Value.All).Aggregate(0u, (bits, f) => bits | f.Key) & ~pieces.Key;
+                if (off != 0)
+                    drawnWith[pieces.Key] = new BodySurface(
+                        BodyRetarget.Without(authored, authored.AttributeNames.Where((_, i) => i < 32 && (off & (1u << i)) != 0).ToHashSet()),
+                        BodySurface.CellFor(SampleStep));
+            }
+        }
+
+        internal bool IsEmpty => all.IsEmpty;
+
+        /// <summary>How far over the author's skin a point of a piece of cloth lay, and whether what lies there is drawn
+        /// instead of it; null where no skin was near, or none straight under it.</summary>
+        internal (float Height, bool Instead)? Under(ModelPart cloth, Vector3 at)
+        {
+            if (!all.Nearest(at, FacePoke.Reach, out var hit)) return null;
+            if (!drawnWith.TryGetValue(cloth.AttributeMask & custom, out var with)) return Over(at, hit) is { } height ? (height, false) : null;
+            return with.Nearest(at, FacePoke.Reach, out var beside) && Over(at, beside) is { } over ? (over, false) : (Margin, true);
+        }
+    }
+
     /// <summary>The cloth under the skin now that the author had over it; nothing is moved round <paramref name="left"/>.</summary>
     private static SunkCloth Sunk(ModelParts authored, ModelParts now, List<(ModelPart Made, ModelPart Now)> cloth,
-                                  BodySurface made, IReadOnlyList<Vector3>? nipples, Dictionary<Vector3, float> left)
+                                  MadeSkin made, IReadOnlyList<Vector3>? nipples, Dictionary<Vector3, float> left)
     {
         var skin = new BodySurface(now, BodySurface.CellFor(SampleStep));
         var move = new Vector3[now.Positions.Length / 3];
-        uint custom = CustomBits(authored);
-        var skinTags = new uint[authored.Positions.Length / 3];
-        foreach (var bare in authored.Parts.Where(s => s.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(s.Material)))
-            foreach (int v in bare.Triangles) skinTags[v] = bare.AttributeMask & custom;
         var faces = new Dictionary<(int Part, int Triangle), (float Depth, Vector3 At)>();
         int points = 0;
         for (int p = 0; p < cloth.Count; p++)
         {
             var (was, part) = cloth[p];
-            uint clothTags = was.AttributeMask & custom;
             for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
             {
                 Vector3 a = Point(now, part.Triangles[t]), b = Point(now, part.Triangles[t + 1]), c = Point(now, part.Triangles[t + 2]);
@@ -144,17 +189,10 @@ internal sealed partial class SkinPress
                         if (nipples != null && nipples.Any(n => Vector3.Distance(n, at) <= SingleRefit.NippleReach)) continue;
                         var before = Point(authored, was.Triangles[t]) * u + Point(authored, was.Triangles[t + 1]) * v
                                      + Point(authored, was.Triangles[t + 2]) * w;
-                        if (!made.Nearest(before, FacePoke.Reach, out var madeHit) || Over(before, madeHit) is not { } had)
-                            continue;
-                        if (had < FineFloor)
-                        {
-                            uint skinTag = skinTags[madeHit.A];
-                            if (had < -FineFloor || (skinTag & ~clothTags) == 0 || (clothTags & ~skinTag) == 0) continue;
-                            had = Margin;
-                        }
+                        if (made.Under(was, before) is not var (had, instead) || had < FineFloor) continue;
                         points++;
                         faces[(p, t)] = (MathF.Max(faces.GetValueOrDefault((p, t)).Depth, -height), centre);
-                        if (stay || height < -FacePoke.SmallReach) continue;
+                        if (stay || height < -(instead ? FacePoke.Reach : FacePoke.SmallReach)) continue;
                         // Each corner by its share there, so that the point itself goes in by the whole of it.
                         var by = -hit.Normal * ((MathF.Min(had, Margin) - height) / (hit.U * hit.U + hit.V * hit.V + hit.W * hit.W));
                         Deepen(hit.A, by * hit.U);
@@ -169,17 +207,14 @@ internal sealed partial class SkinPress
         {
             if (by.LengthSquared() > move[v].LengthSquared()) move[v] = by;
         }
-
-        static float? Over(Vector3 p, BodySurface.Hit hit)
-        {
-            float height = Vector3.Dot(p - hit.Point, hit.Normal);
-            return MathF.Abs(height) >= hit.Distance * StraightUnder ? height : null;
-        }
     }
 
-    /// <summary>The bits of a model's custom attributes, which its mod's options switch (<see cref="BodyAtrSwitches"/>).</summary>
-    private static uint CustomBits(ModelParts model)
-        => model.AttributeNames.Take(32).Select((name, i) => BodyAtrSwitches.IsCustom(name) ? 1u << i : 0u).Aggregate(0u, (a, b) => a | b);
+    /// <summary>How far over a landing a point stands; null when it is not straight over or under it.</summary>
+    private static float? Over(Vector3 p, BodySurface.Hit hit)
+    {
+        float height = Vector3.Dot(p - hit.Point, hit.Normal);
+        return MathF.Abs(height) >= hit.Distance * StraightUnder ? height : null;
+    }
 
     private static Vector3 Point(ModelParts m, int v) => new(m.Positions[v * 3], m.Positions[v * 3 + 1], m.Positions[v * 3 + 2]);
 }
