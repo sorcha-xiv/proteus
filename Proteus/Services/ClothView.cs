@@ -163,15 +163,18 @@ internal static class ClothView
     /// triangle whose centre is within <see cref="TipReach"/> of a nipple tip.</summary>
     internal static int NearTips(ModelParts model, IReadOnlyList<Vector3> tips)
     {
-        if (tips.Count == 0) return 0;
+        return tips.Count == 0 ? 0 : ChestAngles.Sum(angle => SeenByTips(model, tips, angle, clothBeneath: false).Seen.Count);
+    }
+
+    /// <summary>The bust from <paramref name="angle"/> degrees off its front, and the pixels <see cref="NearTips"/> counts
+    /// in that view.</summary>
+    internal static (View View, List<int> Seen) SeenByTips(ModelParts model, IReadOnlyList<Vector3> tips, float angle,
+                                                           bool clothBeneath = true)
+    {
         var front = tips.MaxBy(tip => tip.Z);
         // Framed on the bust, halfway to the body's middle.
-        var centre = new Vector3(0f, front.Y, front.Z * 0.5f);
-        return ChestAngles.Sum(angle =>
-        {
-            var view = Draw(model, new Camera(centre, ChestHalf, angle));
-            return Through(view).Count(i => tips.Any(tip => Vector3.Distance(tip, view.CentreAt(i)) < TipReach));
-        });
+        var view = Draw(model, new Camera(new Vector3(0f, front.Y, front.Z * 0.5f), ChestHalf, angle), clothBeneath);
+        return (view, [.. Through(view).Where(i => tips.Any(tip => Vector3.Distance(tip, view.CentreAt(i)) < TipReach))]);
     }
 
     /// <summary>A triangle's face, the way it is wound: out of the garment or the body, not unit.</summary>

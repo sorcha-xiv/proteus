@@ -239,6 +239,14 @@ internal static partial class SingleRefit
             }
             times.Lap("coverage");
         }
+
+        // Last, on whichever plan is kept: pressed before, it would hide from the correction above what to correct.
+        if (acrossBodies && variants == null && !BodyRetarget.Tuned.NoSkinPress && !BodyRetarget.Tuned.NoPressSeen
+            && delivered.Model is { } model && planned.Report.NippleTips is { } tips && SkinPress.PressSeen(model, tips, log) is { } seen)
+        {
+            delivered = delivered with { Model = seen };
+            times.Lap("seen");
+        }
         log?.Invoke($"refit timing (s): {times}");
         return delivered;
     }

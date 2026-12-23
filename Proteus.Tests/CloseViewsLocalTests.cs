@@ -46,7 +46,52 @@ public class CloseViewsLocalTests(ITestOutputHelper output)
         var fit = RefitCorpus.Read(outcome.Model);
         output.WriteLine($"plan {outcome.PlanIndex + 1}, model {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(outcome.Model))[..12]}");
         output.WriteLine($"shown {ChestRender.BustShowing(fit)} px, author {ChestRender.BustShowing(author)} px");
-        output.WriteLine(Sheet([author, fit], "fit") ?? "set PROTEUS_RENDERS");
+        var unseen = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoPressSeen: true), () => SingleRefit.Run(request, maps, null));
+        var without = RefitCorpus.Read(unseen.Model!);
+        output.WriteLine($"OTHER ANGLES author {OtherAngles(author)}, without the seen press {OtherAngles(without)}, with it {OtherAngles(fit)}; "
+                         + $"skin exposed by the tips {ClothView.Exposed(without, ClothView.Tips(without))} -> {ClothView.Exposed(fit, ClothView.Tips(without))}");
+        Shown(author, "author");
+        Shown(fit, "fit");
+        output.WriteLine(Sheet(Environment.GetEnvironmentVariable("PROTEUS_CLOSE_SWAP") == "1" ? [author, fit, without] : [author, without, fit], "fit") ?? "set PROTEUS_RENDERS");
+    }
+
+    /// <summary>The skin seen through the cloth by the nipples from angles neither the gate nor the refit looks from:
+    /// between and past theirs, from a little above and a little below.</summary>
+    private static int OtherAngles(ModelParts model)
+    {
+        var tips = ClothView.Tips(model);
+        var front = tips.MaxBy(tip => tip.Z);
+        int count = 0;
+        foreach (float yaw in new[] { -65f, -37f, -12f, 12f, 37f, 65f })
+            foreach (float pitch in new[] { -25f, 20f })
+            {
+                var view = ClothView.Draw(model, new ClothView.Camera(new Vector3(0f, front.Y, front.Z * 0.5f), ClothView.ChestHalf, yaw, pitch));
+                count += ClothView.Through(view).Count(i => tips.Any(t => Vector3.Distance(t, view.CentreAt(i)) < 0.045f));
+            }
+        return count;
+    }
+
+    /// <summary>The skin the tops gate counts, by view and by its place about the nearer nipple tip: how much of it has
+    /// cloth facing the camera close behind it, which it came through, and how much has none, an opening in the
+    /// garment.</summary>
+    private void Shown(ModelParts model, string name)
+    {
+        var tips = ClothView.Tips(model);
+        var front = tips.MaxBy(tip => tip.Z);
+        foreach (float angle in ClothView.ChestAngles)
+        {
+            var view = ClothView.Draw(model, new ClothView.Camera(new Vector3(0f, front.Y, front.Z * 0.5f), ClothView.ChestHalf, angle), clothBeneath: true);
+            var seen = ClothView.Through(view).Where(i => tips.Any(t => Vector3.Distance(t, view.CentreAt(i)) < 0.045f))
+                .Select(i => (Tip: Array.IndexOf(tips, tips.MinBy(t => Vector3.Distance(t, view.CentreAt(i)))), At: view.CentreAt(i),
+                              Behind: view.ClothId![i] < 0 ? float.PositiveInfinity : (view.Depth[i] - view.ClothDepth![i]) * 1000f,
+                              Part: view.ClothId![i] < 0 ? "none" : view.Parts[view.Ids[view.ClothId![i]].Part].Label)).ToList();
+            if (seen.Count == 0) continue;
+            output.WriteLine($"SHOWN {name} at {angle:0}: {seen.Count} px");
+            foreach (var g in seen.GroupBy(s => (s.Tip, X: MathF.Round((s.At - tips[s.Tip]).X * 100f) * 10, Y: MathF.Round((s.At - tips[s.Tip]).Y * 100f) * 10))
+                                  .OrderByDescending(g => g.Count()).Take(8))
+                output.WriteLine($"  SHOWN tip {g.Key.Tip} dx {g.Key.X:0} dy {g.Key.Y:0}: {g.Count()} px, cloth behind within 25 mm {g.Count(s => s.Behind < 25f)}, "
+                                 + $"{string.Join(", ", g.GroupBy(s => s.Part).Select(p => $"part {p.Key} {p.Min(s => s.Behind):0.0}..{p.Max(s => s.Behind):0.0} mm"))}");
+        }
     }
 
     /// <summary>One row per model: the chest, each nipple from the front and from outside, the cleavage's lower end.</summary>
