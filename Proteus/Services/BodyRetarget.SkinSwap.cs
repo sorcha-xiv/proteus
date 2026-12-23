@@ -784,6 +784,8 @@ internal static partial class BodyRetarget
     /// "Exposed Bikini" leaves the breasts bare, and RueXB+ Puffy's nipples and the skin under them stand 4-24 mm out of the
     /// skin it was made on. Cloth lying over the hole is no reason to leave it: "Dragon Princess" runs a strap over one end of
     /// the crease under each breast, where RueXB+ Puffy+Buff's hang 4-7 mm lower than Eve's, and the sky showed beside it.
+    /// One that would come through is laid flat as below with cloth round only part of it: the edge of "Cowkini"'s cup crosses
+    /// RueXB+ Puffy+Buff's nipple, and left cut the sky showed past it.
     /// <para/>
     /// Drawn as it stood, the nipple would come through the cloth by more than the press can take in without folding it,
     /// so the patch and the skin around it the author's skin does not draw are laid flat into <paramref name="laid"/>:
@@ -871,13 +873,15 @@ internal static partial class BodyRetarget
             var edgesNear = authorEdge.Where(p => Vector3.DistanceSquared(p, middle) <= clear * clear).ToList();
             if (edgesNear.Count > 0 && free.Concat(ring).Select(n => At(parts, members[n][0]))
                     .Any(at => edgesNear.Any(p => Vector3.DistanceSquared(p, at) <= CutSagMax * CutSagMax))) continue;
-            // Laid flat only under cloth, all round: in the open the body's own shape is what is seen.
+            // Laid flat only under cloth: in the open the body's own shape is what is seen.
             var up = ring.Aggregate(Vector3.Zero, (s, k) => s + NormalAt(parts, members[k][0]));
             if (up.LengthSquared() < 1e-12f) continue;
             up = Vector3.Normalize(up);
             int crowded = ring.Count(k => cloth.Crowds(At(parts, members[k][0]), up, NippleCoverReach, NippleCoverBehind));
-            bool flat = crowded == ring.Count && reach <= SealedHoleRadius;
-            if (!flat && (crowded == 0 && open || bare || behind)) sealedTris.AddRange(tris);
+            // With allCloth, under a cup's edge crossing the ring too: what stands past the edge is seen flat, not as nothing.
+            bool drawnAsIs = crowded == 0 && open || bare || behind;
+            bool flat = reach <= SealedHoleRadius && (crowded == ring.Count || allCloth != null && drawOpen && crowded > 0 && !drawnAsIs);
+            if (!flat && drawnAsIs) sealedTris.AddRange(tris);
             if (!flat) continue;
 
             // Gauss-Seidel toward each neighbour ring's middle, the drawn ring held.
