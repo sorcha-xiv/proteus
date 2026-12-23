@@ -10,8 +10,9 @@ using Xunit.Abstractions;
 namespace Proteus.Tests;
 
 /// <summary>
-/// A whole outfit from chest to thigh as Sorcha asks for it onto RueXB+ Puffy+Buff, Gen A: its author's top and legs, the
-/// fit with each piece kept from knowing the other and open holes left, and the fit as shipped, one row each. The top is
+/// A whole outfit from chest to thigh as Sorcha asks for it onto RueXB+ Puffy+Buff, Gen A: its author's top and legs and
+/// the fit as shipped, one row each. <c>PROTEUS_OUTFIT_APART</c> set to 1 adds a row between them, the fit with each piece
+/// kept from knowing the other and open holes left, which takes as long again. The top is
 /// blue, the legs green, and legs cloth the author's top covered orange. <c>PROTEUS_OUTFIT_TOP</c> and
 /// <c>PROTEUS_OUTFIT_LEGS</c> name the two models, <c>PROTEUS_CRUMPLE_SOURCE</c> the body mod they were made on (default
 /// Rue+). <c>PROTEUS_OUTFIT_HIDDEN</c> names attributes the wearer's options switch off, split at '|': their parts are
@@ -41,17 +42,23 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
         ];
 
         var author = requests.Select(r => Drawn(File.ReadAllBytes(r.Garment))).ToArray();
-        ModelParts[] Fit(BodyRetarget.Tuning tuning, bool keep = false) => [.. requests.Select(r =>
+        ModelParts[] Fit(BodyRetarget.Tuning tuning, bool keep = false)
         {
-            var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(r, maps, output.WriteLine));
-            output.WriteLine(outcome.Message);
-            Assert.NotNull(outcome.Model);
-            if (keep && ClothRender.Folder is { } folder)
-                File.WriteAllBytes(System.IO.Path.Combine(folder, $"fit{r.Slot}.mdl"), outcome.Model);
-            return Drawn(outcome.Model);
-        })];
-        (string Name, ModelParts[] Pieces)[] rows =
-            [("author", author), ("apart", Fit(new(NoOutfitOrder: true, NoSealedHoles: true))), ("fit", Fit(new(), keep: true))];
+            var kept = new SingleRefit.KeptLegs(TimeProvider.System);
+            return [.. requests.Select(r =>
+            {
+                var outcome = BodyRetarget.WithTuning(tuning, () => SingleRefit.Run(r, maps, output.WriteLine, kept: kept));
+                output.WriteLine(outcome.Message);
+                Assert.NotNull(outcome.Model);
+                if (keep && ClothRender.Folder is { } folder)
+                    File.WriteAllBytes(System.IO.Path.Combine(folder, $"fit{r.Slot}.mdl"), outcome.Model);
+                return Drawn(outcome.Model);
+            })];
+        }
+        var rows = new List<(string Name, ModelParts[] Pieces)> { ("author", author) };
+        if (Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_APART") == "1")
+            rows.Add(("apart", Fit(new(NoOutfitOrder: true, NoSealedHoles: true))));
+        rows.Add(("fit", Fit(new(), keep: true)));
 
         // Legs cloth a viewer would see on the legs alone and the author's top covers from every side.
         HashSet<(int, int)> LegsCloth(ModelParts model, int skip) => [.. Cameras.SelectMany(camera =>
@@ -66,8 +73,8 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
         output.WriteLine($"{covered.Count} legs cloth faces covered by the top as made");
 
         int width = ClothView.Size * Cameras.Length;
-        var rgb = ClothRender.Blank(width, ClothView.Size * rows.Length);
-        for (int row = 0; row < rows.Length; row++)
+        var rgb = ClothRender.Blank(width, ClothView.Size * rows.Count);
+        for (int row = 0; row < rows.Count; row++)
         {
             var pieces = rows[row].Pieces;
             for (int g = 0; g < pieces.Length; g++)
@@ -99,7 +106,7 @@ public class OutfitViewsLocalTests(ITestOutputHelper output)
                 output.WriteLine($"{rows[row].Name}, view {c + 1}: {uncovered} px of legs cloth the top covered, {ClothView.Through(view).Count()} px of skin through the cloth, {Holes(view)} px of holes");
             }
         }
-        output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * rows.Length, "outfit") ?? "set PROTEUS_RENDERS");
+        output.WriteLine(ClothRender.WritePng(rgb, width, ClothView.Size * rows.Count, "outfit") ?? "set PROTEUS_RENDERS");
     }
 
     /// <summary>A model without the parts <c>PROTEUS_OUTFIT_HIDDEN</c>'s attributes switch.</summary>
