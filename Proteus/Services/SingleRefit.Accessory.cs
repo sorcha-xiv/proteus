@@ -132,7 +132,7 @@ internal static partial class SingleRefit
         };
         string refitted = $"Refitted as a {(worn ? "garment worn on the wrists" : "piece lying on the skin")}, " + string.Join("; ", used.Select(p =>
             $"its {PartName(p.Slot)} from {p.From.FullLabel} (outfit {(p.Slot == "_top" ? "top" : "legs")}, {p.How}) onto {p.To.FullLabel}")) + ".";
-        return Delivered(planned, refitted, log);
+        return Delivered(planned, garment, refitted, log);
     }
 
     /// <summary>

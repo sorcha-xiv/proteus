@@ -140,6 +140,8 @@ internal static partial class BodyRetarget
     /// refit IPC 1.25 and before did (see <see cref="GrowToBodyEnd"/>).</param>
     /// <param name="NoPieceLift">Let go of a small kept piece that sinks moved whole without first moving it out of the
     /// skin, as refit IPC 1.25 and before did (see <see cref="LiftBuried"/>).</param>
+    /// <param name="NoPressBetweenCorners">Leave skin that stands through cloth between its own corners, as refit IPC 1.26
+    /// and before did (see <see cref="SkinPress.BetweenCorners"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -168,7 +170,7 @@ internal static partial class BodyRetarget
                                   bool LaidOnSnapped = false, bool NoSkinPress = false, bool NoSealedHoles = false,
                                   bool NoGiveUpReach = false, bool NoCopyAtSkin = false,
                                   bool NoFaceLeave = false, bool NoFollowSkinBetweenLegs = false,
-                                  bool NoBodyEnds = false, bool NoPieceLift = false);
+                                  bool NoBodyEnds = false, bool NoPieceLift = false, bool NoPressBetweenCorners = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault

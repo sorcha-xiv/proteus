@@ -145,9 +145,12 @@ public sealed class RefitIpcProvider : IDisposable
     /// (<see cref="BodyRetarget.GrowToBodyEnd"/>), so a body parted lower no longer leaves a gap there, and lets a gusset
     /// rigged to the hips like the skin under it follow that skin (<see cref="BodyRetarget.FollowSkinBetweenLegs"/>). It
     /// also keeps the shape of a small solid ornament the new body would swallow (<see cref="BodyRetarget.LiftBuried"/>).
+    /// Version 1.27 reads a shoe or glove with no body skin by the outfit's legs or top
+    /// (<see cref="SingleRefit.Request.OutfitLegs"/>, <see cref="SingleRefit.Request.OutfitTop"/>), keeps a shoe outside those
+    /// legs, and presses skin standing through a strap between its own corners (<see cref="SkinPress.BetweenCorners"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 26);
+    private static (int, int) ApiVersion() => (1, 27);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
