@@ -227,9 +227,12 @@ internal sealed partial class SkinPress(IReadOnlySet<string>? hidden, BodyRetarg
     private static (float Deepest, int Faces) Shown(ModelParts? parts, IReadOnlyList<Vector3>? nipples)
     {
         if (parts is null) return (0f, 0);
-        var deep = FacePoke.Find(parts, whole: true, nipples).Where(p => p.Depth >= Floor).ToList();
+        var deep = Deep(parts, nipples);
         return (deep.Select(p => p.Depth).DefaultIfEmpty(0f).Max(), deep.Count);
     }
+
+    private static List<FacePoke.Poke> Deep(ModelParts parts, IReadOnlyList<Vector3>? nipples)
+        => FacePoke.Find(parts, whole: true, nipples).Where(p => p.Depth >= Floor).ToList();
 
     /// <summary>Whether the fine pass leaves skin no deeper through, and through no more faces, past <see cref="Floor"/>:
     /// on "Midnight Empress" onto RueXB+ Puffy, whose cloth sits inside the breast, it doubled the faces at the same

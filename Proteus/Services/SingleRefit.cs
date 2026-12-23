@@ -172,6 +172,26 @@ internal static partial class SingleRefit
         var outfit = pairs.Count > 1 && request.TargetLegs is { } legsBeneath ? LegsBeneath(request, legsBeneath, uvRemap, cancel) : null;
         if (outfit != null) times.Lap("outfit legs");
 
+        string description = $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}";
+        Outcome Fitted(ModelParts drawn, byte[] drawnBytes)
+            => Fit(drawn, drawnBytes, slot, male, acrossBodies, [.. pairs], outfit, description, uvRemap, times, log, cancel, trace);
+        // The sizes above are read off the whole garment: one version alone may draw a chest squeezed out of its size.
+        var delivered = VersionsOf(garment, BodyRetarget.Uv(garmentBytes)) is { } versions
+            ? FitVersions(garment, garmentBytes, versions, description, Fitted, log) : null;
+        delivered ??= Fitted(garment, garmentBytes);
+        log?.Invoke($"refit timing (s): {times}");
+        return delivered;
+    }
+
+    /// <summary>One garment fitted by the body pairs, sizes and outfit <see cref="Run"/> read for it.</summary>
+    /// <param name="pairs">This fit's own list: the coverage correction replaces the chest's pair in it.</param>
+    /// <param name="description">What the outcome's message starts with.</param>
+    private static Outcome Fit(ModelParts garment, byte[] garmentBytes, string slot, bool male, bool acrossBodies,
+                               List<BodyRetarget.SlotPair> pairs, BodyRetarget.Outfit? outfit, string description,
+                               UVRemapService? uvRemap, StageTimes times, Action<string>? log, CancellationToken cancel,
+                               Action<string, SecondSkinWriter.Vec3[]>? trace)
+    {
+        var pair = pairs[0];
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
         // A skin swap discards the author's separate shapes with and without the covering cloth.
         var variants = BodyRetarget.SwitchedSkin(garment, slot);
@@ -217,7 +237,6 @@ internal static partial class SingleRefit
                 }
             }
         }
-        string description = $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}";
         var delivered = Delivered(planned, garment, description + nipples, log, variants) with { PlanIndex = keptPlan };
         times.Lap("press");
 
@@ -247,7 +266,6 @@ internal static partial class SingleRefit
             delivered = delivered with { Model = seen };
             times.Lap("seen");
         }
-        log?.Invoke($"refit timing (s): {times}");
         return delivered;
     }
 
