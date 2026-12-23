@@ -108,7 +108,7 @@ internal static class Creases
     }
 
     /// <summary>The middles, as authored, of the creased cloth edges; null when the moves are not of the sets' nodes.</summary>
-    private static List<Vector3>? Find(BodyRetarget.Sets sets, SecondSkinWriter.Vec3[] delta, float turn, float minArea)
+    internal static List<Vector3>? Find(BodyRetarget.Sets sets, SecondSkinWriter.Vec3[] delta, float turn = Turn, float minArea = MinArea)
     {
         if (delta.Length != sets.NodeCount) return null;
         var cloth = new bool[sets.NodeCount];
