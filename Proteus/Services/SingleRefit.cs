@@ -41,13 +41,14 @@ internal static partial class SingleRefit
     /// <param name="OutfitLegs">With <paramref name="TargetLegs"/>: the legs model worn with the top (the same outfit's
     /// <c>_dwn</c>, as the game draws it). The hips the top was made on are read off that model's own body mesh, which
     /// tells them far better than the top's hem; null reads the hem. The top is also kept outside that model's own refit
-    /// where its author had it outside (<see cref="LegsBeneath"/>).</param>
+    /// where its author had it outside (<see cref="LegsBeneath"/>). A shoe brings it without <paramref name="TargetLegs"/>:
+    /// a shoe with no body skin is read by it (<see cref="FromOutfit"/>), and any shoe is kept outside it the same way.</param>
     /// <param name="SourceHint">With no <paramref name="SourceSize"/>: the size the garment's mod names for it, as a size
     /// word (<c>M</c>, <c>Medium</c>, <c>XL</c>), read by the caller off its options, name or description ("Rue+ M").
     /// Used only when the body mesh cannot tell its best size from another, to pick among those it cannot tell apart; a
     /// clear reading wins over it, and a hint none of them carries changes nothing.</param>
-    /// <param name="OutfitTop">An accessory only: the chest model worn with it, whose own body mesh tells the chest size
-    /// it was made on, as <paramref name="OutfitLegs"/> tells the legs.</param>
+    /// <param name="OutfitTop">An accessory, or a glove with no body skin: the chest model worn with it, whose own body mesh
+    /// tells the chest size it was made on, as <paramref name="OutfitLegs"/> tells the legs.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
                                    Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
@@ -80,14 +81,15 @@ internal static partial class SingleRefit
         if (!IsFullPath(r.SourceBody) || !Directory.Exists(r.SourceBody)) return "The source body must be the full path of a mod folder.";
         if (!IsFullPath(r.TargetBody) || !Directory.Exists(r.TargetBody)) return "The target body must be the full path of a mod folder.";
         if (r.TargetLegs != null && r.Slot != "_top" && !accessory) return "Target legs are for a _top garment or an accessory only.";
-        if (r.OutfitTop != null && !accessory) return "An outfit top is for an accessory only.";
+        if (r.OutfitTop != null && !accessory && r.Slot != "_glv") return "An outfit top is for a glove or an accessory only.";
         if (accessory && r.OutfitTop == null && r.OutfitLegs == null)
             return "An accessory needs the outfit's top or legs model, to read the body it was made on.";
         if (accessory && r.SourceSize != null) return "An accessory's sizes are read off the outfit's models; name no source size.";
         if (r.OutfitTop != null && (!IsFullPath(r.OutfitTop) || !r.OutfitTop.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
                                     || !File.Exists(r.OutfitTop)))
             return "The outfit top must be the full path of an existing .mdl file.";
-        if (r.TargetLegs is { Length: 0 } || (r.TargetLegs is null && r.OutfitLegs != null))
+        // A shoe's target size is its legs' already.
+        if (r.TargetLegs is { Length: 0 } || (r.TargetLegs is null && r.OutfitLegs != null && r.Slot != "_sho"))
             return "Outfit legs need target legs, and target legs, when given, must not be empty.";
         if (r.OutfitLegs != null && (!IsFullPath(r.OutfitLegs) || !r.OutfitLegs.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
                                      || !File.Exists(r.OutfitLegs)))
@@ -167,7 +169,7 @@ internal static partial class SingleRefit
             times.Lap("hips");
             cancel.ThrowIfCancellationRequested();
         }
-        var outfit = pairs.Count > 1 ? LegsBeneath(request, uvRemap, cancel) : null;
+        var outfit = pairs.Count > 1 && request.TargetLegs is { } legsBeneath ? LegsBeneath(request, legsBeneath, uvRemap, cancel) : null;
         if (outfit != null) times.Lap("outfit legs");
 
         var keepShape = RefitCore.ShapePieces(garment, RefitCore.DefaultKeepShape(garment));
@@ -216,7 +218,7 @@ internal static partial class SingleRefit
             }
         }
         string description = $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}";
-        var delivered = Delivered(planned, description + nipples, log, variants) with { PlanIndex = keptPlan };
+        var delivered = Delivered(planned, garment, description + nipples, log, variants) with { PlanIndex = keptPlan };
         times.Lap("press");
 
         if (slot == "_top" && acrossBodies && variants == null && !BodyRetarget.Tuned.NoSkinPress
@@ -229,7 +231,7 @@ internal static partial class SingleRefit
             {
                 cancel.ThrowIfCancellationRequested();
                 pairs[0] = projected with { SpanReach = reach };
-                var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), description, log);
+                var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), garment, description, log);
                 lastPlan++;
                 if (!ClearsClipping(corrected, excess.Model, excess.Limit)) continue;
                 delivered = corrected with { PlanIndex = lastPlan };
@@ -242,9 +244,9 @@ internal static partial class SingleRefit
     }
 
     /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its skin pressed
-    /// under any cloth it still comes through (<see cref="SkinPress"/>), and <paramref name="refitted"/> said with how
-    /// far.</summary>
-    private static Outcome Delivered(BodyRetarget.Planned planned, string refitted, Action<string>? log,
+    /// under any cloth it still comes through (<see cref="SkinPress"/>), or that <paramref name="authored"/> had over it, and
+    /// <paramref name="refitted"/> said with how far.</summary>
+    private static Outcome Delivered(BodyRetarget.Planned planned, ModelParts authored, string refitted, Action<string>? log,
                                      BodyRetarget.SkinVariants? variants = null)
     {
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
@@ -261,6 +263,9 @@ internal static partial class SingleRefit
             pressed = $" Skin pressed under the cloth it came through, up to {press.Deepest * 1000:0.0} mm" +
                       (press.Left > SkinPress.Floor ? $"; {press.Left * 1000:0.0} mm still shows." : ".");
         }
+        if (!BodyRetarget.Tuned.NoSkinPress && !BodyRetarget.Tuned.NoPressBetweenCorners && variants is null
+            && SkinPress.BetweenCorners(model, authored, planned.Report.NippleTips, log) is { } between)
+            model = between;
         return new Outcome(model, refitted + pressed);
     }
 
@@ -323,17 +328,17 @@ internal static partial class SingleRefit
     }
 
     /// <summary>
-    /// The legs worn with a top, as made and as this refit makes them, for the top to stay outside them wherever its author
+    /// The legs worn with a top or shoe, as made and as this refit makes them, for it to stay outside them wherever its author
     /// had it outside (<see cref="BodyRetarget.KeepOutfitOrder"/>). Each piece is fitted against the body alone, so a corset's
     /// hem and the waistband under it end up at one height: "TightAndFirm-Lingerie-3-2-1" onto RueXB+ showed its panties'
     /// lace through the corset all round the waist. The legs are refitted here as their own request asks for them, which
     /// gives the model the caller gets for it. Null without legs, or when they are refused.
     /// </summary>
-    private static BodyRetarget.Outfit? LegsBeneath(Request top, UVRemapService? uvRemap, CancellationToken cancel)
+    private static BodyRetarget.Outfit? LegsBeneath(Request over, string size, UVRemapService? uvRemap, CancellationToken cancel)
     {
-        if (top.OutfitLegs is not { } legs || top.TargetLegs is not { } size || BodyRetarget.Tuned.NoOutfitOrder) return null;
-        var fit = Run(new Request(legs, "_dwn", top.Race, top.SourceBody, null, top.SourceSelected, top.TargetBody, size,
-                                  top.TargetSelected, SourceHint: top.SourceHint), uvRemap, cancel: cancel);
+        if (over.OutfitLegs is not { } legs || BodyRetarget.Tuned.NoOutfitOrder) return null;
+        var fit = Run(new Request(legs, "_dwn", over.Race, over.SourceBody, null, over.SourceSelected, over.TargetBody, size,
+                                  over.TargetSelected, SourceHint: over.SourceHint), uvRemap, cancel: cancel);
         return fit.Model is { } model && ModelPartReader.Read(File.ReadAllBytes(legs)) is { } authored
                && ModelPartReader.Read(model) is { } refitted ? new(authored, refitted) : null;
     }

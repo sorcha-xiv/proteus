@@ -127,7 +127,7 @@ public partial class SingleRefitSweepLocalTests(ITestOutputHelper output)
             var seams = new List<string>();
             var request = new SingleRefit.Request(Path.Combine(root, rel), slot, "0201", source, null, null, target, size.Rel, null,
                                                  TargetLegs: slot == "_top" ? genA.Rel : null,
-                                                 OutfitLegs: slot == "_top" ? outfitLegs : null, SourceHint: Hint(rel));
+                                                 OutfitLegs: slot is "_top" or "_sho" ? outfitLegs : null, SourceHint: Hint(rel));
             var result = SingleRefit.Run(request, null, line => { if (line.Contains("seam stretched")) seams.Add(line); });
             return (job, result, seams);
         });

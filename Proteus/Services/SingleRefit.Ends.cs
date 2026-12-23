@@ -10,7 +10,9 @@ namespace Proteus.Services;
 /// it reaches is refitted, as the Studio's Body size tool does it (<see cref="KeepEnds.StudioLimb"/>,
 /// <see cref="KeepEnds.StudioPlan"/>) against the one source body the caller names. A shoe is sized by the legs and a
 /// glove by the arms, so its request's sizes are the limb's: <c>_dwn</c> sizes for a shoe, <c>_top</c> sizes for a glove.
-/// A piece that reaches no leg or arm keeps its own shape and is refused, with nothing to refit.
+/// A piece that reaches no leg or arm keeps its own shape and is refused, with nothing to refit. One with no body skin at
+/// all, such as a leather boot up to the thigh, is read by the legs or top worn with it (<see cref="FromOutfit"/>). A shoe
+/// is kept outside those legs' stockings where its author had it outside (<see cref="LegsBeneath"/>).
 /// </summary>
 internal static partial class SingleRefit
 {
@@ -40,18 +42,24 @@ internal static partial class SingleRefit
         {
             var bones = new HashSet<string>(SecondSkinWriter.Parse(bytes).BoneNames, StringComparer.Ordinal);
             var read = KeepEnds.StudioLimb(reading, garment, bones, request.Race, request.SourceBody, src);
-            if (read.Route == Route.NoSkin)
-                return new Outcome(null, $"It carries no body skin to read the {reach} it was made on from; name the size.");
             if (read.Route == Route.SkinOnly)
                 return new Outcome(null, $"It reaches no {reach}, so it keeps its own shape: nothing to refit.");
+            string? outfit = slot == "_sho" ? request.OutfitLegs : request.OutfitTop;
+            if (read.Route == Route.NoSkin && outfit == null)
+                return new Outcome(null, $"It carries no body skin to read the {reach} it was made on from; name the size.");
             // The legs of one body's sizes often part only above the knee, and its arms not at all, so the limb takes
             // the closest of a tie as a top's hem does.
-            var (best, said) = Settle(read.Shown, request.SourceHint, takeTie: true);
+            var (best, said) = read.Route == Route.NoSkin ? FromOutfit(outfit!, limb, request, src)
+                                                          : Settle(read.Shown, request.SourceHint, takeTie: true);
             if (best == null)
                 return new Outcome(null, $"Could not tell which {limb} size of the source body the {reach} were made on " +
                                          $"({said}); name it.");
-            (from, how) = (best, $"{(read.Route == Route.Cloth ? "cloth" : "skin")} of the {reach}, {said}");
-            fromCloth = read.Shown?.FromCloth == true;
+            if (read.Route == Route.NoSkin && (BodySizeMatch.ClothAgainst(reading.LimbView, src.PathOf(best)) is not { } on
+                                               || on.Near < BodySizeMatch.MinEvidence))
+                return new Outcome(null, $"It reaches no {reach}, so it keeps its own shape: nothing to refit.");
+            string by = read.Route switch { Route.NoSkin => "outfit's skin", Route.Cloth => "cloth", _ => "skin" };
+            (from, how) = (best, $"{by} of the {reach}, {said}");
+            fromCloth = read.Route == Route.NoSkin || read.Shown?.FromCloth == true;
         }
         cancel.ThrowIfCancellationRequested();
 
@@ -67,12 +75,23 @@ internal static partial class SingleRefit
             s => (RefitCore.MaskOf(src.ModRoot, src, s, request.SourceSelected, race),
                   s == limb ? RefitCore.MaskOf(dst.ModRoot, dst, s, request.TargetSelected, race)?.Onto(to)
                             : RefitCore.MaskOf(dst.ModRoot, dst, s, request.TargetSelected, race)),
-            s => s, System.IO.Path.GetFileName(request.Garment), names);
+            s => s, System.IO.Path.GetFileName(request.Garment), names,
+            Outfit: () => LegsBeneath(request, request.TargetSize, uvRemap, cancel));
         var planned = KeepEnds.StudioPlan(input, (plan, _) => plan, uvRemap, ActionPluginLog.To(log));
         if (planned.Planned is not [var (_, plan)])
             return new Outcome(null, planned.Error.Length > 0 ? planned.Error
                                    : planned.Notice.Length > 0 ? planned.Notice : "Nothing was refitted.");
-        return Delivered(plan, $"Refitted by its {reach} from {from.FullLabel} ({how}) onto {to.FullLabel}, its {end} " +
+        return Delivered(plan, garment, $"Refitted by its {reach} from {from.FullLabel} ({how}) onto {to.FullLabel}, its {end} " +
                                "kept as made.", log);
+    }
+
+    /// <summary>The size a shoe or glove with no body skin was made on, read off the body mesh of the outfit's legs or top
+    /// (<paramref name="outfit"/>): an author makes a set's pieces over one body.</summary>
+    private static (BodyOption? Option, string Reading) FromOutfit(string outfit, string limb, Request request, BodySizeCatalog src)
+    {
+        byte[] bytes = System.IO.File.ReadAllBytes(outfit);
+        return ModelPartReader.Read(bytes) is { } model
+            ? MadeOn(model, bytes, src.For(limb, request.Race), src, hem: false, request.SourceHint, takeTie: true)
+            : (null, "the outfit's model could not be read");
     }
 }
