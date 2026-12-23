@@ -62,12 +62,13 @@ public partial class BodyRetargetTests
     private static byte[] NippleBody(float proud = 0.016f) => Body(z: (r, c) => r is 8 or 9 && c is >= 3 and <= 5 ? proud : 0f);
 
     private static (byte[] Model, BodyRetarget.SwapReport Report) SwapNipple(byte[] garment, bool sealedHoles = true,
-                                                                             string? tuckSlot = null, float proud = 0.016f)
+                                                                             string? tuckSlot = null, float proud = 0.016f,
+                                                                             bool drawBehind = false)
     {
         BodyRetarget.SwapReport report = default;
         var model = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoSealedHoles: !sealedHoles), () => BodyRetarget.Rebuild(
             garment, [SkinTuckSheet.Resized(NippleBody(proud))], swapSkin: true, weights: null, out report, cutHidden: true,
-            tuckSlot: tuckSlot));
+            tuckSlot: tuckSlot, drawBehind: drawBehind));
         Assert.NotNull(model);
         return (model!, report);
     }
@@ -153,6 +154,32 @@ public partial class BodyRetargetTests
         Assert.Equal(before.Report.Cut - 4, now.Report.Cut);
         Assert.Equal(before.Report.Added + 4, now.Report.Added);
         Assert.Equal(0.014f, DrawnSkin(now.Model).Proudest, 4);   // nothing laid flat
+    }
+
+    [Theory]
+    [InlineData(3)]   // cloth below the author's skin only: the dip lies in the open
+    [InlineData(8)]   // cloth up to the dip's lower half: a cup's edge crossing the skin round it
+    public void A_body_further_in_than_the_authors_skin_is_drawn_as_it_stands(int clothTo)
+    {
+        // 16 mm behind 36 mm triangles, past what they could sag: a breast lying further in than the one the skin was made on.
+        var garment = BraOverFlatSkin(clothFrom: 0, clothTo: clothTo);
+        var now = SwapNipple(garment, proud: -0.016f, drawBehind: true);
+        var before = SwapNipple(garment, sealedHoles: false, proud: -0.016f);
+        Assert.False(DrawsDip(before.Model), "the dip was not cut: the test checks nothing");
+        Assert.Equal(before.Model, SwapNipple(garment, proud: -0.016f).Model);   // every other refit keeps the cut
+        Assert.Equal(before.Report.Cut - 4, now.Report.Cut);
+        Assert.Equal(before.Report.Added + 4, now.Report.Added);
+        var read = ModelPartReader.Read(now.Model)!;
+        float deepest = read.Parts.Where(p => p.Island < 0 && SecondSkinWriter.IsBodySkinMaterial(p.Material))
+                            .SelectMany(p => p.Triangles).Min(v => read.Positions[v * 3 + 2]);
+        Assert.Equal(-0.016f, deepest, 4);   // nothing laid flat
+    }
+
+    [Fact]
+    public void A_dip_the_author_cut_out_stays_cut()
+    {
+        var garment = BraOverFlatSkin(hole: true, clothFrom: 0, clothTo: 3);
+        Assert.Equal(SwapNipple(garment, sealedHoles: false, proud: -0.016f).Model, SwapNipple(garment, proud: -0.016f, drawBehind: true).Model);
     }
 
     [Fact]
