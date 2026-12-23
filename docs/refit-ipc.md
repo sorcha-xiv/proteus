@@ -96,7 +96,8 @@ The request is a JSON object; property names are case-insensitive.
 - `outfitLegs` (1.1, with `targetLegs`): full path of the legs model worn with the top or accessory, as the game draws
   it. The hips the top was made on are read off that model's own body mesh; null reads them off the top's hem, which is
   a weaker reading. From 1.24 those legs are also refitted beside the top, and the top's cloth is kept outside theirs
-  wherever the author had it outside, by up to 1 mm: a corset's hem over a waistband. The top's job takes that much longer.
+  wherever the author had it outside, by up to 1 mm: a corset's hem over a waistband. The top's job takes that much longer,
+  and the legs' own job, asked for with an equal request within 5 seconds of it, then gives that same fit at once.
   From 1.27 a shoe brings it too, without `targetLegs`: a boot with no body skin is read by those legs, and any shoe that
   reaches the leg is kept outside them the same way, as a boot over the stockings of its outfit. An older Proteus refuses it.
 - `outfitTop` (1.16, an accessory; 1.27, a glove too): full path of the chest model worn with it, as the game draws it,

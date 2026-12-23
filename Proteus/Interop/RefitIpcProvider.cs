@@ -80,9 +80,14 @@ public sealed class RefitIpcProvider : IDisposable
 
     /// <summary>The refit on the thread pool, served under <paramref name="prefix"/>.</summary>
     internal RefitIpcProvider(IDalamudPluginInterface pluginInterface, UVRemapService uvRemap, Func<bool> enabled, IPluginLog log, string prefix)
-        : this(pluginInterface, (request, stop) => SingleRefit.Run(request, uvRemap, cancel: stop), work => Task.Run(work),
-               enabled, log, prefix)
+        : this(pluginInterface, Refit(uvRemap), work => Task.Run(work), enabled, log, prefix)
     {
+    }
+
+    private static Func<SingleRefit.Request, CancellationToken, SingleRefit.Outcome> Refit(UVRemapService uvRemap)
+    {
+        var kept = new SingleRefit.KeptLegs(TimeProvider.System);
+        return (request, stop) => kept.Piece(() => SingleRefit.Run(request, uvRemap, cancel: stop, kept: kept));
     }
 
     /// <summary>The provider over a plain refit and scheduler, so a test can run jobs on its own thread, in its own order.</summary>
