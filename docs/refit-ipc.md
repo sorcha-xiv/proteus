@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 29)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 30)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -47,6 +47,7 @@ Version 1.28 keeps stockings on the leg: cloth laid on it below the crotch is no
 Version 1.29 draws the new body's skin where a slimmer body or a bare breast left a hole, and hides specks of a nipple behind fine cloth.
 Cloth between the legs also keeps its author's balance between them, so a narrow strip no longer pinches when seated, and follows the legs evenly along its length.
 Skin level with a stocking is pressed under it too, where it showed as a speck.
+Version 1.30 also draws the new body's skin in a hole a strap lies over, as under a breast that hangs lower than the one the garment was made on.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -148,6 +149,10 @@ all round. The skin is cut to follow the author's, and where the new body is sli
 the cups of "Cultist - Rising Star" (Large) onto RueXB+ Puffy, and in the bottoms made on Rue+'s LavaRue legs. Skin up to
 35 mm before the garment's own is drawn too, as the body stands, where no cloth lies near any of it whichever of the
 garment's options is on: over a bare breast, as on "Exposed Bikini", the cut took the nipples and the skin under them.
+From 1.30 cloth near it stops this only where the skin would come through that cloth: with cloth behind the skin and none
+within 5 mm before it. A strap of "Dragon Princess" lies over one end of the crease under each breast, and beside it the
+hole stayed open. Which side of the garment's skin the body stands is read from that skin's triangles, as laid on the new
+body, and no longer from the normals it was made with.
 
 Last of all, from 1.29, a top onto another body mod is looked at from five sides, and skin still seen by a located
 nipple with cloth all round it and cloth up to 25 mm behind it goes behind that cloth. The press reads small faces no

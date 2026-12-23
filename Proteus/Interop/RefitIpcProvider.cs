@@ -151,9 +151,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.28 leaves cloth laid on the legs, as a stocking, on them (<see cref="BodyRetarget.LegTest"/>).
     /// Version 1.29 draws the new body's skin in the holes the cut leaves (<see cref="BodyRetarget.SealedHoles"/>), keeps
     /// cloth between the legs in its author's balance, evenly along its length, and hides specks of a nipple behind fine cloth.
+    /// Version 1.30 draws that skin beside a strap or a cloth's edge lying over it too, as in the crease under a breast that
+    /// hangs lower than the one the garment was made on.
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 29);
+    private static (int, int) ApiVersion() => (1, 30);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
