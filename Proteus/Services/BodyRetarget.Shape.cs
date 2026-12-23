@@ -143,6 +143,8 @@ internal static partial class BodyRetarget
     /// skin, as refit IPC 1.25 and before did (see <see cref="LiftBuried"/>).</param>
     /// <param name="NoPressBetweenCorners">Leave skin that stands through cloth between its own corners, as refit IPC 1.26
     /// and before did (see <see cref="SkinPress.BetweenCorners"/>).</param>
+    /// <param name="NoSealedBehind">Leave the holes that lie behind the author's laid skin cut (see
+    /// <see cref="SealedHoles"/>).</param>
     /// <param name="NoPressSeen">Leave the skin a viewer still sees through the cloth by the nipples (see
     /// <see cref="SkinPress.PressSeen"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
@@ -174,7 +176,7 @@ internal static partial class BodyRetarget
                                   bool NoGiveUpReach = false, bool NoCopyAtSkin = false,
                                   bool NoFaceLeave = false, bool NoFollowSkinBetweenLegs = false,
                                   bool NoBodyEnds = false, bool NoPieceLift = false, bool NoPressBetweenCorners = false,
-                                  bool NoPressSeen = false);
+                                  bool NoPressSeen = false, bool NoSealedBehind = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
