@@ -122,7 +122,7 @@ internal static class RefitCorpus
             // piece's refit, their solves would be counted as that piece's.
             var legs = new SingleRefit.KeptLegs(TimeProvider.System);
             var requests = gate.Requests(file, onto);
-            var pieces = new (SingleRefit.Outcome Outcome, (int Creases, int Teeth)? Kept)[requests.Count];
+            var pieces = new (SingleRefit.Outcome Outcome, Bent? Kept)[requests.Count];
             foreach (int piece in Enumerable.Range(0, requests.Count).OrderByDescending(p => requests[p].Slot == "_dwn"))
                 pieces[piece] = Refit(requests[piece], gate.Maps, legs, stages);
             double seconds = clock.Elapsed.TotalSeconds;
@@ -132,11 +132,13 @@ internal static class RefitCorpus
             var reading = fit is null ? null : gate.Read(author, fit);
             string hash = refused ? string.Empty
                 : Convert.ToHexString(SHA256.HashData([.. models.SelectMany(m => m ?? [])]))[..12];
-            var kept = refused ? [] : pieces.Where(p => p.Kept is not null).Select(p => p.Kept!.Value).ToList();
+            var kept = refused ? [] : pieces.Select(p => p.Kept).OfType<Bent>().ToList();
             fits[garment][size] = (new Row(file, onto.FullLabel.Split('·').Last().Trim(), reading?.Shown,
                                            reading?.Author ?? gate.AuthorShown(author), reading?.Fails ?? false, seconds,
                                            string.Join(" / ", pieces.Select(p => p.Outcome.Message)), hash,
                                            kept.Count == 0 ? null : kept.Sum(k => k.Creases), kept.Count == 0 ? null : kept.Sum(k => k.Teeth),
+                                           string.Join("; ", kept.SelectMany(k => k.Places).OrderByDescending(p => p.Creases).Take(4)
+                                               .Select(p => $"{p.Creases} creases at {p.At.X * 1000f:F0} {p.At.Y * 1000f:F0} {p.At.Z * 1000f:F0}")),
                                            string.Join(" | ", stages), reading?.More ?? ""), fit);
             if (Interlocked.Decrement(ref left[garment]) > 0) return;
             // Failing garments sort first in the folder.
@@ -168,24 +170,28 @@ internal static class RefitCorpus
             File.WriteAllLines(Path.Combine(folder, gate.ResultFile), rows.Select(r => string.Join('\t',
                 r.Result, r.File.Mod, r.File.Rel, r.Onto, r.Shown, r.Author,
                 r.Seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), r.Message.ReplaceLineEndings(" ").Replace('\t', ' '),
-                r.Hash, r.Creases, r.Teeth, r.Stages) + (r.More.Length > 0 ? "\t" + r.More : ""))
-                .Prepend($"result\tmod\tfile\t{gate.SizeColumn}\tshown\tauthor\tseconds\tmessage\thash\tcreases\tteeth\tstages"
+                r.Hash, r.Creases, r.Teeth, r.Crumpled, r.Stages) + (r.More.Length > 0 ? "\t" + r.More : ""))
+                .Prepend($"result\tmod\tfile\t{gate.SizeColumn}\tshown\tauthor\tseconds\tmessage\thash\tcreases\tteeth\tcrumpled\tstages"
                          + (gate.MoreColumns.Length > 0 ? "\t" + gate.MoreColumns : "")));
         }
         Assert.True(fitted > 0, $"none of the {gate.Kind} was refitted");
         Assert.True(failed.Count == 0, $"skin shows through the cloth {gate.Where}:\n" + string.Join("\n", failed));
     }
 
+    /// <summary>What a fit bent sharply: its creases and teeth (<see cref="Creases"/>) and where the creases lie closest.</summary>
+    private sealed record Bent(int Creases, int Teeth, List<(int Creases, System.Numerics.Vector3 At)> Places);
+
     /// <summary>One refit, its stages' timings added to <paramref name="stages"/>, with the creases and teeth of the plan
     /// it kept, of both versions of a garment that draws one of two (null when refused).</summary>
-    private static (SingleRefit.Outcome Outcome, (int Creases, int Teeth)? Kept) Refit(
+    private static (SingleRefit.Outcome Outcome, Bent? Kept) Refit(
         SingleRefit.Request request, UVRemapService? maps, SingleRefit.KeptLegs legs, List<string> stages)
     {
-        // Each plan's creases and teeth, as it solved.
-        var solved = new List<(int Creases, int Teeth)>();
+        // Each plan's, as it solved.
+        var solved = new List<Bent>();
         BodyRetarget.SolvedTrace.Value = (sets, delta) =>
         {
-            lock (solved) solved.Add((Creases.Count(sets, delta) ?? 0, Creases.Teeth(sets, delta) ?? 0));
+            var found = Creases.Find(sets, delta) ?? [];
+            lock (solved) solved.Add(new Bent(found.Count, Creases.Teeth(sets, delta) ?? 0, Creases.Places(found)));
         };
         try
         {
@@ -196,8 +202,9 @@ internal static class RefitCorpus
             }, kept: legs);
             if (outcome.Model is null || solved.Count == 0) return (outcome, null);
             var first = solved[outcome.PlanIndex];
-            var second = outcome.OtherPlanIndex is { } other ? solved[other] : default;
-            return (outcome, (first.Creases + second.Creases, first.Teeth + second.Teeth));
+            if (outcome.OtherPlanIndex is not { } other) return (outcome, first);
+            var second = solved[other];
+            return (outcome, new Bent(first.Creases + second.Creases, first.Teeth + second.Teeth, [.. first.Places, .. second.Places]));
         }
         catch (Exception ex) { return (new SingleRefit.Outcome(null, $"{ex.GetType().Name}: {ex.Message}"), null); }
         finally { BodyRetarget.SolvedTrace.Value = null; }
@@ -205,9 +212,10 @@ internal static class RefitCorpus
 
     /// <summary>One garment onto one size: the skin it shows (null when the refit refused it) beside its author's, how
     /// long the refit took while the others ran, the start of the fitted model's SHA-256 (empty when refused), its creased
-    /// cloth edges and sharpened hem corners (<see cref="Creases"/>; null when refused), the refit's own account of its stages and the gate's own columns.</summary>
+    /// cloth edges and sharpened hem corners (<see cref="Creases"/>; null when refused), where it creased most, the refit's
+    /// own account of its stages and the gate's own columns.</summary>
     private sealed record Row(Garment File, string Onto, int? Shown, int Author, bool Fails, double Seconds, string Message,
-                              string Hash, int? Creases, int? Teeth, string Stages, string More)
+                              string Hash, int? Creases, int? Teeth, string Crumpled, string Stages, string More)
     {
         public string Result => Shown is null ? "refused" : Fails ? "FAIL" : "ok";
     }
