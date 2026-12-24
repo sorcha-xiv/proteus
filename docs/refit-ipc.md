@@ -249,7 +249,7 @@ does not lie on the skin is refused and keeps its shape, such as real jewellery.
 on the bracelet slot, such as sleeves or arm warmers: covering at least 2.9% of the source body off the forearm and hand,
 on one part only, with its cloth clear of that body, it is refitted by that part as made and not laid on the skin.
 
-An accessory with no outfit (1.40) is refitted when it holds piercings: pieces up to 80 mm across that touch the body's skin
+An accessory with no outfit (1.40) is refitted when it holds piercings: pieces up to 110 mm across that touch the body's skin
 off the forearm and hand, apart from each other by about 1.5 mm or more. Each is carried whole and never bent: turned and
 moved with the skin it goes through, by texture coordinate, and given one set of that skin's weights. A bar or ring is
 sized evenly to that skin, between half and twice its size, since authors cut them for one nipple shape: Rue+ draws its own
