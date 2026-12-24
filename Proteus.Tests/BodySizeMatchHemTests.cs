@@ -317,4 +317,17 @@ public sealed class BodySizeMatchHemTests : IDisposable
         BodyOption s = Body("s", 0f), m = Body("m", 0.002f);
         Assert.Null(BodySizeMatch.RankByCloth(cloth, [s, m], o => paths[o], hem: true));
     }
+
+    [Fact]
+    public void Cloth_that_would_sink_takes_the_size_it_clears_best_and_no_other_cloth_does()
+    {
+        // Too little hem to read a size from, 1 mm over Small and inside Medium and the new body.
+        var cloth = ClothOf(new Column(10, 0.001f, 0f));
+        BodyOption xs = Body("xs", -0.003f), s = Body("s", 0f), m = Body("m", 0.002f), wide = Body("wide", 0.01f);
+        BodyOption? Best(BodyOption onto, params BodyOption[] sizes) => BodySizeMatch.ClearsBest(cloth, sizes, o => paths[o], paths[onto]);
+        Assert.Equal(s, Best(wide, m, xs, s));
+        // It clears a slim new body as it is, and no size explains it better than one it sinks into as far.
+        Assert.Null(Best(xs, m, xs, s));
+        Assert.Null(Best(wide, m));
+    }
 }
