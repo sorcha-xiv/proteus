@@ -274,26 +274,24 @@ internal static partial class SingleRefit
             {
                 cancel.ThrowIfCancellationRequested();
                 pairs[0] = projected with { SpanReach = reach };
-                var plan = PlanAt(BodyRetarget.RefitIpcNippleMargin);
-                var corrected = Delivered(plan, garment, description, log);
+                var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), garment, description, log);
                 lastPlan++;
                 if (!ClearsClipping(corrected, excess.Model, excess.Limit)) continue;
                 delivered = corrected with { PlanIndex = lastPlan };
-                (planned, nipples) = (plan, string.Empty);
                 break;
             }
             times.Lap("coverage");
         }
 
-        // On the plan the checks above kept, whose choice it must not sway, and pressed again: the skin has to clear the cloth
-        // as it will be worn.
+        // On the model the checks above kept, whose choice it must not sway, and pressed again: the skin has to clear the cloth
+        // as it will be worn. Pressed only once, after, a change here can cost skin at the hips its fine pass.
         var tips = planned.Report.NippleTips;
-        if (slot == "_top" && acrossBodies && !male && delivered.Model != null && !BodyRetarget.Tuned.NoClothRelief
+        if (slot == "_top" && acrossBodies && !male && delivered.Model is { } worn && !BodyRetarget.Tuned.NoClothRelief
             && (tips ?? ClothView.Tips(pair.Target)) is var breasts
-            && ClothRelief.Flatten(planned.Model, garment, ClothView.Tips(pair.Correspondence.Source), breasts, variants?.Bare, log) is { } flat)
+            && ClothRelief.Flatten(worn, garment, ClothView.Tips(pair.Correspondence.Source), breasts, variants?.Bare, log) is { } flat)
         {
             cancel.ThrowIfCancellationRequested();
-            delivered = Delivered(planned with { Model = flat.Model }, garment, description + nipples, log, variants) with { PlanIndex = delivered.PlanIndex };
+            delivered = delivered with { Model = Delivered(planned with { Model = flat.Model }, garment, string.Empty, log, variants).Model };
             // Coarse skin can come through there that the bulge hid: the last press looks there too.
             tips = [.. breasts, .. flat.Spots];
             times.Lap("relief");
