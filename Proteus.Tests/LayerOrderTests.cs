@@ -94,6 +94,21 @@ public class LayerOrderTests
         Assert.Equal(outerBefore, Enumerable.Range(Side * Side, Side * Side).Select(v => delta[sets.NodeOf[v]]));
     }
 
+    [Theory]
+    [InlineData(0.004f, true)]
+    [InlineData(0.006f, false)]
+    public void A_point_that_slid_off_its_cover_is_left_alone(float aside, bool pulled)
+    {
+        var garment = Layered("/mt_c0201e6143_top_a.mtrl", "/mt_c0201e6143_top_b.mtrl");
+        var sets = BodyRetarget.Sets.From(garment);
+        var layered = BodyRetarget.GarmentCloth(garment, sets);
+        var delta = ThroughTheTop(sets);
+        for (int v = 0; v < Side * Side; v++)
+            delta[sets.NodeOf[v]] = new Vec3(aside, 0f, delta[sets.NodeOf[v]].Z);
+
+        Assert.Equal(pulled, BodyRetarget.KeepLayerOrder(sets, BodyRetarget.CoveredPoints(sets, layered), delta, null, layered) > 0);
+    }
+
     [Fact]
     public void Layers_that_kept_their_order_are_left_alone()
     {

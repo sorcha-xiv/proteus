@@ -475,6 +475,23 @@ internal static class BodySizeMatch
         return (near, inside, outside > 0 ? (float)(gap / outside) : ClothReach);
     }
 
+    /// <summary>For cloth no size can be read from: the size that leaves the least of it inside, the closest first, since
+    /// moving it from there onto the new body beats leaving it sunk in one. Null when it clears the new body
+    /// (<paramref name="onto"/>) as it is, as a crop top does the hips, or no size leaves less of it inside.</summary>
+    internal static BodyOption? ClearsBest(ModelParts garment, IReadOnlyList<BodyOption> options, Func<BodyOption, string> pathOf,
+                                           string onto)
+    {
+        var cloth = ClothProbes(garment);
+        if (Load(onto) is not { } worn) return null;
+        var (near, sunk, _) = ClothOn(cloth, worn);
+        if (sunk <= near * NearlyClearsBelow) return null;
+        return options.Select(o => (Option: o, Body: Load(pathOf(o)))).Where(o => o.Body != null)
+                      .Select(o => (o.Option, On: ClothOn(cloth, o.Body!)))
+                      .Where(o => o.On.Inside < sunk)
+                      .OrderBy(o => o.On.Inside).ThenBy(o => o.On.Gap)
+                      .Select(o => o.Option).FirstOrDefault();
+    }
+
     private static int IndexIn(IReadOnlyList<BodyOption> options, BodyOption option)
     {
         for (int i = 0; i < options.Count; i++)
