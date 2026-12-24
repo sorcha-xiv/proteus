@@ -35,6 +35,9 @@ public class PiercingRefitLocalTests(ITestOutputHelper output)
     [InlineData("puffy nipples", "teardrop ring", "Puffy")]
     [InlineData("exqb nipples", "teardrop ring", "EXQB")]
     [InlineData("small nipples", "heart shield + barbell", "Small")]
+    [InlineData("puffy nipples", "heart shield + barbell", "Puffy")]
+    [InlineData("innie nipples", "spiked barbell + cross", "Innie Shy")]
+    [InlineData("innie nipples", "star barbell", "Innie Shy")]
     public void Piercings_keep_their_shape_and_sit_in_the_new_skin(string nipples, string option, string madeOn)
     {
         string source = LocalData.Path(RueXb), target = LocalData.Path(Rue);
