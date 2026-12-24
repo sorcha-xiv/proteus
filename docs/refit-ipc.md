@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 38)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 39)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -54,6 +54,7 @@ Version 1.35 keeps the line of a cup's edge where a bra squeezes the breast.
 Version 1.36 lays a top flat where it holds the shape of a nipple, the old body's or the new one's.
 Version 1.37 no longer crumples fur tufts and other cloth that landed beside the layer they lay behind, moves a skirt whose hips cannot be read onto wider hips instead of leaving it inside them, and says when more skin shows than as made.
 Version 1.38 gives legs that end in bare feet the new body's skin, and drops Eve's pubic hair as the other bodies' is.
+Version 1.39 drops Eve's nail polish too: 1.38 could name its material first, and on another body such legs were not drawn at all.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls

@@ -697,12 +697,15 @@ public class BodyWeightsTests
         Assert.Null(BodyRetarget.PlanWeights(garment, pairs));
     }
 
-    [Fact]
-    public void The_old_body_s_piercings_are_left_out_of_a_refit_across_bodies()
+    [Theory]
+    [InlineData(Piercings)]
+    [InlineData("/mt_c0201b0001_eve-pedi.mtrl")]
+    [InlineData("/mt_c0201b0001_eve-mani.mtrl")]
+    public void The_old_body_s_piercings_and_nail_polish_are_left_out_of_a_refit_across_bodies(string extra)
     {
         var garment = SyntheticModel.Build([],
             new SyntheticModel.Mesh(Cloth, new SyntheticModel.Sub(0, TrianglesPerIsland: 3, Weights: [("j_kosi", 1f)])),
-            new SyntheticModel.Mesh(Piercings, new SyntheticModel.Sub(0, TrianglesPerIsland: 2, Weights: [("j_kosi", 1f)])));
+            new SyntheticModel.Mesh(extra, new SyntheticModel.Sub(0, TrianglesPerIsland: 2, Weights: [("j_kosi", 1f)])));
         var pairs = new[] { Pair(Body(("j_kosi", 1f)), Body(("j_mune_l", 1f))) };
 
         var rebuilt = BodyRetarget.Rebuild(garment, pairs, swapSkin: false,
@@ -710,7 +713,7 @@ public class BodyWeightsTests
                                            acrossBodies: true)!;
 
         Assert.Equal(2, report.ExtrasDropped);
-        Assert.DoesNotContain(ModelPartReader.Read(rebuilt)!.Parts, p => p.Material == Piercings);
+        Assert.DoesNotContain(ModelPartReader.Read(rebuilt)!.Parts, p => p.Material == extra);
         Assert.True(BodyRetarget.IsBodyExtraMaterial("/mt_c0201b0001_bibopube.mtrl"));
         Assert.True(BodyRetarget.IsBodyExtraMaterial("/mt_c0201b0001_neolithe_piercings.mtrl"));
         Assert.True(BodyRetarget.IsBodyExtraMaterial("/mt_c0201b0001_secretgarden.mtrl"));
