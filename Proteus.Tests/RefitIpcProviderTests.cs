@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 39), g.VersionFunc!());
+        Assert.Equal((1, 40), g.VersionFunc!());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RefitIpcProviderTests : IDisposable
 
         Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
                      g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
-        Assert.Equal((1, 39), g.VersionFunc!());
+        Assert.Equal((1, 40), g.VersionFunc!());
     }
 
     [Fact]
@@ -370,13 +370,16 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(shoe with { Slot = "_glv", OutfitLegs = garment }));
     }
 
-    /// <summary>1.16's accessory lying on the skin: its sizes come from the outfit's own top or legs, so it needs one of
-    /// them and names no source size; an outfit top is for no other clothes but a glove.</summary>
+    /// <summary>1.16's accessory lying on the skin reads its sizes off the outfit's own top or legs, and 1.40's piercings,
+    /// which come with none, off the skin they lie in: neither names a source size. An outfit top is for no other clothes
+    /// but a glove.</summary>
     [Fact]
     public void Refusal_takes_an_accessory_with_the_outfit_it_is_read_by()
     {
         var ring = new SingleRefit.Request(garment, "_rir", "0201", source, null, null, target, "chest/small.mdl", null);
-        Assert.NotNull(SingleRefit.Refusal(ring));
+        Assert.Null(SingleRefit.Refusal(ring));
+        Assert.Null(SingleRefit.Refusal(ring with { TargetLegs = "legs/a.mdl" }));
+        Assert.NotNull(SingleRefit.Refusal(ring with { SourceSize = "chest/small.mdl" }));
         Assert.Null(SingleRefit.Refusal(ring with { OutfitTop = garment }));
         Assert.Null(SingleRefit.Refusal(ring with { TargetLegs = "legs/a.mdl", OutfitLegs = garment }));
         Assert.Null(SingleRefit.Refusal(ring with { OutfitTop = garment, TargetLegs = "legs/a.mdl", OutfitLegs = garment }));

@@ -25,7 +25,8 @@ internal static partial class SingleRefit
     /// <summary>What to refit. Paths are absolute; sizes are <see cref="BodyOption.Rel"/> as <see cref="Sizes"/> lists them.</summary>
     /// <param name="Garment">The model file to refit, as the game draws it (Penumbra's resolved path for the player).</param>
     /// <param name="Slot">The garment's slot: <c>_top</c>, <c>_dwn</c>, <c>_glv</c> or <c>_sho</c>, or an accessory slot
-    /// (<see cref="AutoRefitDecisions.AccessorySlots"/>) for a piece lying on the skin (<c>SingleRefit.Accessory.cs</c>),
+    /// (<see cref="AutoRefitDecisions.AccessorySlots"/>) for a piece lying on the skin (<c>SingleRefit.Accessory.cs</c>) or,
+    /// with no outfit, piercings (<c>SingleRefit.Piercings.cs</c>),
     /// whose <paramref name="TargetSize"/> is a <c>_top</c> size and <paramref name="TargetLegs"/> a <c>_dwn</c> one.</param>
     /// <param name="Race">The wearer's model race code, <c>0201</c> for a Midlander woman.</param>
     /// <param name="SourceBody">The folder of the body mod the garment was made on.</param>
@@ -89,9 +90,7 @@ internal static partial class SingleRefit
         if (!IsFullPath(r.TargetBody) || !Directory.Exists(r.TargetBody)) return "The target body must be the full path of a mod folder.";
         if (r.TargetLegs != null && r.Slot != "_top" && !accessory) return "Target legs are for a _top garment or an accessory only.";
         if (r.OutfitTop != null && !accessory && r.Slot != "_glv") return "An outfit top is for a glove or an accessory only.";
-        if (accessory && r.OutfitTop == null && r.OutfitLegs == null)
-            return "An accessory needs the outfit's top or legs model, to read the body it was made on.";
-        if (accessory && r.SourceSize != null) return "An accessory's sizes are read off the outfit's models; name no source size.";
+        if (accessory && r.SourceSize != null) return "An accessory's sizes are read off the outfit's models or its own place; name no source size.";
         if (r.OutfitTop != null && (!IsFullPath(r.OutfitTop) || !r.OutfitTop.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
                                     || !File.Exists(r.OutfitTop)))
             return "The outfit top must be the full path of an existing .mdl file.";
@@ -134,6 +133,8 @@ internal static partial class SingleRefit
         var garmentBytes = File.ReadAllBytes(request.Garment);
         if (ModelPartReader.Read(garmentBytes) is not { } garment)
             return new Outcome(null, "The garment could not be read as a model.");
+        if (AutoRefitDecisions.IsAccessory(slot) && request.OutfitTop == null && request.OutfitLegs == null)
+            return RunPiercings(request, src, dst, garment, garmentBytes, male, race, uvRemap, log, cancel);
         if (AutoRefitDecisions.IsAccessory(slot))
             return RunAccessory(request, src, dst, garment, garmentBytes, male, race, acrossBodies, uvRemap, log, cancel);
         if (AutoRefitDecisions.LimbOf(slot) is { } limb)
