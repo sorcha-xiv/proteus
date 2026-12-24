@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 35)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 36)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -51,6 +51,7 @@ Version 1.30 also draws the new body's skin in a hole a strap lies over, as unde
 Version 1.31 fits a garment whose options draw one of two whole versions of it, as a bra worn or pulled down, once for each, and keeps the skin behind stockings its mod draws instead of the bare leg.
 Version 1.32 brings the bands of such stockings back over the skin.
 Version 1.35 keeps the line of a cup's edge where a bra squeezes the breast.
+Version 1.36 lays a top flat where it holds the shape of a nipple, the old body's or the new one's.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -154,6 +155,13 @@ up to 17 mm, and the skin nearest its cups' edges flipped round the nipple: poin
 Only a top holding a second version of itself with the same skin unsqueezed follows it: skin off its place is otherwise a
 chest of another size, and following that dents the cups. The rims of such a top are then evened out along themselves,
 since the passes that clear the skin lift them point by point into short zigzags.
+
+From 1.36 a woman's top fitted from one body to another is laid on the breast's own curve where its cloth holds a nipple's
+shape, as worn cloth spans it. The shape is read off the finished cloth, against a curve fitted to it 22 to 36 mm round each
+spot: over the new nipple, where the refit carried the one its author drew over the old body's, and in a lump by them that
+stands 1.5 mm or more past what the author had there. All the cloth at a spot moves alike, so layers keep their order; the
+skin behind goes back only as far as it has to, and what moved is shaded by its new faces. What only the outer cloth
+has, as a bow or a button, stays, and so does a loose jacket, a bare breast and one crossed by a strap.
 
 From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s
