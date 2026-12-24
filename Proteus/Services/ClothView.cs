@@ -184,7 +184,8 @@ internal static class ClothView
         return Vector3.Cross(At(model, part.Triangles[tri * 3 + 1]) - p0, At(model, part.Triangles[tri * 3 + 2]) - p0);
     }
 
-    private static void Fill(Vector3[] s, float[] depth, int[] ids, int id)
+    /// <summary>Draws one triangle, its corners in pixels with their height towards the viewer, over whatever is lower.</summary>
+    internal static void Fill(Vector3[] s, float[] depth, int[] ids, int id)
     {
         int minX = Math.Max(0, (int)MathF.Floor(MathF.Min(s[0].X, MathF.Min(s[1].X, s[2].X))));
         int maxX = Math.Min(Size - 1, (int)MathF.Ceiling(MathF.Max(s[0].X, MathF.Max(s[1].X, s[2].X))));

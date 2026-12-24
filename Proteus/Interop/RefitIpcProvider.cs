@@ -164,9 +164,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.32 brings the bands of such stockings back over the skin.
     /// Version 1.35 carries a top over a breast its author squeezed with that squeezed skin
     /// (<see cref="BodyRetarget.SqueezedSkin"/>), so a cup's edge keeps its line, and evens that edge out.
+    /// Version 1.36 lays a top flat where it holds a nipple's shape, the old body's or the new one's
+    /// (<see cref="ClothRelief"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 35);
+    private static (int, int) ApiVersion() => (1, 36);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
