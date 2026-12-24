@@ -72,8 +72,8 @@ internal static class ClothView
     }
 
     /// <summary>One view of a model; <paramref name="clothBeneath"/> also keeps the cloth under whatever is drawn, which
-    /// the bottoms gate reads.</summary>
-    internal static View Draw(ModelParts model, Camera camera, bool clothBeneath = false)
+    /// the bottoms gate reads; <paramref name="frontOnly"/> leaves out faces turned away, as the game does.</summary>
+    internal static View Draw(ModelParts model, Camera camera, bool clothBeneath = false, bool frontOnly = false)
     {
         var parts = model.Parts.Where(p => p.Island < 0).ToList();
         Vector3 toCamera = camera.ToCamera, right = camera.Right, up = camera.Up;
@@ -101,6 +101,7 @@ internal static class ClothView
                                        Vector3.Dot(q, toCamera));
                 }
                 view.Ids.Add((p, t / 3));
+                if (frontOnly && Vector3.Dot(Normal(model, part, t / 3), toCamera) <= 0f) continue;
                 Fill(s, view.Depth, view.Id, view.Ids.Count - 1);
                 if (view.ClothDepth != null && view.Cloth[p] && Vector3.Dot(Normal(model, part, t / 3), toCamera) > 0f)
                     Fill(s, view.ClothDepth, view.ClothId!, view.Ids.Count - 1);

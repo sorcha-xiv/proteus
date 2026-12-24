@@ -304,6 +304,11 @@ internal static partial class SingleRefit
             delivered = delivered with { Model = seen };
             times.Lap("seen");
         }
+        if (delivered.Model is { } finished)
+        {
+            delivered = delivered with { Message = delivered.Message + Showing(garment, finished, variants) };
+            times.Lap("showing");
+        }
         return delivered with { Plans = lastPlan + 1 };
     }
 
@@ -357,7 +362,8 @@ internal static partial class SingleRefit
     }
 
     /// <summary>Adds the legs pair for a top's hem to <paramref name="pairs"/> and says what it did, as the outcome's
-    /// message ends. A hem whose hips cannot be read is refitted with the chest alone, as the CLI does.</summary>
+    /// message ends. A hem whose hips cannot be read takes the size it clears best when it would sink into the new hips
+    /// (<see cref="BodySizeMatch.ClearsBest"/>), and else is refitted with the chest alone, as the CLI does.</summary>
     private static string Hips(Request request, BodySizeCatalog src, BodySizeCatalog dst, ModelParts garment, byte[] garmentBytes,
                                BodyOption legsTo, bool male, ushort? race, UVRemapService? uvRemap,
                                List<BodyRetarget.SlotPair> pairs)
@@ -376,6 +382,8 @@ internal static partial class SingleRefit
             (legsFrom, how) = MadeOn(garment, garmentBytes, options, src, hem: RefitCore.HemReading(request.Slot, "_dwn"),
                                      takeTie: true);
             how = $"hem, {how}";
+            if (legsFrom == null && BodySizeMatch.ClearsBest(garment, options, src.PathOf, dst.PathOf(legsTo)) is { } clears)
+                (legsFrom, how) = (clears, $"{how}, the size it clears best");
         }
         if (legsFrom == null) return $" The hips stayed as they were ({how}).";
 
