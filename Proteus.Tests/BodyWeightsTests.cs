@@ -713,6 +713,7 @@ public class BodyWeightsTests
         Assert.DoesNotContain(ModelPartReader.Read(rebuilt)!.Parts, p => p.Material == Piercings);
         Assert.True(BodyRetarget.IsBodyExtraMaterial("/mt_c0201b0001_bibopube.mtrl"));
         Assert.True(BodyRetarget.IsBodyExtraMaterial("/mt_c0201b0001_neolithe_piercings.mtrl"));
+        Assert.True(BodyRetarget.IsBodyExtraMaterial("/mt_c0201b0001_secretgarden.mtrl"));
         Assert.False(BodyRetarget.IsBodyExtraMaterial(Skin));
         Assert.False(BodyRetarget.IsBodyExtraMaterial("/mt_c0201e0000_top_neolithe_undies.mtrl"));
     }

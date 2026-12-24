@@ -34,16 +34,25 @@ internal static partial class BodyRetarget
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
-    /// A body's pubes: any material but skin whose file name says "pube", in any case — Bibo+'s <c>_bibopube</c>, Rue+'s
-    /// <c>_betterpube</c> (the crotch mesh plugged into the skin's socket, see <c>BodyBridge.SkinMove</c>) and
-    /// <c>_bibopube</c> (its optional pubic hair). The file name only: a folder named so says nothing about the mesh.
-    /// A refit carries the new body's only when asked (see <see cref="AdornmentsOf"/>).
+    /// What body mods name their pubes, as a pattern: "pube" in most, and Eve's <c>_secretgarden</c> and
+    /// <c>_futagarden</c>, a sheet of hair 0.15 mm over the skin from the crotch to above the navel. Taken for cloth, that
+    /// sheet is pushed off the new body and stands through the garment over the stomach.
+    /// </summary>
+    internal const string PubeNames = "pube|secretgarden|futagarden";
+
+    private static readonly Regex PubeName = new(PubeNames, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// A body's pubes: any material but skin whose file name says so (<see cref="PubeNames"/>), in any case — Bibo+'s
+    /// <c>_bibopube</c>, Rue+'s <c>_betterpube</c> (the crotch mesh plugged into the skin's socket, see
+    /// <c>BodyBridge.SkinMove</c>) and <c>_bibopube</c> (its optional pubic hair). The file name only: a folder named so says
+    /// nothing about the mesh. A refit carries the new body's only when asked (see <see cref="AdornmentsOf"/>).
     /// </summary>
     internal static bool IsBodyPubeMaterial(string material)
     {
         if (SecondSkinWriter.IsBodySkinMaterial(material)) return false;
         int slash = material.LastIndexOf('/');
-        return material.AsSpan(slash + 1).Contains("pube", StringComparison.OrdinalIgnoreCase);
+        return PubeName.IsMatch(material.AsSpan(slash + 1));
     }
 
     /// <summary>
