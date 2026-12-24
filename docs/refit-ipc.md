@@ -160,7 +160,7 @@ From 1.36 a woman's top fitted from one body to another is laid on the breast's 
 shape, as worn cloth spans it. The shape is read off the finished cloth, against a curve fitted to it 22 to 36 mm round each
 spot: over the new nipple, where the refit carried the one its author drew over the old body's, and in a lump by them that
 stands 1.5 mm or more past what the author had there. All the cloth at a spot moves alike, so layers keep their order; the
-skin behind goes back only as far as it has to, and what moved is shaded by its new faces. What only the outer cloth
+skin behind goes back only as far as it has to, and what moved is shaded as that curve. What only the outer cloth
 has, as a bow or a button, stays, and so does a loose jacket, a bare breast and one crossed by a strap.
 
 From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
