@@ -110,6 +110,9 @@ public partial class BodyRetargetTests
     [InlineData("/mt_c0201b0001_betterpube.mtrl", true)]
     [InlineData("/mt_c0201b0001_BiboPube.mtrl", true)]
     [InlineData("/mt_c0201b0001_pubes.mtrl", true)]
+    [InlineData("/mt_c0201b0001_secretgarden.mtrl", true)]              // Eve's
+    [InlineData("/mt_c0201b0001_futagarden.mtrl", true)]
+    [InlineData("/mt_c0201e6129_top_garden.mtrl", false)]               // a floral print
     [InlineData("chara/human/c0201/obj/body/b0001/material/v0001/mt_c0201b0001_bibopube.mtrl", true)]
     [InlineData("/mt_c0201b0001_bibo.mtrl", false)]                     // skin
     [InlineData("/mt_c0201b0001_pubic.mtrl", false)]

@@ -22,7 +22,7 @@ namespace Proteus.Tests;
 /// inside of the body seen through it), and three
 /// sheets per outfit (chest and waist, hips and thighs, from below): the author's above each fit, holes in magenta, other
 /// faults yellow to red. <c>PROTEUS_OUTFIT_INSPECT</c>, set, also takes outfits made on Rue+ and leaves every fitted model
-/// beside the sheets, to look into one mod.
+/// beside the sheets, to look into one mod. <c>PROTEUS_OUTFIT_ONTO</c> fits them onto another body or size.
 /// </summary>
 [Trait("Speed", "Slow")]
 [Trait("Suite", "Diagnostic")]
@@ -39,6 +39,16 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     private const float Deep = 0.03f;
 
     private static readonly bool Inspect = Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_INSPECT") is { Length: > 0 };
+
+    /// <summary>The body mod the outfits are fitted onto, its chest sizes and its legs, by the names its options give them:
+    /// <c>PROTEUS_OUTFIT_ONTO</c> ("Rue+|Yiggle - Large|Skull Crushers - A"), else the corpus's own.</summary>
+    internal static readonly (string Body, string[] Chests, string Legs) Onto =
+        Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_ONTO") is { Length: > 0 } asked
+            ? asked.Split('|') is [var body, .. var chests, var legs] && chests.Length > 0 ? (body, chests, legs)
+                : throw new InvalidOperationException("PROTEUS_OUTFIT_ONTO takes body|chest|legs")
+            : ("RUEXB+", ["Small", "Puffy+Buff"], "Gen A");
+
+    internal static bool Named(BodyOption size, string name) => size.FullLabel.Split('·').Last().Trim() == name;
 
     /// <summary>All round, with how far down a view from below looks from there: a hole in the crease under a breast shows
     /// only from behind each side, and only from a little below.</summary>
@@ -60,13 +70,16 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     [LocalDataFact(RefitCorpus.RueXb, LocalData.UvMaps)]
     public void Every_outfit_onto_RueXB_shows_no_more_faults_than_its_author()
     {
-        string mods = LocalData.Path(LocalData.Mods), target = LocalData.Path(RefitCorpus.RueXb);
-        var chests = SingleRefit.Sizes(target, "_top", "0201");
-        string genA = SingleRefit.Sizes(target, "_dwn", "0201").First(o => o.FullLabel.EndsWith("Gen A")).Rel;
+        string mods = LocalData.Path(LocalData.Mods);
+        var (body, chestNames, legsName) = Onto;
+        string target = Path.Combine(mods, body);
+        var allChests = SingleRefit.Sizes(target, "_top", "0201");
+        BodyOption[] chests = [.. chestNames.Select(chest => allChests.First(o => Named(o, chest)))];
+        string targetLegs = SingleRefit.Sizes(target, "_dwn", "0201").First(o => Named(o, legsName)).Rel;
         var bare = new Dictionary<string, byte[]>
         {
-            ["_top"] = File.ReadAllBytes(Path.Combine(target, chests.First(o => o.FullLabel.EndsWith(" Small")).Rel)),
-            ["_dwn"] = File.ReadAllBytes(Path.Combine(target, genA)),
+            ["_top"] = File.ReadAllBytes(Path.Combine(target, chests[0].Rel)),
+            ["_dwn"] = File.ReadAllBytes(Path.Combine(target, targetLegs)),
         };
         RefitCorpus.Run(new RefitCorpus.Gate<Made, Fitted>
         {
@@ -76,7 +89,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
             ResultFile = "outfits.tsv",
             SizeColumn = "chest",
             MoreColumns = "faults",
-            Sizes = [.. new[] { " Small", " Puffy+Buff" }.Select(chest => chests.First(o => o.FullLabel.EndsWith(chest)))],
+            Sizes = chests,
             Maps = new UVRemapService(NSubstitute.Substitute.For<Dalamud.Plugin.Services.IPluginLog>(), LocalData.Path(LocalData.UvMaps)),
             Author = file =>
             {
@@ -88,10 +101,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
                 return new Made(file, models, half, Drawn(models, file));
             },
             AuthorShown = author => author.Drawn.Sum(state => state.Sum(v => v.Sum(spot => spot.Pixels))),
-            Requests = (file, chest) => [.. Pieces(file).Select(piece => new SingleRefit.Request(piece.File, piece.Slot, "0201",
-                Path.Combine(mods, file.Outfit!.Body), null, null, target, piece.Slot == "_top" ? chest.Rel : genA, null,
-                TargetLegs: piece.Slot == "_top" ? genA : null, OutfitLegs: piece.Slot == "_dwn" ? null : file.Outfit.Legs,
-                SourceHint: file.Hint))],
+            Requests = (file, chest) => Requests(file, mods, target, chest.Rel, targetLegs),
             Fit = (author, models) =>
             {
                 // A piece the refit refused is worn as made.
@@ -124,6 +134,13 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
 
     /// <summary>One fault in one view: its pixels, and the size and place of its largest spot.</summary>
     private readonly record struct Spot(int Pixels, int Largest, Vector3 At);
+
+    /// <summary>The refits that fit an outfit onto one chest size and the legs, as Sorcha asks for them, one per piece.</summary>
+    internal static IReadOnlyList<SingleRefit.Request> Requests(RefitCorpus.Garment file, string mods, string target, string chest, string legs)
+        => [.. Pieces(file).Select(piece => new SingleRefit.Request(piece.File, piece.Slot, "0201",
+            Path.Combine(mods, file.Outfit!.Body), null, null, target, piece.Slot == "_top" ? chest : legs, null,
+            TargetLegs: piece.Slot == "_top" ? legs : null, OutfitLegs: piece.Slot == "_dwn" ? null : file.Outfit.Legs,
+            SourceHint: file.Hint))];
 
     /// <summary>The models of an outfit, the garment's own first.</summary>
     private static IEnumerable<(string Slot, string File)> Pieces(RefitCorpus.Garment file)

@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 37)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 38)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -53,6 +53,7 @@ Version 1.32 brings the bands of such stockings back over the skin.
 Version 1.35 keeps the line of a cup's edge where a bra squeezes the breast.
 Version 1.36 lays a top flat where it holds the shape of a nipple, the old body's or the new one's.
 Version 1.37 no longer crumples fur tufts and other cloth that landed beside the layer they lay behind, moves a skirt whose hips cannot be read onto wider hips instead of leaving it inside them, and says when more skin shows than as made.
+Version 1.38 gives legs that end in bare feet the new body's skin, and drops Eve's pubic hair as the other bodies' is.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -173,6 +174,10 @@ the finished top or legs show over 100 of them more through the cloth than the g
 Only the middle of a patch 3 mm wide or more counts, not a sliver along a trim. The garment is
 looked at from 24 sides round the chest, waist, hips and thighs, and the side that gained most is the one told. A caller
 may look for these words to warn the wearer, and they stay as they are.
+
+From 1.38 a foot that shares a skin mesh with the legs, in a submesh of its own, is parted from it, so the legs take the new
+body's skin and the foot stays the author's. "Isabella"'s old legs were kept whole for it before, and their belly stood
+1 to 4 mm through the top at the navel. A shoe keeps its foot and leg together.
 
 From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s

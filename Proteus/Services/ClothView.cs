@@ -57,9 +57,9 @@ internal static class ClothView
         internal float[]? ClothDepth { get; init; }
         internal int[]? ClothId { get; init; }
 
-        /// <summary>Per part: whether it is body skin, and whether it is cloth. A piercing or the body's own extras are
-        /// neither.</summary>
-        internal bool[] Skin { get; } = [.. Parts.Select(p => SecondSkinWriter.IsBodySkinMaterial(p.Material))];
+        /// <summary>Per part: whether it is body skin, and whether it is cloth. The body's own hair lies on its skin and shows
+        /// where that does; a piercing or another of the body's extras is neither.</summary>
+        internal bool[] Skin { get; } = [.. Parts.Select(p => SecondSkinWriter.IsBodySkinMaterial(p.Material) || BodyRetarget.IsBodyPubeMaterial(p.Material))];
         internal bool[] Cloth { get; } = [.. Parts.Select(FacePoke.IsCloth)];
 
         /// <summary>The centre of the triangle drawn at a pixel that has one.</summary>
