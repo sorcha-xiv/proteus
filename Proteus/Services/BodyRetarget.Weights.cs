@@ -1375,10 +1375,12 @@ internal static partial class BodyRetarget
     }
 
     /// <summary>
-    /// A body mod's extras that are not skin: piercings and pubic hair, in the body's own material family
-    /// (<c>mt_c0201b0001_piercings</c>, <c>_bibopube</c>, <c>_secretgarden</c>, <c>_neolithe_piercings</c>). A garment
-    /// refitted across bodies drops the ones it carried from its old body — they sit on the old body's shape — and
-    /// takes none from the new one unless asked (see <see cref="AdornmentsOf"/>).
+    /// A body mod's extras that are not skin: piercings, pubic hair and Eve's nail polish, in the body's own material family
+    /// (<c>mt_c0201b0001_piercings</c>, <c>_bibopube</c>, <c>_secretgarden</c>, <c>_neolithe_piercings</c>, <c>_eve-pedi</c>,
+    /// <c>_eve-mani</c>). A garment refitted across bodies drops the ones it carried from its old body — they sit on the old
+    /// body's shape, and only that body mod has their materials — and takes none from the new one unless asked (see
+    /// <see cref="AdornmentsOf"/>). Polish left on a foot that stays the author's hides the whole model once its material,
+    /// which the game cannot load, is the first the model names.
     /// </summary>
     internal static bool IsBodyExtraMaterial(string material)
         => !SecondSkinWriter.IsBodySkinMaterial(material) && BodyExtra.IsMatch(material);
@@ -1392,6 +1394,6 @@ internal static partial class BodyRetarget
     internal static bool IsGarmentClothMaterial(string material)
         => !SecondSkinWriter.IsBodySkinMaterial(material) && !BodyModMaterial.IsMatch(material);
 
-    private static readonly Regex BodyExtra = new(@"(^|/)mt_c\d{4}b\d{4}_.*(pierc|" + PubeNames + ")",
+    private static readonly Regex BodyExtra = new(@"(^|/)mt_c\d{4}b\d{4}_.*(pierc|eve-pedi|eve-mani|" + PubeNames + ")",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 }
