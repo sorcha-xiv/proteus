@@ -45,11 +45,11 @@ internal sealed class ClothRelief
     /// bare breast, 17% of the ring at 15 mm wide, stands out of it by its own thickness.</summary>
     private const float RingCover = 0.3f;
 
-    /// <summary>The least relief worth laying flat (0.75 mm), and the least a lump must stand past its author's (1.5 mm).</summary>
-    private const float Floor = 7.5e-4f, LumpFloor = 1.5e-3f;
+    /// <summary>The least relief worth laying flat, and the least a lump must stand past its author's (1.5 mm).</summary>
+    private const float Floor = 1.5e-3f;
 
-    /// <summary>How well the curve must fit its ring (2.5 mm): past it the ring holds a fold or a trim, not the breast.</summary>
-    private const float RingFit = 0.0025f;
+    /// <summary>How well the curve must fit its ring (2 mm): past it the ring holds a fold or a trim, not the breast.</summary>
+    private const float RingFit = 0.002f;
 
     /// <summary>The same for the author's garment (4 mm), which is only compared with: on a smaller breast the ring runs over
     /// more of its edges.</summary>
@@ -61,8 +61,9 @@ internal sealed class ClothRelief
     /// <summary>How far behind the tip cloth or skin still belongs to the front of the breast (80 mm).</summary>
     private const float Behind = 0.08f;
 
-    /// <summary>The blur on the height moved (1.5 mm), which keeps a seam's or a stitch's own relief.</summary>
-    private const float Blur = 0.0015f;
+    /// <summary>The blur on the height moved (3 mm), which keeps a seam's own relief. At half of it the cloth puckers where one
+    /// layer ends over another.</summary>
+    private const float Blur = 0.003f;
 
     /// <summary>How far behind the cloth skin has to stay (0.5 mm), as the press leaves it.</summary>
     private const float Margin = SkinPress.Margin;
@@ -76,14 +77,15 @@ internal sealed class ClothRelief
     /// <summary>How near a spot cloth points are the cloth of that spot (6 mm).</summary>
     private const float Same = 0.006f;
 
-    /// <summary>Corners at one place whose stored normals lie within 60 degrees are shaded as one surface.</summary>
-    private const float Smooth = 0.5f;
+    /// <summary>Cloth on the curve once laid is shaded as the curve, less and less up to 3 mm off it and 60 degrees from it: a
+    /// button and the sides of a strap keep the author's shading.</summary>
+    private const float OnCurve = 0.003f, Along = 0.5f;
 
     private readonly ModelParts made;
     private readonly ModelParts fit;
     private readonly (int Made, int Fit)[] cloth;
     private readonly bool[] skin;
-    private readonly float[] share;
+    private readonly Vector3[] turned;
     private readonly List<Found> laid = [];
     private readonly Action<string>? log;
 
@@ -91,7 +93,7 @@ internal sealed class ClothRelief
     {
         (this.made, this.fit, this.log) = (made, fit, log);
         skin = new bool[fit.Positions.Length / 3];
-        share = new float[skin.Length];
+        turned = new Vector3[skin.Length];
         foreach (int v in fit.Parts.Where(p => p.Island < 0 && IsBodySkinMaterial(p.Material)).SelectMany(p => p.Triangles)) skin[v] = true;
         // The refit keeps every piece of cloth, its order and its triangles, though the new body's skin shifts their numbers.
         cloth = [.. made.Parts.Where(FacePoke.IsCloth).Zip(fit.Parts.Where(FacePoke.IsCloth))
@@ -101,7 +103,18 @@ internal sealed class ClothRelief
 
     /// <summary>A shape found in cloth: where in the view, where on the body, its mean height above the breast's curve, and
     /// the curve.</summary>
-    private readonly record struct Found(float U, float V, Vector3 At, float Height, double[] Curve);
+    private readonly record struct Found(float U, float V, Vector3 At, float Height, double[] Curve)
+    {
+        /// <summary>How high the curve lies at a place in the view.</summary>
+        internal float HeightAt(float u, float v)
+            => (float)(Curve[0] + Curve[1] * (u - U) + Curve[2] * (v - V) + Curve[3] * (u - U) * (u - U)
+                       + Curve[4] * (u - U) * (v - V) + Curve[5] * (v - V) * (v - V));
+
+        /// <summary>The way the curve faces there.</summary>
+        internal Vector3 NormalAt(float u, float v, ClothView.Camera camera)
+            => Vector3.Normalize(camera.ToCamera - camera.Right * (float)(Curve[1] + 2 * Curve[3] * (u - U) + Curve[4] * (v - V))
+                                 - camera.Up * (float)(Curve[2] + Curve[4] * (u - U) + 2 * Curve[5] * (v - V)));
+    }
 
     /// <summary>The model with the nipple shapes in its cloth laid flat, and where they were; null when it holds none, or
     /// cannot be written.</summary>
@@ -122,9 +135,9 @@ internal sealed class ClothRelief
                 relief.Flatten(carried, Slope, CarriedReach, _ => "the old body's nipple");
             relief.Flatten(tip, 0f, SearchReach, found => relief.Whose(found, old));
         }
-        if (relief.share.All(s => s == 0f)) return null;
+        if (relief.laid.Count == 0) return null;
 
-        var delta = new Vec3[relief.share.Length];
+        var delta = new Vec3[relief.turned.Length];
         for (int v = 0; v < delta.Length; v++)
         {
             var d = ClothView.At(relief.fit, v) - ClothView.At(before, v);
@@ -132,7 +145,7 @@ internal sealed class ClothRelief
         }
         try
         {
-            return (MeshVolumeService.Inflate(model, new RetargetEdit(before.MeshSpans, delta, relief.Normals())).Model,
+            return (MeshVolumeService.Inflate(model, new RetargetEdit(before.MeshSpans, delta, [.. relief.turned.Select(n => new Vec3(n.X, n.Y, n.Z))])).Model,
                     [.. relief.laid.Select(l => l.At)]);
         }
         catch (ModelAttributeWriter.ModelEditException ex)
@@ -163,26 +176,18 @@ internal sealed class ClothRelief
             var sheets = new Sheets(fit, middle, pitch);
             if (sheets.Proudest(reach, f => !Held(f) && whose(f) != null) is not { } found) return;
             log?.Invoke($"cloth relief: {found.Height * 1000:0.0} mm over the breast's curve at {found.At * 1000:0}, {whose(found)}");
-            Lay(sheets, found);
+            foreach (var (v, by, curve, share) in Moves(sheets, found))
+            {
+                fit.Positions[v * 3] += by.X;
+                fit.Positions[v * 3 + 1] += by.Y;
+                fit.Positions[v * 3 + 2] += by.Z;
+                Turn(v, curve, share);
+            }
             laid.Add(found);
         }
 
         // Cloth too coarse to follow the curve stands as high after a round as before it.
         bool Held(Found f) => laid.Any(l => Vector3.Distance(l.At, f.At) < Same && f.Height >= l.Height);
-    }
-
-    private void Move(int v, Vector3 by)
-    {
-        fit.Positions[v * 3] += by.X;
-        fit.Positions[v * 3 + 1] += by.Y;
-        fit.Positions[v * 3 + 2] += by.Z;
-    }
-
-    /// <summary>A vertex's place, the same for those a seam splits.</summary>
-    private (int, int, int) Key(int v)
-    {
-        var p = ClothView.At(fit, v) * 1e5f;
-        return ((int)MathF.Round(p.X), (int)MathF.Round(p.Y), (int)MathF.Round(p.Z));
     }
 
     /// <summary>Where the fit has the shape the author drew over an old body's nipple; null when they drew none.</summary>
@@ -202,7 +207,7 @@ internal sealed class ClothRelief
             return "by the old body's nipple";
         if (sheets.Read(0f, 0f, MadeRingFit) is null) return null;
         float authored = sheets.Proudest(CarriedReach, _ => true, MadeRingFit)?.Height ?? 0f;
-        return found.Height - authored > LumpFloor ? "not its author's" : null;
+        return found.Height - authored > Floor ? "not its author's" : null;
     }
 
     /// <summary>Where one model has the cloth the other has at a place: the middle of its points there, or coarse cloth's
@@ -221,10 +226,11 @@ internal sealed class ClothRelief
         return count > 0 ? sum / count : least < float.MaxValue ? nearest : null;
     }
 
-    /// <summary>Moves the cloth round a found spot by what it stands off the curve there, and the skin it would sink
-    /// into.</summary>
-    private void Lay(Sheets sheets, Found found)
+    /// <summary>What laying a found spot flat moves: the cloth round it by what it stands off the curve there, and the skin it
+    /// would sink into; and for cloth the way the curve faces and how far its shading takes that.</summary>
+    private List<(int Vertex, Vector3 By, Vector3 Curve, float Share)> Moves(Sheets sheets, Found found)
     {
+        List<(int, Vector3, Vector3, float)> moves = [];
         var camera = sheets.Camera;
         var off = sheets.Blurred(found);
         foreach (int v in fit.Parts.Where(p => p.Island < 0).SelectMany(p => p.Triangles).Distinct())
@@ -243,49 +249,23 @@ internal sealed class ClothRelief
                 by = Math.Clamp(off[i] * fade - MathF.Max(0f, over - depth - Margin), 0f, MathF.Max(0f, off[i] * fade)) * (1f - away / EdgeReach);
             }
             if (by == 0f) continue;
-            Move(v, camera.ToCamera * -by);
-            share[v] = MathF.Max(share[v], fade);
+            float stands = MathF.Min(1f, MathF.Abs(depth - by - found.HeightAt(u, w)) / OnCurve);
+            moves.Add((v, camera.ToCamera * -by, found.NormalAt(u, w, camera), skin[v] ? 0f : fade * (1f - MeshMath.Smoothstep(stands))));
         }
+        return moves;
     }
 
-    /// <summary>The normals of what was laid flat, read off its faces: the author's still shade the nipple. Zero, which
-    /// leaves the stored one, wherever nothing moved.</summary>
-    private Vec3[] Normals()
+    /// <summary>Shades a point of cloth as the curve it was laid on: the author's normals still draw the nipple. Its own faces
+    /// would draw every pucker of the mesh instead.</summary>
+    private void Turn(int v, Vector3 curve, float share)
     {
-        var faces = new Dictionary<(int, int, int), List<(int Vertex, Vector3 Face)>>();
-        foreach (var part in fit.Parts.Where(p => p.Island < 0))
-            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
-            {
-                if (share[part.Triangles[t]] == 0f && share[part.Triangles[t + 1]] == 0f && share[part.Triangles[t + 2]] == 0f) continue;
-                var face = ClothView.Normal(fit, part, t / 3);
-                for (int k = 0; k < 3; k++)
-                {
-                    var key = Key(part.Triangles[t + k]);
-                    if (!faces.TryGetValue(key, out var list)) faces[key] = list = [];
-                    list.Add((part.Triangles[t + k], face));
-                }
-            }
-        var normals = new Vec3[share.Length];
-        for (int v = 0; v < share.Length; v++)
-        {
-            if (share[v] == 0f || !faces.TryGetValue(Key(v), out var near)) continue;
-            var stored = Stored(v);
-            var sum = Vector3.Zero;
-            foreach (var (other, face) in near)
-                if (other == v || Vector3.Dot(stored, Stored(other)) > Smooth) sum += face;
-            if (stored == Vector3.Zero || sum.LengthSquared() < 1e-20f) continue;
-            var turned = Vector3.Lerp(stored, Vector3.Normalize(sum), share[v]);
-            if (turned.LengthSquared() < 1e-6f) continue;
-            turned = Vector3.Normalize(turned);
-            normals[v] = new Vec3(turned.X, turned.Y, turned.Z);
-        }
-        return normals;
-
-        Vector3 Stored(int v)
-        {
-            var n = new Vector3(fit.Normals[v * 3], fit.Normals[v * 3 + 1], fit.Normals[v * 3 + 2]);
-            return n.LengthSquared() < 1e-12f ? Vector3.Zero : Vector3.Normalize(n);
-        }
+        var stored = turned[v] != Vector3.Zero ? turned[v] : new Vector3(fit.Normals[v * 3], fit.Normals[v * 3 + 1], fit.Normals[v * 3 + 2]);
+        if (stored.LengthSquared() < 1e-12f) return;
+        stored = Vector3.Normalize(stored);
+        float along = Vector3.Dot(stored, curve);
+        share *= MeshMath.Smoothstep(Math.Clamp((MathF.Abs(along) - Along) / (1f - Along) * 2f, 0f, 1f));
+        // The back of a two-sided cloth faces the other way.
+        if (share > 0f) turned[v] = Vector3.Normalize(Vector3.Lerp(stored, along > 0f ? curve : -curve, share));
     }
 
     /// <summary>The front of a breast as heights towards the viewer, measured from its tip: the sheet of cloth furthest out,
@@ -396,11 +376,10 @@ internal sealed class ClothRelief
             }
             if (covered < asked * RingCover || ring.Count < asked * 0.9f || MeshMath.FitQuadric(ring) is not { } curve) return null;
             if (Math.Sqrt(curve[1] * curve[1] + curve[2] * curve[2]) > Steepest) return null;
-            double error = Math.Sqrt(ring.Average(p => Math.Pow(p.H - Height(curve, (float)p.U, (float)p.V), 2)));
-            if (error > ringFit) return null;
-
             var at = Camera.Centre + Camera.Right * u + Camera.Up * v + Camera.ToCamera * inner[cy * Size + cx];
             var found = new Found(u, v, at, 0f, curve);
+            if (Math.Sqrt(ring.Average(p => Math.Pow(p.H - found.HeightAt(u + (float)p.U, v + (float)p.V), 2))) > ringFit) return null;
+
             float sum = 0f;
             int pixels = 0;
             for (int y = cy - spot; y <= cy + spot; y++)
@@ -417,7 +396,7 @@ internal sealed class ClothRelief
         private float Off(Found found, int x, int y)
         {
             int i = y * Size + x;
-            float curve = Height(found.Curve, x * Pixel - Half - found.U, Half - y * Pixel - found.V);
+            float curve = found.HeightAt(x * Pixel - Half, Half - y * Pixel);
             float near = inner[i] - curve, far = outer[i] - curve;
             return near * far <= 0f ? 0f : MathF.Abs(near) < MathF.Abs(far) ? near : far;
         }
@@ -449,8 +428,5 @@ internal sealed class ClothRelief
                     if (i + k * stride is var j && j >= 0 && j < from.Length) to[i] += from[j] * weights[k + reach];
             return to;
         }
-
-        private static float Height(double[] q, float u, float v)
-            => (float)(q[0] + q[1] * u + q[2] * v + q[3] * u * u + q[4] * u * v + q[5] * v * v);
     }
 }
