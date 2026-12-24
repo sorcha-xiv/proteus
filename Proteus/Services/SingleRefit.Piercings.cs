@@ -26,9 +26,9 @@ internal static partial class SingleRefit
     /// <summary>How near two points are drawn as one piece (1.5 mm): a bar and the balls screwed onto it.</summary>
     internal const float PiercingGap = 0.0015f;
 
-    /// <summary>The largest a piece may be to move whole (80 mm): past it the body's shape changes under its length, and one
-    /// turn cannot follow it.</summary>
-    internal const float PiercingLargest = 0.08f;
+    /// <summary>The largest a piece may be to move whole (110 mm; a bar with a cross hanging from RueXB+'s innie nipple is 99):
+    /// past it the body's shape changes under its length, and one turn cannot follow it.</summary>
+    internal const float PiercingLargest = 0.11f;
 
     /// <summary>How far off the skin a point still tells sizes apart (20 mm); further, every size reads alike.</summary>
     private const float PiercingReadReach = 0.02f;
@@ -41,9 +41,9 @@ internal static partial class SingleRefit
 
     private const int PiercingSkinPoints = 12;
 
-    /// <summary>How far apart the two ends of one bar may be (30 mm), and how deep each goes into the skin at least (3 mm):
+    /// <summary>How far apart the two ends of one bar may be (40 mm; 32 on RueXB+'s innie nipple), and how deep each goes into the skin at least (3 mm):
     /// a dermal's foot goes 1 mm.</summary>
-    private const float PiercingBar = 0.03f;
+    private const float PiercingBar = 0.04f;
 
     private const float PiercingBarDepth = 0.003f;
 
