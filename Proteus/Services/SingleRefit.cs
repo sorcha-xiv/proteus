@@ -182,6 +182,8 @@ internal static partial class SingleRefit
         }
         var outfit = pairs.Count > 1 && request.TargetLegs is { } legsBeneath ? LegsBeneath(request, legsBeneath, uvRemap, cancel, kept) : null;
         if (outfit != null) times.Lap("outfit legs");
+        if (BodyRetarget.SkinApart(garment, garmentBytes, pairs, slot, log) is { } apart)
+            (garment, garmentBytes) = (apart.Parts, apart.Model);
 
         string description = $"Refitted from {from.FullLabel} ({how}) onto {to.FullLabel}.{hips}";
         // The sizes above are read off the whole garment: one version alone may draw a chest squeezed out of its size. The
