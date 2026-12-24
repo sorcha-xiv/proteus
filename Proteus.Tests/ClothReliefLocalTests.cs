@@ -62,7 +62,7 @@ public class ClothReliefLocalTests(ITestOutputHelper output)
     private const string Suit = "Bnuuy Suit/Bnuuy Suit/top.mdl";
 
     /// <summary>The spots of one breast that stand out of it, proudest first.</summary>
-    private static List<(Vector3 At, float Mean, float Most, float Ring)> Spots(ModelParts model, int side)
+    internal static List<(Vector3 At, float Mean, float Most, float Ring)> Spots(ModelParts model, int side)
     {
         // Each breast points a little to its own side; its front lies about 200 mm before the body's middle.
         var view = ClothView.Draw(model, new ClothView.Camera(new Vector3(side * 0.1f, 1.2f, 0.2f), Half, side * 20f));

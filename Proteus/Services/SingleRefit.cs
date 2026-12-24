@@ -261,17 +261,7 @@ internal static partial class SingleRefit
                 }
             }
         }
-        // Where the cloth was laid flat, coarse skin can come through that the bulge hid: the last press looks there too.
-        List<System.Numerics.Vector3> laid = [];
-        byte[] Laid(byte[] model, IReadOnlyList<System.Numerics.Vector3>? tips)
-        {
-            if (slot != "_top" || !acrossBodies || male || BodyRetarget.Tuned.NoClothRelief) return model;
-            tips ??= ClothView.Tips(pair.Target);
-            if (ClothRelief.Flatten(model, garment, ClothView.Tips(pair.Correspondence.Source), tips, variants?.Bare, log) is not { } flat) return model;
-            laid.AddRange([.. tips, .. flat.Spots]);
-            return flat.Model;
-        }
-        var delivered = Delivered(planned, garment, description + nipples, log, Laid, variants) with { PlanIndex = keptPlan };
+        var delivered = Delivered(planned, garment, description + nipples, log, variants) with { PlanIndex = keptPlan };
         times.Lap("press");
 
         if (slot == "_top" && acrossBodies && variants == null && !BodyRetarget.Tuned.NoSkinPress
@@ -284,18 +274,34 @@ internal static partial class SingleRefit
             {
                 cancel.ThrowIfCancellationRequested();
                 pairs[0] = projected with { SpanReach = reach };
-                var corrected = Delivered(PlanAt(BodyRetarget.RefitIpcNippleMargin), garment, description, log, Laid);
+                var plan = PlanAt(BodyRetarget.RefitIpcNippleMargin);
+                var corrected = Delivered(plan, garment, description, log);
                 lastPlan++;
                 if (!ClearsClipping(corrected, excess.Model, excess.Limit)) continue;
                 delivered = corrected with { PlanIndex = lastPlan };
+                (planned, nipples) = (plan, string.Empty);
                 break;
             }
             times.Lap("coverage");
         }
 
+        // On the plan the checks above kept, whose choice it must not sway, and pressed again: the skin has to clear the cloth
+        // as it will be worn.
+        var tips = planned.Report.NippleTips;
+        if (slot == "_top" && acrossBodies && !male && delivered.Model != null && !BodyRetarget.Tuned.NoClothRelief
+            && (tips ?? ClothView.Tips(pair.Target)) is var breasts
+            && ClothRelief.Flatten(planned.Model, garment, ClothView.Tips(pair.Correspondence.Source), breasts, variants?.Bare, log) is { } flat)
+        {
+            cancel.ThrowIfCancellationRequested();
+            delivered = Delivered(planned with { Model = flat.Model }, garment, description + nipples, log, variants) with { PlanIndex = delivered.PlanIndex };
+            // Coarse skin can come through there that the bulge hid: the last press looks there too.
+            tips = [.. breasts, .. flat.Spots];
+            times.Lap("relief");
+        }
+
         // Last, on whichever plan is kept: pressed before, it would hide from the correction above what to correct.
         if (acrossBodies && variants == null && !BodyRetarget.Tuned.NoSkinPress && !BodyRetarget.Tuned.NoPressSeen
-            && delivered.Model is { } model && SkinPress.PressSeen(model, [.. planned.Report.NippleTips ?? [], .. laid], log) is { } seen)
+            && delivered.Model is { } model && tips != null && SkinPress.PressSeen(model, tips, log) is { } seen)
         {
             delivered = delivered with { Model = seen };
             times.Lap("seen");
@@ -303,12 +309,10 @@ internal static partial class SingleRefit
         return delivered with { Plans = lastPlan + 1 };
     }
 
-    /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its cloth laid flat over
-    /// the nipples by <paramref name="laid"/>, given their tips where the refit located them, and its skin pressed under any
-    /// cloth it still comes through (<see cref="SkinPress"/>), or that <paramref name="authored"/> had over it, and
+    /// <summary>A planned refit handed over: refused when it brings in the new body's underwear, else its skin pressed
+    /// under any cloth it still comes through (<see cref="SkinPress"/>), or that <paramref name="authored"/> had over it, and
     /// <paramref name="refitted"/> said with how far.</summary>
     private static Outcome Delivered(BodyRetarget.Planned planned, ModelParts authored, string refitted, Action<string>? log,
-                                     Func<byte[], IReadOnlyList<System.Numerics.Vector3>?, byte[]>? laid = null,
                                      BodyRetarget.SkinVariants? variants = null)
     {
         // A model that draws the new body's underwear needs that material published beside it by a mod; a lone model
@@ -317,8 +321,7 @@ internal static partial class SingleRefit
             return new Outcome(null, "This refit brings in the new body's underwear, whose material has to be saved into " +
                                      "the mod beside the model; refit it in the Studio.");
 
-        // Before the presses, which then clear the skin off the cloth as it will be worn.
-        var model = laid?.Invoke(planned.Model, planned.Report.NippleTips) ?? planned.Model;
+        var model = planned.Model;
         string pressed = string.Empty;
         if (!BodyRetarget.Tuned.NoSkinPress && SkinPress.Press(model, log, planned.Report.NippleTips, variants) is { } press)
         {
