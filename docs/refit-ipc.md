@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 36)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 37)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -52,6 +52,7 @@ Version 1.31 fits a garment whose options draw one of two whole versions of it, 
 Version 1.32 brings the bands of such stockings back over the skin.
 Version 1.35 keeps the line of a cup's edge where a bra squeezes the breast.
 Version 1.36 lays a top flat where it holds the shape of a nipple, the old body's or the new one's.
+Version 1.37 no longer crumples fur tufts and other cloth that landed beside the layer they lay behind, moves a skirt whose hips cannot be read onto wider hips instead of leaving it inside them, and says when more skin shows than as made.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -117,7 +118,8 @@ It follows the headless CLI's single-size path (`Proteus.Refit` with `--legs-to`
 the hips, so a top refitted onto a body with wider hips needs `targetLegs`; without it they stay inside the new hips.
 When the hips cannot be read, the top is refitted with the chest alone and the message says so; a hem that cannot tell
 sizes apart which score within 0.25 mm of each other (shapes of one size, such as Rue+'s Watermelon Crushers A, B and C)
-takes the closest, which moves it alike. Where the new body's
+takes the closest, which moves it alike. From 1.37 a hem no size can be read from, and that would sink into the new hips as it
+is, takes the size it clears best: "Buttoned Mini Dress", made for YAB, was left inside RueXB+'s hips all round. Where the new body's
 covered nipples stand prouder than the old body's, they are smoothed 2 mm past that difference, which the CLI and the
 Studio do not do: coarse cloth over the tip is otherwise left with the nipple through it. When skin still shows more
 than 0.5 mm through the cloth within 30 mm of a smoothed tip, the refit runs once more with the nipples flattened by
@@ -162,6 +164,15 @@ spot: over the new nipple, where the refit carried the one its author drew over 
 stands 1.5 mm or more past what the author had there. All the cloth at a spot moves alike, so layers keep their order; the
 skin behind goes back only as far as it has to, and what moved is shaded as that curve. What only the outer cloth
 has, as a bow or a button, stays, and so does a loose jacket, a bare breast and one crossed by a strap.
+
+From 1.37 a point that lay behind another layer, either of them a piece no larger than 80 mm, is brought back behind it only
+when it landed within 5 mm of its place along that layer. The tufts of "Frostfang"'s fur land farther off onto a larger breast, and pulled back one by one they crumpled.
+
+From 1.37 the message of a done job also says `More skin shows through than as made`, with the pixels (about 1 mm² each), when
+the finished top or legs show over 100 of them more through the cloth than the garment did on the body it was made on.
+Only the middle of a patch 3 mm wide or more counts, not a sliver along a trim. The garment is
+looked at from 24 sides round the chest, waist, hips and thighs, and the side that gained most is the one told. A caller
+may look for these words to warn the wearer, and they stay as they are.
 
 From 1.28 legs' cloth its author laid within 2 mm of the skin, 40 mm or more below the crotch, is left where it lands and
 the skin is pressed under it, as a top's fine cloth is from 1.22. Lifted clear face by face instead, "Dragon Princess"'s

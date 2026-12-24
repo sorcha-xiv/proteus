@@ -21,6 +21,16 @@ internal static partial class BodyRetarget
     /// less where the author left less.</summary>
     internal const float LayerOrderGap = 5e-4f;
 
+    /// <summary>How far along its cover a point may have slid from the spot that covered it and still be kept behind it, when
+    /// either lies on a small piece (5 mm; see <see cref="SmallPieces"/>). Further, the two have parted, and the face's plane
+    /// says nothing about the point: the fur tufts of "Frostfang Shirtless Edit" were pulled at each other's planes into a
+    /// crumple. A lining that slid as far under its shell still lies behind it, and goes back.</summary>
+    internal const float LayerOrderAside = 5e-3f;
+
+    /// <summary>The largest a piece may be, corner to corner of its authored bounds, to part from its cover that way (80 mm):
+    /// a tuft of fur, never a lining.</summary>
+    private const float LayerOrderSmall = 0.08f;
+
     /// <summary>Rounds of smoothing <see cref="KeepLayerOrder"/> gives the pull, so it fades out rather than stepping.</summary>
     private const int LayerOrderSmoothRounds = 3;
 
@@ -236,9 +246,13 @@ internal static partial class BodyRetarget
         // Paired over the garment's cloth, as CoveredPoints pairs them to take an inner wall for a cover.
         var walls = Tuned.NoWallCover ? null : WallPartners(sets, layered);
         if (Tuned.NoRootedCoverMargin) rootedCover = null;
+        var small = new bool[sets.NodeCount];
+        var smallVertices = SmallPieces(sets, LayerOrderSmall);
+        for (int v = 0; v < smallVertices.Length; v++)
+            if (smallVertices[v]) small[sets.NodeOf[v]] = true;
         for (int round = 0; round < LayerOrderRounds; round++)
         {
-            int now = KeepLayerOrderOnce(sets, covered, nodeDelta, movable, drawn, liftOnly, walls,
+            int now = KeepLayerOrderOnce(sets, covered, nodeDelta, movable, small, drawn, liftOnly, walls,
                                          floor && !Tuned.NoLayerFloor, rootedCover);
             if (now == 0) break;
             moved += now;
@@ -258,7 +272,7 @@ internal static partial class BodyRetarget
     private const int LayerOrderRounds = 3;
 
     private static int KeepLayerOrderOnce(Sets sets, IReadOnlyList<Covered> covered, Vec3[] nodeDelta, bool[] movable,
-                                          TargetBody? drawn, bool liftOnly = false, int[]? walls = null,
+                                          bool[] small, TargetBody? drawn, bool liftOnly = false, int[]? walls = null,
                                           bool floor = false, bool[]? rootedCover = null)
     {
         Vector3 Now(int n) => ToVector(sets.NodeAt[n]) + ToVector(nodeDelta[n]);
@@ -285,6 +299,7 @@ internal static partial class BodyRetarget
             var at = a * (1f - c.U - c.V) + b * c.U + cc * c.V;
             float short_ = MathF.Min(c.Gap, LayerOrderGap) - Vector3.Dot(at - p, normal);
             if (short_ <= 0f || short_ <= need[c.Node]) continue;
+            if ((small[c.Node] || small[c.A]) && (at - p - normal * Vector3.Dot(at - p, normal)).Length() > LayerOrderAside) continue;
             need[c.Node] = short_;
             dir[c.Node] = -normal;
             against[c.Node] = i;
