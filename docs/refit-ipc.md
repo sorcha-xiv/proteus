@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 39)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 40)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -55,6 +55,7 @@ Version 1.36 lays a top flat where it holds the shape of a nipple, the old body'
 Version 1.37 no longer crumples fur tufts and other cloth that landed beside the layer they lay behind, moves a skirt whose hips cannot be read onto wider hips instead of leaving it inside them, and says when more skin shows than as made.
 Version 1.38 gives legs that end in bare feet the new body's skin, and drops Eve's pubic hair as the other bodies' is.
 Version 1.39 drops Eve's nail polish too: 1.38 could name its material first, and on another body such legs were not drawn at all.
+Version 1.40 refits piercings that come with no outfit, such as a pack of nipple piercings and hip dermals on a ring, each carried whole.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -111,7 +112,9 @@ The request is a JSON object; property names are case-insensitive.
   glove that brings it is refused.
 
 An accessory (1.16, `slot` one of `_nek`, `_ear`, `_wrs`, `_rir`, `_ril`) names `targetSize` as a `_top` size, and
-`targetLegs` as a `_dwn` size when it brings `outfitLegs`. It needs `outfitTop` or `outfitLegs`, and no `sourceSize`.
+`targetLegs` as a `_dwn` size when it brings `outfitLegs`, and no `sourceSize`. With `outfitTop` or `outfitLegs` it is a
+piece of that outfit; with neither (1.40, refused before) it is read as piercings, `targetLegs` then being the size those
+on the hips move onto.
 
 ## What the refit does
 
@@ -245,6 +248,16 @@ Proteus's automatic refit moves an accessory garment (cloth cleared of the new b
 does not lie on the skin is refused and keeps its shape, such as real jewellery. The exception, since 1.26, is a garment
 on the bracelet slot, such as sleeves or arm warmers: covering at least 2.9% of the source body off the forearm and hand,
 on one part only, with its cloth clear of that body, it is refitted by that part as made and not laid on the skin.
+
+An accessory with no outfit (1.40) is refitted when it holds piercings: pieces up to 80 mm across that touch the body's skin
+off the forearm and hand, apart from each other by about 1.5 mm or more. Each is carried whole and never bent: turned and
+moved with the skin it goes through, by texture coordinate, and given one set of that skin's weights. A bar or ring is
+sized evenly to that skin, between half and twice its size, since authors cut them for one nipple shape: Rue+ draws its own
+barbell half as large as "Pierce Me Pretty"'s for RueXB+. It is then moved in or out by up to 6 mm, and made up to 30% smaller,
+until what was inside the skin is inside again. The two ends of a bar whose hidden middle is left out move as one. The size it
+was made on is the one whose skin the pieces lie closest to, and of those within 2 mm of it the one the model's folders
+name (`exqb nipples`). Pieces the same attributes draw stay as made when one of them is larger, such as a chain, or touches
+no skin. When none is left, as with a real ring, earring, bracelet or necklace, the request is refused.
 
 It does not yet bring
 along the hands, a legs garment's chest, or the racial bake, so the garment and the target body must be for the same

@@ -166,9 +166,10 @@ public sealed class RefitIpcProvider : IDisposable
     /// (<see cref="BodyRetarget.SqueezedSkin"/>), so a cup's edge keeps its line, and evens that edge out.
     /// Version 1.36 lays a top flat where it holds a nipple's shape, the old body's or the new one's
     /// (<see cref="ClothRelief"/>).
+    /// Version 1.40 refits piercings that come with no outfit, each carried whole (<c>SingleRefit.Piercings.cs</c>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 39);
+    private static (int, int) ApiVersion() => (1, 40);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
