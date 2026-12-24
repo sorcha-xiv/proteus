@@ -26,7 +26,7 @@ internal static partial class BodyRetarget
     internal const float BulgeGarmentGenitalReach = 0.002f;
 
     private static readonly Regex BodyModMaterial = new(@"(^|/)mt_c\d{4}b\d{4}_", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex NotGenital = new("pube|pierc|nail", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex NotGenital = new(PubeNames + "|pierc|nail", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>One planning run, its log and warn lines into <c>sink</c> (warn = true), its trace kept when <c>traced</c>.</summary>
     internal delegate Planned PlanRun(ModelParts garment, byte[] bytes, IReadOnlyList<SlotPair> pairs, Action<bool, string> sink, bool traced);
