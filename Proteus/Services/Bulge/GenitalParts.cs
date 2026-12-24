@@ -43,7 +43,7 @@ internal static class GenitalParts
         => bone.Contains("funyachin", StringComparison.Ordinal) || bone.Contains("kintama", StringComparison.Ordinal)
         || bone.Contains("ochinko", StringComparison.Ordinal) || bone.Contains("kougan", StringComparison.Ordinal);
 
-    private static readonly Regex Pube = new("pube", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Pube = new(BodyRetarget.PubeNames, RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Piercing = new("pierc", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Nails = new("nail", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 

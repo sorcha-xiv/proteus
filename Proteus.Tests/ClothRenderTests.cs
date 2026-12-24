@@ -85,7 +85,9 @@ public class ClothRenderTests
             return rgb[pixel..(pixel + 3)];
         }
         Assert.Equal(new byte[] { 70, 105, 215 }, Centre(-0.002f));
-        Assert.Equal(new byte[] { 215, 160, 70 }, Centre(-0.002f, "/mt_c0201b0001_bibopube.mtrl"));
+        Assert.Equal(new byte[] { 215, 160, 70 }, Centre(-0.002f, "/mt_c0201b0001_piercing.mtrl"));
+        // The body's own hair lies on its skin and counts as it.
+        Assert.Equal(new byte[] { 190, 195, 200 }, Centre(-0.002f, "/mt_c0201b0001_bibopube.mtrl"));
         Assert.Equal(new byte[] { 190, 195, 200 }, Centre(0.02f));
         var shallow = Centre(0.002f);
         var deep = Centre(0.008f);
