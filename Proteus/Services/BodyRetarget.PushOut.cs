@@ -870,7 +870,11 @@ internal static partial class BodyRetarget
     /// <see cref="RootedPieceSize"/>: a strand rooted in the body (see <see cref="FaceCheck.Rooted"/>). A garment tucked
     /// into the skin at its waist is far larger, and a bow laid on the cloth has no root.
     /// </summary>
-    private static bool[] RootedVertices(Sets sets, bool[] buried)
+    private static bool[] RootedVertices(Sets sets, bool[] buried) => SmallPieces(sets, RootedPieceSize, buried);
+
+    /// <summary>Per vertex: on a piece of the mesh no larger than <paramref name="size"/>, as
+    /// <see cref="RootedVertices"/> tells pieces; with <paramref name="buried"/>, only one that has such a node.</summary>
+    private static bool[] SmallPieces(Sets sets, float size, bool[]? buried = null)
     {
         int count = sets.NodeOf.Length;
         var piece = new int[count];
@@ -898,13 +902,13 @@ internal static partial class BodyRetarget
             var at = ToVector(sets.NodeAt[n]);
             lo[p] = lo.TryGetValue(p, out var l) ? Vector3.Min(l, at) : at;
             hi[p] = hi.TryGetValue(p, out var h) ? Vector3.Max(h, at) : at;
-            if (buried[n]) withRoot.Add(p);
+            if (buried == null || buried[n]) withRoot.Add(p);
         }
         var rooted = new bool[count];
         for (int v = 0; v < count; v++)
         {
             int p = Find(v);
-            rooted[v] = withRoot.Contains(p) && Vector3.Distance(lo[p], hi[p]) <= RootedPieceSize;
+            rooted[v] = withRoot.Contains(p) && Vector3.Distance(lo[p], hi[p]) <= size;
         }
         return rooted;
     }

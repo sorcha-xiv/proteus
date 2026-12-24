@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 namespace Proteus.Tests;
 
 /// <summary>
-/// Every outfit installed under <c>PROTEUS_MODS</c> that was made on Eve, Gen3 or Tre (<see cref="ModOutfits"/>), its top,
+/// Every outfit installed under <c>PROTEUS_MODS</c> that was made on Eve, Gen3, Tre, Bibo+ or YAB (<see cref="ModOutfits"/>), its top,
 /// legs and shoes refitted together onto RueXB+ Small and Puffy+Buff, Gen A, as Sorcha asks for them, and read as the game
 /// draws them, faces from their front only, from chest to thigh all round and from below. Each view counts three
 /// <see cref="Faults"/>, and a fit fails when one view shows more of one than the author's outfit does in the same view,

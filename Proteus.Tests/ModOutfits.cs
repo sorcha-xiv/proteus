@@ -31,7 +31,8 @@ internal static class ModOutfits
         ("Tre", "Tre", Word(@"\btre\b")),
         ("Rue+", "Rue+", Word(@"\brue\b")),
         ("RueXB+", null, Word(@"\brue ?xb")),
-        ("Bibo+", null, Word(@"\bbibo")), ("YAB", null, Word(@"\byab\b|\byet another body")), ("Lavabod", null, Word(@"\blavabod")),
+        ("Bibo+", "[HS] Bibo+ (Bibo+ Base Install)", Word(@"\bbibo")),
+        ("YAB", "The Basics _ Rue+ & YAB+", Word(@"\byab\b|\byet another body")), ("Lavabod", null, Word(@"\blavabod")),
         ("LaRue", null, Word(@"\blarue\b")), ("Neolithe", null, Word(@"\bneolithe")), ("TBSE", null, Word(@"\btbse|\bthe body se\b")),
     ];
 
