@@ -24,8 +24,10 @@ public partial class BodyRetargetTests
     /// <param name="coarse">The skin is two triangles, 120 mm across, instead.</param>
     /// <param name="switched">The cloth is a part the wearer's settings may hide.</param>
     /// <param name="facing">The way the skin's vertices say it faces; +Z, the way it does, by default.</param>
+    /// <param name="back">The garment closes round the body: its far side stands 100 mm behind, facing away.</param>
     private static byte[] BraOverFlatSkin(bool hole = false, int clothFrom = 2, int clothTo = Rows - 1, float clothZ = 0.01f,
-                                          bool coarse = false, bool switched = false, Vector3? facing = null)
+                                          bool coarse = false, bool switched = false, Vector3? facing = null,
+                                          bool back = false)
     {
         int[] cols = coarse ? [0, 8] : [0, 2, 4, 6, 8];
         int[] rows = coarse ? [4, 13] : [4, 7, 10, 13];
@@ -52,7 +54,14 @@ public partial class BodyRetargetTests
                 int a = r * Columns + c, b = a + 1, d = a + Columns, e = d + 1;
                 ctris.AddRange([a, b, e, a, e, d]);
             }
-        var cloth = new SyntheticModel.SurfaceMesh(Cloth, [.. cpos], [.. cpos.Select(_ => Vector3.UnitZ)],
+        int front = cpos.Count;
+        if (back)
+        {
+            foreach (float y in new[] { 0.8f, 1.4f })
+                foreach (float x in new[] { -0.3f, 0.3f }) cpos.Add(new Vector3(x, y, -0.1f));
+            ctris.AddRange([front, front + 3, front + 1, front, front + 2, front + 3]);
+        }
+        var cloth = new SyntheticModel.SurfaceMesh(Cloth, [.. cpos], [.. cpos.Select((_, i) => i < front ? Vector3.UnitZ : -Vector3.UnitZ)],
                                                    [.. cpos.Select(_ => Vector2.Zero)],
                                                    [.. cpos.Select(_ => ((string, float)[]?)[("j_sebo_c", 1f)])],
                                                    [(switched ? 1u : 0u, [.. ctris])]);
