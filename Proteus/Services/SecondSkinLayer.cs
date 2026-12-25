@@ -142,11 +142,14 @@ public sealed class SecondSkinLayer
 /// garment's options still hide and show them. The copies share the mesh's vertices. Null or empty emits as before.
 /// Not with <paramref name="OwnAttributes"/>.
 /// </param>
+/// <param name="DrawAlso">Per mesh, triangles drawn though <paramref name="DrawOnly"/> leaves them out, by their corners as
+/// the file lists them. Belongs to the model, as that does.</param>
 public sealed record ContentGeometry(
     byte[] Model, Func<string, bool> KeepMaterial, bool MirrorUv1 = false,
     IReadOnlySet<string>? HiddenAttributes = null, bool OwnAttributes = false, bool DropVariantAttributes = false,
     Dictionary<int, HashSet<ushort>>? DrawOnly = null, IReadOnlySet<string>? DropAttributes = null,
-    IReadOnlyList<SubmeshSwitch>? Switches = null);
+    IReadOnlyList<SubmeshSwitch>? Switches = null,
+    Dictionary<int, HashSet<(ushort A, ushort B, ushort C)>>? DrawAlso = null);
 
 /// <summary>
 /// One submesh's triangles to emit once per tag set (see <see cref="ContentGeometry.Switches"/>).

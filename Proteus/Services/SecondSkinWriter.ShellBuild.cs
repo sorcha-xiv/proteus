@@ -607,6 +607,7 @@ public static partial class SecondSkinWriter
                 // Deliberately NOT `gs.Keep = g.KeepMaterial`: two geometries may share one model, and the emit loop
                 // filters with the geometry's own predicate. A cut, on the other hand, is a fact about the model.
                 gs.DrawOnly = g.DrawOnly;
+                gs.DrawAlso = g.DrawAlso;
                 geomByModel[g.Model] = gs;
                 geomSrcs.Add(gs);
             }

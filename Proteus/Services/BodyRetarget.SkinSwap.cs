@@ -289,7 +289,23 @@ internal static partial class BodyRetarget
                 oldPubes.Add((mesh.Key, mesh.First().Material, mesh.Sum(p => p.Triangles.Length / 3)));
             }
 
-        if (dropped.Count == 0 && weights == null)
+        if (Tuned.NoBodyEnds || made?.Positions.Length != model.Positions.Length) made = null;
+        // What the cut leaves out where a viewer looks right at it (see SeenGaps). A garment that draws no skin of its own
+        // slot, or skin of its author's own shape that stays, has no cut to carry: it gets no more of the body than that.
+        var gapsOf = new Dictionary<int, Dictionary<int, HashSet<(ushort, ushort, ushort)>>>();
+        int Gaps(int s, byte[] body, Dictionary<int, HashSet<ushort>>? cut)
+        {
+            if (!drawUncut || made == null || cut == null || Tuned.NoSeenGaps) return 0;
+            var gaps = SeenGaps(model, p => !dropped.Contains(p.Mesh), made, swappable[s], body, cut);
+            if (gaps.Count > 0) gapsOf[s] = gaps;
+            return gaps.Values.Sum(t => t.Count);
+        }
+        bool gapsAlone = swapSkin && !claimedBy.Contains(0) && pairs[0] is { Swaps: true, Smallclothes: null }
+            && SecondSkinWriter.Parse(garment).MatNames.Count < SecondSkinWriter.MaxMaterials
+            && Gaps(0, swappable[0].TargetModel!, NoSkinOf(swappable[0].Target)) > 0;
+        if (gapsAlone) claimedBy.Add(0);
+
+        if (dropped.Count == 0 && weights == null && !gapsAlone)
         {
             // Nothing to rebuild, but the caller still says WHY nothing was swapped: a mesh only partly on the body is
             // kept, and the user is told so rather than left wondering.
@@ -311,7 +327,6 @@ internal static partial class BodyRetarget
         var cloth = new ClothCrossings(model);
         // Skin is bare only where no cloth lies near under any of the wearer's settings.
         var allCloth = drawUncut ? new ClothCrossings(model, countVariants: true) : null;
-        if (Tuned.NoBodyEnds || made?.Positions.Length != model.Positions.Length) made = null;
         var cuts = new Dictionary<int, Dictionary<int, HashSet<ushort>>?>();
         // The author's own cut, where the tuck added to it: what the new body's nails and piercings are judged on.
         var authorCuts = new Dictionary<int, Dictionary<int, HashSet<ushort>>?>();
@@ -326,6 +341,13 @@ internal static partial class BodyRetarget
             Dictionary<int, HashSet<ushort>>? authorCut = null;
             bool tuckUnread = false;
             bool cutThis = cutHidden || alwaysCut.Contains(s);
+            if (gapsAlone && s == 0)
+            {
+                cuts[s] = authorCuts[s] = NoSkinOf(swappable[s].Target);
+                bodyOf[s] = swappable[s].TargetModel!;
+                keptTris += addedBy[s] = gapsOf[s].Values.Sum(t => t.Count);
+                continue;
+            }
             bool tuck = cutThis && tuckSlot != null && swappable[s].Slot == tuckSlot && !Tuned.NoTuck;
             // Cut only because the garment reaches onto it, the hidden-skin cut off: no author's cut is being carried
             // here, so skin the cut leaves out in the open inside the author's skin is drawn (see GrowSpannedOpenSkin).
@@ -342,6 +364,9 @@ internal static partial class BodyRetarget
                                                                       allCloth: allCloth);
             authorCuts[s] = authorCut ?? cuts[s];
             bodyOf[s] = pulled ?? swappable[s].TargetModel!;
+            int gaps = Gaps(s, bodyOf[s], cuts[s]);
+            these += gaps;
+            gone -= gaps;
             addedBy[s] = cuts[s] == null ? SkinTriangles(swappable[s].Target) : these;
             keptTris += cuts[s] == null ? SkinTriangles(swappable[s].Target) : these;
             cutTris += gone;
@@ -453,7 +478,7 @@ internal static partial class BodyRetarget
         // One layer per slot whose skin came out: its body's skin meshes, under the right skin material.
         var layers = claimedBy.OrderBy(s => s).Select(s => new SecondSkinLayer
         {
-            MaterialName = SkinMaterialFor(skinMaterial!, swappable[s].TargetModel!),
+            MaterialName = SkinMaterialFor(skinMaterial ?? skinMeshes.FirstOrDefault()?.First().Material ?? "", swappable[s].TargetModel!),
             // Tagged as the body tags it — atr_ude, atr_hij, atr_nek are how long gloves or a high collar hide the
             // skin under them, and the garment's own skin carried the same tags — except for variant tags, which would
             // be judged against the garment's IMC mask (a Neolithe body carries eight, atr_tv_a..h). Dropping the tag
@@ -465,7 +490,8 @@ internal static partial class BodyRetarget
                                             HiddenAttributes: swappable[s].TargetHidden,
                                             DropVariantAttributes: true, DrawOnly: cuts[s],
                                             DropAttributes: SkinTagsDropped(swappable[s], swappedSkinTags),
-                                            Switches: SwitchesFor(s, SecondSkinWriter.IsBodySkinMaterial))],
+                                            Switches: SwitchesFor(s, SecondSkinWriter.IsBodySkinMaterial),
+                                            DrawAlso: gapsOf.GetValueOrDefault(s))],
         }).ToList();
         // The new body's smallclothes, where it draws them in place of skin: each a layer of its own, under the garment's
         // own name for the copy of its material the save publishes (see ReadySmallclothes), cut as its skin is.

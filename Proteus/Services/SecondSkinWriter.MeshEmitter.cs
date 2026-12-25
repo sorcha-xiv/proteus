@@ -351,6 +351,7 @@ public static partial class SecondSkinWriter
                 // The only vertices this mesh may draw, when something cut it down — see Source.DrawOnly.
                 HashSet<ushort>? drawOnly = null;
                 src.DrawOnly?.TryGetValue(m, out drawOnly);
+                var drawAlso = src.DrawAlso?.GetValueOrDefault(m);
                 void SkipSubmesh(uint sc)
                 {
                     // The triangle loop below runs floor(sc/3) times, the same count CapTriangles walked.
@@ -429,7 +430,8 @@ public static partial class SecondSkinWriter
                         // Outside what this source was cut down to. ANY corner inside keeps it, so the kept region
                         // ends one triangle past the cut and meets whatever drew the rest. RAW indices, as above.
                         if (drawOnly != null
-                            && !drawOnly.Contains(rawA) && !drawOnly.Contains(rawB) && !drawOnly.Contains(rawC))
+                            && !drawOnly.Contains(rawA) && !drawOnly.Contains(rawB) && !drawOnly.Contains(rawC)
+                            && drawAlso?.Contains((rawA, rawB, rawC)) != true)
                         { build.trimmedOut++; continue; }
 
                         if (cov != null && !AnyVisible(cov, uv[a], uv[b], uv[c])) continue;

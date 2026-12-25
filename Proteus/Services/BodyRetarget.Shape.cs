@@ -157,6 +157,8 @@ internal static partial class BodyRetarget
     /// (see <see cref="ClothRelief"/>).</param>
     /// <param name="NoWaistJoin">Rig a top's waist by the chest alone, as refit IPC 1.41 and before did (see
     /// <see cref="JoinWaist"/>).</param>
+    /// <param name="NoSeenGaps">Leave cut the skin a viewer looks right at, as refit IPC 1.42 and before did (see
+    /// <see cref="SeenGaps"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -188,7 +190,8 @@ internal static partial class BodyRetarget
                                   bool NoBodyEnds = false, bool NoPieceLift = false, bool NoPressBetweenCorners = false,
                                   bool NoPressSeen = false, bool NoSealedUncut = false,
                                   bool NoAuthorSplit = false, bool NoEvenLegs = false, bool NoSqueezedSkin = false,
-                                  bool NoClothRelief = false, bool NoWaistJoin = false);
+                                  bool NoClothRelief = false, bool NoWaistJoin = false,
+                                  bool NoSeenGaps = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
