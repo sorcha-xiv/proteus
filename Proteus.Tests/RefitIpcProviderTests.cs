@@ -370,9 +370,23 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(shoe with { Slot = "_glv", OutfitLegs = garment }));
     }
 
+    /// <summary>1.43's waistband: legs name the chest it moves onto, and may bring the outfit's top to tell the one it was
+    /// made on.</summary>
+    [Fact]
+    public void Refusal_takes_a_target_top_for_legs_only()
+    {
+        var legs = new SingleRefit.Request(garment, "_dwn", "0201", source, null, null, target, "legs/a.mdl", null);
+        Assert.Null(SingleRefit.Refusal(legs with { TargetTop = "chest/small.mdl" }));
+        Assert.Null(SingleRefit.Refusal(legs with { TargetTop = "chest/small.mdl", OutfitTop = garment }));
+        Assert.NotNull(SingleRefit.Refusal(legs with { TargetTop = "" }));
+        Assert.NotNull(SingleRefit.Refusal(legs with { OutfitTop = garment }));
+        Assert.NotNull(SingleRefit.Refusal(legs with { Slot = "_top", TargetTop = "chest/small.mdl" }));
+        Assert.NotNull(SingleRefit.Refusal(legs with { Slot = "_sho", TargetTop = "chest/small.mdl" }));
+    }
+
     /// <summary>1.16's accessory lying on the skin reads its sizes off the outfit's own top or legs, and 1.40's piercings,
     /// which come with none, off the skin they lie in: neither names a source size. An outfit top is for no other clothes
-    /// but a glove.</summary>
+    /// but a glove or legs.</summary>
     [Fact]
     public void Refusal_takes_an_accessory_with_the_outfit_it_is_read_by()
     {
