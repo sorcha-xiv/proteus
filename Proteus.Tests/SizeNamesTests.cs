@@ -70,7 +70,10 @@ public class SizeNamesTests
     {
         Assert.Equal("Medium", Settled(Confidence.Ambiguous, false, "Medium", (4, 0.0100f), (2, 0.0104f)).Size);
         Assert.Null(Settled(Confidence.Ambiguous, false, null, (4, 0.0100f), (2, 0.0104f)).Size);
+        // Further off than the sizes it cannot tell apart, yet near enough for the mod's word; not the line that says less.
+        Assert.Equal("Large", Settled(Confidence.Ambiguous, false, "Large\nMedium", (0, 0.0022f), (2, 0.0023f), (4, 0.0031f)).Size);
         // Named, but not one the skin allows: as unnamed.
+        Assert.Equal("Small", Settled(Confidence.Ambiguous, false, "Large", (0, 0.0022f), (2, 0.0023f), (4, 0.0040f)).Size);
         Assert.Null(Settled(Confidence.Ambiguous, false, "Small", (4, 0.0100f), (2, 0.0104f)).Size);
         Assert.Equal("Large", Settled(Confidence.Ambiguous, false, "Small", (4, 0.0020f), (2, 0.0021f)).Size);
     }
