@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace Proteus.Services;
@@ -44,16 +43,20 @@ internal static partial class SingleRefit
     /// tells them far better than the top's hem; null reads the hem. The top is also kept outside that model's own refit
     /// where its author had it outside (<see cref="LegsBeneath"/>). A shoe brings it without <paramref name="TargetLegs"/>:
     /// a shoe with no body skin is read by it (<see cref="FromOutfit"/>), and any shoe is kept outside it the same way.</param>
-    /// <param name="SourceHint">With no <paramref name="SourceSize"/>: the size the garment's mod names for it, as a size
-    /// word (<c>M</c>, <c>Medium</c>, <c>XL</c>), read by the caller off its options, name or description ("Rue+ M").
-    /// Used only when the body mesh cannot tell its best size from another, to pick among those it cannot tell apart; a
-    /// clear reading wins over it, and a hint none of them carries changes nothing.</param>
+    /// <param name="SourceHint">With no <paramref name="SourceSize"/>: how the garment's mod names its size, in its own
+    /// words ("YAB Medium_Buff", "M"), read by the caller off its options, name or description, the most telling line
+    /// first (<see cref="SizeNames.Named"/>). Used when the body mesh cannot tell its best size from another, to pick
+    /// among those it cannot tell apart, and for a garment that draws no body skin; a clear reading wins over it, and a
+    /// hint naming none of the sizes changes nothing.</param>
     /// <param name="OutfitTop">An accessory, or a glove with no body skin: the chest model worn with it, whose own body mesh
     /// tells the chest size it was made on, as <paramref name="OutfitLegs"/> tells the legs.</param>
+    /// <param name="OutfitLegsHint">The <paramref name="SourceHint"/> of <paramref name="OutfitLegs"/>, as their own request
+    /// gives it: a small chest's word is no small butt's.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
                                    Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
-                                   string? OutfitLegs = null, string? SourceHint = null, string? OutfitTop = null);
+                                   string? OutfitLegs = null, string? SourceHint = null, string? OutfitTop = null,
+                                   string? OutfitLegsHint = null);
 
     /// <summary>The refitted model, or null and why not. A refit's message names the sizes it went from and onto.</summary>
     internal sealed record Outcome(byte[]? Model, string Message)
@@ -82,8 +85,8 @@ internal static partial class SingleRefit
         if (r.Race is not { Length: 4 } || RefitCore.RaceNumber(r.Race) == null) return "Race must be a model race code such as 0201.";
         if (string.IsNullOrWhiteSpace(r.TargetSize)) return "A target size is required.";
         if (r.SourceSize is { Length: 0 }) return "A source size, when given, must not be empty.";
-        if (r.SourceHint != null && SizeWord(r.SourceHint) == null)
-            return "A source hint, when given, must be one size word such as M, Medium or XL.";
+        if (string.IsNullOrWhiteSpace(r.SourceHint ?? "-") || string.IsNullOrWhiteSpace(r.OutfitLegsHint ?? "-"))
+            return "A size hint, when given, must not be empty.";
         if (!IsFullPath(r.Garment) || !r.Garment.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || !File.Exists(r.Garment))
             return "The garment must be the full path of an existing .mdl file.";
         if (!IsFullPath(r.SourceBody) || !Directory.Exists(r.SourceBody)) return "The source body must be the full path of a mod folder.";
@@ -154,7 +157,7 @@ internal static partial class SingleRefit
         }
         else
         {
-            var (best, reading) = MadeOn(garment, garmentBytes, src.For(slot, request.Race), src, hem: false, request.SourceHint);
+            var (best, reading) = MadeOn(garment, garmentBytes, src.For(slot, request.Race), src, request.SourceHint);
             if (best == null)
                 return new Outcome(null, $"Could not tell which {slot} size of the source body the garment was made on " +
                                          $"({reading}); name it.");
@@ -378,13 +381,12 @@ internal static partial class SingleRefit
         if (options.Count > 0 && request.OutfitLegs is { } outfitLegs
             && File.ReadAllBytes(outfitLegs) is var legsBytes && ModelPartReader.Read(legsBytes) is { } legs)
         {
-            (legsFrom, how) = MadeOn(legs, legsBytes, options, src, hem: false);
+            (legsFrom, how) = MadeOn(legs, legsBytes, options, src, request.OutfitLegsHint);
             how = $"outfit legs, {how}";
         }
         if (legsFrom == null && options.Count > 0)
         {
-            (legsFrom, how) = MadeOn(garment, garmentBytes, options, src, hem: RefitCore.HemReading(request.Slot, "_dwn"),
-                                     takeTie: true);
+            (legsFrom, how) = MadeOn(garment, garmentBytes, options, src, hem: RefitCore.HemReading(request.Slot, "_dwn"));
             how = $"hem, {how}";
             if (legsFrom == null && BodySizeMatch.ClearsBest(garment, options, src.PathOf, dst.PathOf(legsTo)) is { } clears)
                 (legsFrom, how) = (clears, $"{how}, the size it clears best");
@@ -415,81 +417,58 @@ internal static partial class SingleRefit
     {
         if (over.OutfitLegs is not { } legs || BodyRetarget.Tuned.NoOutfitOrder) return null;
         var fit = Run(new Request(legs, "_dwn", over.Race, over.SourceBody, null, over.SourceSelected, over.TargetBody, size,
-                                  over.TargetSelected, SourceHint: over.SourceHint), uvRemap, cancel: cancel, kept: kept);
+                                  over.TargetSelected, SourceHint: over.OutfitLegsHint), uvRemap, cancel: cancel, kept: kept);
         return fit.Model is { } model && ModelPartReader.Read(File.ReadAllBytes(legs)) is { } authored
                && ModelPartReader.Read(model) is { } refitted ? new(authored, refitted) : null;
     }
 
     /// <summary>The size a model was made on, read off its own body mesh as the Studio does, with the reading's
-    /// confidence; null below a guess, the least the CLI accepts: refitting from the wrong size moves every point by the
-    /// difference between two bodies the garment never sat on. An Ambiguous reading is settled by
-    /// <paramref name="hint"/> (see <see cref="Request.SourceHint"/>) when one of the sizes it cannot tell apart carries
-    /// that size word: "[Pocky] Laced in Leather", made for Rue+ M, sits 3.13 mm off Rue+ Medium and 3.26 mm off Large.
-    /// With <paramref name="takeTie"/> (a top's hem, for its hips), the closest of an Ambiguous reading is taken when every
-    /// size it cannot tell apart scores within <see cref="HipsTieSpread"/> of it: shapes of one size, which move the hem
-    /// alike, where hips left as they were sink it into wider ones.</summary>
+    /// confidence, or off how its cloth sits on the sizes when it draws no body skin. Null when neither tells, nor its mod
+    /// (<see cref="Settle"/>): refitting from the wrong size moves every point by the difference between two bodies the
+    /// garment never sat on.</summary>
     private static (BodyOption? Option, string Reading) MadeOn(ModelParts model, byte[] bytes, IReadOnlyList<BodyOption> options,
-                                                               BodySizeCatalog catalog, bool hem, string? hint = null,
-                                                               bool takeTie = false)
+                                                               BodySizeCatalog catalog, string? hint = null, bool hem = false)
     {
         var bones = new HashSet<string>(SecondSkinWriter.Parse(bytes).BoneNames, StringComparer.Ordinal);
-        return Settle(BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem), hint, takeTie);
-    }
-
-    /// <summary>A ranking's size and how it was read, by <see cref="MadeOn"/>'s rules; null below a guess, or with no
-    /// ranking at all.</summary>
-    private static (BodyOption? Option, string Reading) Settle(BodySizeMatch.Ranking? ranking, string? hint, bool takeTie)
-    {
-        if (ranking == null) return (null, "nothing to read");
-        bool readable = ranking.Confidence is not (BodySizeMatch.Confidence.NoBodyMesh or BodySizeMatch.Confidence.TooLittle
-                                                   or BodySizeMatch.Confidence.Ambiguous);
-        if (readable && ranking.Best is { } best) return (best.Option, ranking.Confidence.ToString());
-        if (ranking.Confidence == BodySizeMatch.Confidence.Ambiguous && hint != null && SizeWord(hint) is { } word
-            && BodySizeMatch.Tied(ranking).FirstOrDefault(s => SizeWords(s.Option.Label).Contains(word)) is { Option: { } hinted })
-            return (hinted, $"Ambiguous, settled by the mod's \"{hint.Trim()}\"");
-        if (ranking.Confidence == BodySizeMatch.Confidence.Ambiguous)
-        {
-            // One name per answer: twins, one mesh rigged two ways, score alike.
-            var tied = BodySizeMatch.Tied(ranking).GroupBy(s => MathF.Round(s.Rms * 1e5f)).Select(g => g.First().Option.Label).Take(3).ToList();
-            if (takeTie && ranking.Best is { } closest && BodySizeMatch.Tied(ranking).All(s => s.Rms - closest.Rms <= HipsTieSpread))
-                return (closest.Option, $"Ambiguous, the closest of {string.Join(" or ", tied)}");
-            if (tied.Count > 1) return (null, $"Ambiguous: {string.Join(" or ", tied)}");
-        }
-        return (null, ranking.Confidence.ToString());
+        var ranking = BodySizeMatch.Rank(model, options, catalog.PathOf, bones, hem: hem);
+        if (ranking.Confidence == BodySizeMatch.Confidence.NoBodyMesh)
+            ranking = BodySizeMatch.RankByCloth(model, options, catalog.PathOf, hem) ?? ranking;
+        return Settle(ranking, options, hint);
     }
 
     /// <summary>
-    /// How far apart (0.25 mm) the sizes a top's hem cannot tell apart may score for the closest to be taken for its hips;
-    /// a shoe's legs and a glove's arms too, which often part only above the knee or not at all.
-    /// "[Pocky] Laced in Leather"'s hem tucks 5.67 mm into Rue+'s Watermelon Crushers A and B and 5.70 mm into C, legs
-    /// that differ only at the crotch: left out, the dress went up to 9.5 mm into RueXB+'s hips, and from B or C alike,
-    /// 0.4 mm. Two sizes of hips sit millimetres apart at a hem.
+    /// The size a ranking of <paramref name="options"/> gives, and how it was read; null when nothing tells it. In order:
+    /// with no skin to read, the size its mod names (<paramref name="hint"/>, see <see cref="Request.SourceHint"/>); a clear
+    /// reading; of the sizes it cannot tell apart, the closest its mod names ("[Pocky] Laced in Leather", made for Rue+ M,
+    /// sits 3.13 mm off Rue+ Medium and 3.26 mm off Large), else the closest when all score within <see cref="TieSpread"/>
+    /// of it.
     /// </summary>
-    internal const float HipsTieSpread = 0.00025f;
+    internal static (BodyOption? Option, string Reading) Settle(BodySizeMatch.Ranking? ranking, IReadOnlyList<BodyOption> options, string? hint)
+    {
+        if (ranking == null) return (null, "nothing to read");
+        bool noSkin = ranking.Confidence is BodySizeMatch.Confidence.NoBodyMesh or BodySizeMatch.Confidence.TooLittle;
+        string reading = ranking.FromCloth ? $"by its cloth, {ranking.Confidence}" : ranking.Confidence.ToString();
+        if ((noSkin || ranking.FromCloth) && SizeNames.Named(hint, options) is [var named, ..]) return (named, $"{reading}, named by its mod");
+        if (noSkin || ranking.Best is not { } best) return (null, reading);
+        if (ranking.Confidence != BodySizeMatch.Confidence.Ambiguous) return (best.Option, reading);
 
-    private static readonly Regex SizeToken = new(
-        @"(?<![\p{L}\p{N}])(extra[ -]?small|extra[ -]?large|xxs|xs|xxl|xl|s|m|l|small|medium|large)(?![\p{L}\p{N}])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var tied = BodySizeMatch.Tied(ranking).ToList();
+        var meant = SizeNames.Named(hint, tied.Select(s => s.Option));
+        if (tied.FirstOrDefault(s => meant.Contains(s.Option)) is { Option: { } hinted }) return (hinted, $"{reading}, named by its mod");
+        // One name per answer: twins, one mesh rigged two ways, score alike.
+        string between = string.Join(" or ", tied.GroupBy(s => MathF.Round(s.Rms * 1e5f)).Select(g => g.First().Option.Label).Take(3));
+        return tied.All(s => s.Rms - best.Rms <= TieSpread)
+            ? (best.Option, $"{reading}, the closest of {between}") : (null, $"{reading}: {between}");
+    }
 
-    /// <summary>A hint's size, as <c>xs</c>, <c>s</c>, <c>m</c>, <c>l</c>, <c>xl</c> and so on, when it is one size word
-    /// and nothing else; else null.</summary>
-    internal static string? SizeWord(string hint)
-        => SizeToken.Match(hint.Trim()) is { Success: true } m && m.Length == hint.Trim().Length ? Canonical(m.Value) : null;
-
-    /// <summary>The size words a size's label carries, canonical ("None · Yiggle - Medium" carries <c>m</c>).</summary>
-    internal static HashSet<string> SizeWords(string label)
-        => SizeToken.Matches(label).Select(m => Canonical(m.Value)).ToHashSet(StringComparer.Ordinal);
-
-    private static string Canonical(string word)
-        => word.ToLowerInvariant().Replace(" ", "").Replace("-", "") switch
-        {
-            "small" => "s",
-            "medium" => "m",
-            "large" => "l",
-            "extrasmall" => "xs",
-            "extralarge" => "xl",
-            var w => w,
-        };
+    /// <summary>
+    /// How far apart (0.25 mm) the sizes a garment cannot tell apart may score for the closest to be taken: shapes of one
+    /// size, which move it alike, or sizes that differ where it does not reach, as a shoe's legs part only above the knee
+    /// and a glove's arms not at all. "[Pocky] Laced in Leather"'s hem tucks 5.67 mm into Rue+'s Watermelon Crushers A and
+    /// B and 5.70 mm into C, legs that differ only at the crotch: left out, the dress went up to 9.5 mm into RueXB+'s hips,
+    /// and from B or C alike, 0.4 mm. Two sizes of hips sit millimetres apart at a hem.
+    /// </summary>
+    internal const float TieSpread = 0.00025f;
 
     private static BodyOption? Find(BodySizeCatalog catalog, string slot, string rel,
                                     IReadOnlyDictionary<string, List<string>>? selected)

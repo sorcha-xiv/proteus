@@ -19,9 +19,10 @@ namespace Proteus.Tests;
 internal static class ModOutfits
 {
     /// <summary>What is worn with an outfit's first garment (a top, or legs alone): the body mod's folder they were made
-    /// on, that garment's slot, the other two models, null for none, and the attributes the mod's default options switch
-    /// off.</summary>
-    internal sealed record Outfit(string Body, string Slot, string? Legs, string? Shoes, IReadOnlySet<string> Hidden);
+    /// on, that garment's slot, the other two models, null for none, how the mod names their sizes, and the attributes the
+    /// mod's default options switch off.</summary>
+    internal sealed record Outfit(string Body, string Slot, string? Legs, string? Shoes, IReadOnlySet<string> Hidden,
+                                  string? LegsHint, string? ShoesHint);
 
     /// <summary>The bodies a mod may name, as Sorcha's BodyMods lists them, each with the folder of the body mod a refit
     /// reads its sizes from; null for one whose outfits are not taken.</summary>
@@ -41,8 +42,13 @@ internal static class ModOutfits
     private static readonly Regex Model = Word(@"^chara/equipment/(e\d{4})/model/c0201e\d{4}(_top|_dwn|_sho)\.mdl$");
 
     /// <summary>One model a mod serves: its set and slot, its file, the option serving it, and the body it was made on
-    /// (null when no text or several name one) with its size word.</summary>
-    private sealed record Served(string Set, string Slot, string File, Option From, string? Body, string? Hint);
+    /// (null when no text or several name one).</summary>
+    private sealed record Served(string Set, string Slot, string File, Option From, string? Body)
+    {
+        /// <summary>How the option serving it names its size: its name, then its group's, each after the body's
+        /// (<see cref="SizeNames.Named"/>).</summary>
+        public string? Hint => From.Name.Length == 0 ? null : $"{Body} {From.Name}\n{Body} {From.Group}";
+    }
 
     /// <summary>One option, or the mod's default data (no names): whether it is on by default, whether it is the only one
     /// its group can have on, and what it switches.</summary>
@@ -75,16 +81,19 @@ internal static class ModOutfits
             string[] texts = [option.Name, option.Group, mod, description];
             string text = texts.FirstOrDefault(t => Named(t).Length > 0) ?? "";
             string? body = Named(text) is [var only] ? only : null;
-            return new Served(file.Set, file.Slot, Path.GetFullPath(BodySizeCatalog.ResolveCaseInsensitive(dir, file.File)), option, body, Hint(body, texts));
+            return new Served(file.Set, file.Slot, Path.GetFullPath(BodySizeCatalog.ResolveCaseInsensitive(dir, file.File)), option, body);
         })).Where(s => File.Exists(s.File)).ToList();
 
         // What the mod draws with a garment: its default piece, of the same item first; never one named for another body.
-        string? With(Served worn, string slot) => served
+        Served? With(Served worn, string slot) => served
             .Where(s => s.Slot == slot && (s.From.On || s.Set == worn.Set) && (s.Body == worn.Body || s.Body is null))
-            .OrderByDescending(s => s.Set == worn.Set).ThenByDescending(s => s.From.On).FirstOrDefault()?.File;
+            .OrderByDescending(s => s.Set == worn.Set).ThenByDescending(s => s.From.On).FirstOrDefault();
 
-        RefitCorpus.Garment Worn(Served first, string? legs) => new(mod, Path.GetRelativePath(dir, first.File).Replace('\\', '/'), first.File, first.Hint,
-            new Outfit(Folder(first.Body)!, first.Slot, legs, With(first, "_sho"), Hidden(options, first.From)));
+        // The size word after the body's name says the main garment's, as in "Rue+ M", when its option names none.
+        RefitCorpus.Garment Worn(Served first, Served? legs) => new(mod, Path.GetRelativePath(dir, first.File).Replace('\\', '/'), first.File,
+            string.Join('\n', new[] { first.Hint, Hint(first.Body, [mod, description]) }.OfType<string>()) is { Length: > 0 } hint ? hint : null,
+            new Outfit(Folder(first.Body)!, first.Slot, legs?.File, With(first, "_sho") is { } shoes ? shoes.File : null, Hidden(options, first.From),
+                       legs?.Hint, With(first, "_sho")?.Hint));
 
         var made = served.Where(s => Folder(s.Body) is not null).ToList();
         var tops = made.Where(s => s.Slot == "_top").DistinctBy(s => s.File, StringComparer.OrdinalIgnoreCase)

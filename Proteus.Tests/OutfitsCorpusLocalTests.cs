@@ -141,15 +141,20 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     internal static IReadOnlyList<SingleRefit.Request> Requests(RefitCorpus.Garment file, string mods, string target, string chest, string legs)
         => [.. Pieces(file).Select(piece => new SingleRefit.Request(piece.File, piece.Slot, "0201",
             Path.Combine(mods, file.Outfit!.Body), null, null, target, piece.Slot == "_top" ? chest : legs, null,
-            TargetLegs: piece.Slot == "_top" ? legs : null, OutfitLegs: piece.Slot == "_dwn" ? null : file.Outfit.Legs,
-            SourceHint: file.Hint))];
+            TargetLegs: piece.Slot == "_top" ? legs : null, OutfitLegs: piece.Slot == "_dwn" ? null : LegsOf(file),
+            SourceHint: piece.Hint, OutfitLegsHint: piece.Slot == "_dwn" ? null : LegsHintOf(file)))];
+
+    /// <summary>The outfit's legs, the garment itself where it is them.</summary>
+    private static string? LegsOf(RefitCorpus.Garment file) => file.Outfit!.Slot == "_dwn" ? file.Path : file.Outfit.Legs;
+
+    private static string? LegsHintOf(RefitCorpus.Garment file) => file.Outfit!.Slot == "_dwn" ? file.Hint : file.Outfit.LegsHint;
 
     /// <summary>The models of an outfit, the garment's own first.</summary>
-    private static IEnumerable<(string Slot, string File)> Pieces(RefitCorpus.Garment file)
+    private static IEnumerable<(string Slot, string File, string? Hint)> Pieces(RefitCorpus.Garment file)
     {
-        yield return (file.Outfit!.Slot, file.Path);
-        if (file.Outfit.Legs is { } legs) yield return ("_dwn", legs);
-        if (file.Outfit.Shoes is { } shoes) yield return ("_sho", shoes);
+        yield return (file.Outfit!.Slot, file.Path, file.Hint);
+        if (file.Outfit.Legs is { } legs) yield return ("_dwn", legs, file.Outfit.LegsHint);
+        if (file.Outfit.Shoes is { } shoes) yield return ("_sho", shoes, file.Outfit.ShoesHint);
     }
 
     private static IEnumerable<(string, ClothView.Camera)> Ring(string name, float height, float half, bool below = false)
@@ -240,7 +245,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         if (ClothRender.Folder is not { } folder) return;
         if (Inspect)
             for (int size = 0; size < fits.Count; size++)
-                foreach (var ((slot, _), model) in Pieces(author.File).Zip(fits[size]?.Models ?? (IReadOnlyList<byte[]>)[]))
+                foreach (var ((slot, _, _), model) in Pieces(author.File).Zip(fits[size]?.Models ?? (IReadOnlyList<byte[]>)[]))
                     File.WriteAllBytes(Path.Combine(folder, $"{name}-{size + 1}{slot}.mdl"), model);
         // Every state is counted; the one drawn is the one with the most past the author's, over all sizes.
         int state = Enumerable.Range(0, author.Drawn.Length).MaxBy(s => fits.OfType<Fitted>().Sum(fit => Enumerable.Range(0, Views.Length)

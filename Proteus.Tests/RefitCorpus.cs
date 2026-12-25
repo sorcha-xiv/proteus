@@ -182,10 +182,13 @@ internal static class RefitCorpus
     private sealed record Bent(int Creases, int Teeth, List<(int Creases, System.Numerics.Vector3 At)> Places);
 
     /// <summary>One refit, its stages' timings added to <paramref name="stages"/>, with the creases and teeth of the plan
-    /// it kept, of both versions of a garment that draws one of two (null when refused).</summary>
+    /// it kept, of both versions of a garment that draws one of two (null when refused). With <c>PROTEUS_CORPUS_AS_MADE</c>
+    /// set every garment is worn as made instead: what a fit has to beat, a refused one above all.</summary>
     private static (SingleRefit.Outcome Outcome, Bent? Kept) Refit(
         SingleRefit.Request request, UVRemapService? maps, SingleRefit.KeptLegs legs, List<string> stages)
     {
+        if (Environment.GetEnvironmentVariable("PROTEUS_CORPUS_AS_MADE") is { Length: > 0 })
+            return (new SingleRefit.Outcome(File.ReadAllBytes(request.Garment), "As made."), null);
         // Each plan's, as it solved.
         var solved = new List<Bent>();
         BodyRetarget.SolvedTrace.Value = (sets, delta) =>

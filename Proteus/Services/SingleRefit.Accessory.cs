@@ -58,7 +58,7 @@ internal static partial class SingleRefit
             var options = src.For(slot, request.Race);
             byte[] bytes = File.ReadAllBytes(outfit);
             var (from, how) = options.Count == 0 ? (null, "the source body has no sizes there")
-                            : ModelPartReader.Read(bytes) is { } model ? MadeOn(model, bytes, options, src, hem: false, request.SourceHint)
+                            : ModelPartReader.Read(bytes) is { } model ? MadeOn(model, bytes, options, src, slot == "_dwn" ? request.OutfitLegsHint : request.SourceHint)
                             : (null, "the outfit's model could not be read");
             cancel.ThrowIfCancellationRequested();
             if (from == null) unread.Add($"{PartName(slot)}: {how}");
