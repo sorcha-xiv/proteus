@@ -185,13 +185,14 @@ public partial class BodyRetargetTests
     }
 
     [Theory]
-    [InlineData(3, 0.016f)]   // cloth below the author's skin only: nothing for the nipple to come through
-    [InlineData(8, 0f)]       // cloth up to the nipple's lower half: it would stand through it, so it is laid flat
-    public void A_bare_nipple_the_author_never_cut_is_drawn_for_the_refit_ipc(int clothTo, float proud)
+    [InlineData(3, 0.04f, 0.04f)]     // a fuller breast, far out of skin made on a smaller one
+    [InlineData(3, 0.016f, 0.016f)]   // cloth below the author's skin only: nothing for the nipple to come through
+    [InlineData(8, 0.016f, 0f)]       // cloth up to the nipple's lower half: it would stand through it, so it is laid flat
+    public void A_bare_nipple_the_author_never_cut_is_drawn_for_the_refit_ipc(int clothTo, float stands, float proud)
     {
         var garment = BraOverFlatSkin(clothFrom: 0, clothTo: clothTo);
-        var now = SwapNipple(garment, drawUncut: true);
-        Assert.Equal(SwapNipple(garment, sealedHoles: false).Report.Cut - 4, now.Report.Cut);   // the bump's four triangles
+        var now = SwapNipple(garment, drawUncut: true, proud: stands);
+        Assert.Equal(SwapNipple(garment, sealedHoles: false, proud: stands).Report.Cut - 4, now.Report.Cut);   // the bump's four triangles
         Assert.Equal(proud, DrawnSkin(now.Model).Proudest, 3);
         Assert.Equal(0, DrawnSkin(now.Model).Turned);
     }

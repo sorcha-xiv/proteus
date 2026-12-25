@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 40)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 41)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -56,6 +56,7 @@ Version 1.37 no longer crumples fur tufts and other cloth that landed beside the
 Version 1.38 gives legs that end in bare feet the new body's skin, and drops Eve's pubic hair as the other bodies' is.
 Version 1.39 drops Eve's nail polish too: 1.38 could name its material first, and on another body such legs were not drawn at all.
 Version 1.40 refits piercings that come with no outfit, such as a pack of nipple piercings and hip dermals on a ring, each carried whole.
+Version 1.41 draws bare skin that stands up to 45 mm before the garment's own; past 35 mm 1.40 left it cut.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -197,6 +198,7 @@ within 5 mm before it. A strap of "Dragon Princess" lies over one end of the cre
 hole stayed open. Which side of the garment's skin the body stands is read from that skin's triangles, as laid on the new
 body, and no longer from the normals it was made with. From 1.31 the end of the garment's own skin stops this only within
 12 mm of the hole itself, not of a ball round it: the crease under RueXB+ Puffy+Buff's breasts is 140 mm long.
+From 1.41 the 35 mm is 45 mm: the sides of RueXB+'s breasts stand 39 mm out of the skin of a top made on YAB Medium.
 Where a cup's edge crosses such a hole and the skin would come through the cup, that skin is drawn laid flat.
 
 Last of all, from 1.29, a top onto another body mod is looked at from five sides, and skin still seen by a located

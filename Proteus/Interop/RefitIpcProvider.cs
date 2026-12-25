@@ -169,7 +169,7 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.40 refits piercings that come with no outfit, each carried whole (<c>SingleRefit.Piercings.cs</c>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 40);
+    private static (int, int) ApiVersion() => (1, 41);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
