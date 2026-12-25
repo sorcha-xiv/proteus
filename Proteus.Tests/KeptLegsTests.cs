@@ -46,6 +46,17 @@ public class KeptLegsTests
     }
 
     [Fact]
+    public void A_shoe_shares_the_legs_fitted_for_a_top_but_another_chest_does_not()
+    {
+        var worn = Legs() with { TargetTop = "small.mdl", OutfitTop = "top.mdl" };
+        var first = Ask(worn);
+        Assert.Same(first, Ask(Legs()));
+        Assert.Equal(1, fits);
+        Ask(worn with { TargetTop = "large.mdl" });
+        Assert.Equal(2, fits);
+    }
+
+    [Fact]
     public void A_later_outfit_is_fitted_anew()
     {
         Ask(Legs());

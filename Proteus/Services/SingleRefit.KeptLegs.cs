@@ -19,7 +19,7 @@ internal static partial class SingleRefit
         /// each piece before it asks for the next.</summary>
         internal static readonly TimeSpan Gap = TimeSpan.FromSeconds(5);
 
-        private (string Request, Outcome Fit)? kept;
+        private (string Request, string Shoes, Outcome Fit)? kept;
         private long ended;
 
         /// <summary>Runs one piece's refit, first letting go of legs kept from an earlier outfit.</summary>
@@ -30,14 +30,15 @@ internal static partial class SingleRefit
             finally { ended = clock.GetTimestamp(); }
         }
 
-        /// <summary>The fit kept for an equal request, else <paramref name="refit"/>'s, kept.</summary>
+        /// <summary>The fit kept for an equal request, else <paramref name="refit"/>'s, kept. A shoe knows no top, so its legs
+        /// are the kept ones whatever chest their waistband went onto: that is out of any shoe's reach.</summary>
         internal Outcome Legs(Request legs, Func<Outcome> refit)
         {
             // As text: two equal requests hold separate dictionaries of ticked options.
-            string asked = JsonSerializer.Serialize(legs);
-            if (kept is { } last && last.Request == asked) return last.Fit;
+            string asked = JsonSerializer.Serialize(legs), shoes = JsonSerializer.Serialize(legs with { TargetTop = null, OutfitTop = null });
+            if (kept is { } last && (last.Request == asked || last.Shoes == asked)) return last.Fit;
             var fit = refit();
-            kept = (asked, fit);
+            kept = (asked, shoes, fit);
             return fit;
         }
     }
