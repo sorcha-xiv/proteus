@@ -31,6 +31,10 @@ internal static partial class BodyRetarget
     /// is no opening.</summary>
     private const float AuthorDepth = 0.06f;
 
+    /// <summary>How far before the cloth's outside its reverse must lie for a viewer to look into the garment (5 mm): nearer,
+    /// the reverse is the lining of cloth that shows its outside.</summary>
+    private const float GapLining = 0.005f;
+
     /// <summary>The fewest pixels of one view a patch of missing skin must fill to be drawn (12, about 11 mm²): a speck beside
     /// a hem is hardly seen, and skin drawn for it may come through that hem.</summary>
     private const int GapPixels = 12;
@@ -125,6 +129,7 @@ internal static partial class BodyRetarget
         const string bare = "/mt_c0201b0001_a.mtrl";
         var worn = Joined(garment, garment.Parts.Where(p => p.Island < 0 && stays(p)), body, bare, drawn);
         var gone = Joined(body, [], body, bare, missing);
+        var whole = Joined(body, [], body, bare, SkinTris(body));
         float low = missing.Min(t => At(body, t.A).Y), high = missing.Max(t => At(body, t.A).Y);
         var seen = new HashSet<int>();
         var fills = new int[missing.Count];
@@ -134,10 +139,12 @@ internal static partial class BodyRetarget
             var skin = ClothView.Draw(gone, camera, frontOnly: true);
             if (skin.Id.All(id => id < 0)) continue;
             var shown = ClothView.Draw(worn, camera, frontOnly: true);
+            var bareBody = ClothView.Draw(whole, camera);
             var open = new HashSet<int>();
             for (int i = 0; i < skin.Id.Length; i++)
             {
-                if (skin.Id[i] < 0) continue;
+                // Behind another part of the body, or seen up through its open end, which the body's other half closes.
+                if (skin.Id[i] < 0 || bareBody.Depth[i] > skin.Depth[i]) continue;
                 float before = skin.Depth[i] - shown.Depth[i];
                 if (before > deep) open.Add(i);
                 else if (before > 0f && shown.Cloth[shown.Ids[shown.Id[i]].Part]) covers[skin.Ids[skin.Id[i]].Tri]++;
@@ -147,7 +154,7 @@ internal static partial class BodyRetarget
             if (open.Count >= GapPixels)
             {
                 var both = ClothView.Draw(worn, camera);
-                open.RemoveWhere(i => both.Id[i] < 0 || both.Depth[i] <= shown.Depth[i]);
+                open.RemoveWhere(i => both.Id[i] < 0 || both.Depth[i] - shown.Depth[i] <= GapLining);
                 foreach (int i in open) fills[skin.Ids[skin.Id[i]].Tri]++;
             }
             while (open.Count >= GapPixels)

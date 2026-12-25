@@ -27,7 +27,7 @@ public partial class BodyRetargetTests
     /// <param name="back">The garment closes round the body: its far side stands 100 mm behind, facing away.</param>
     private static byte[] BraOverFlatSkin(bool hole = false, int clothFrom = 2, int clothTo = Rows - 1, float clothZ = 0.01f,
                                           bool coarse = false, bool switched = false, Vector3? facing = null,
-                                          bool back = false)
+                                          bool back = false, bool lined = false)
     {
         int[] cols = coarse ? [0, 8] : [0, 2, 4, 6, 8];
         int[] rows = coarse ? [4, 13] : [4, 7, 10, 13];
@@ -60,6 +60,13 @@ public partial class BodyRetargetTests
             foreach (float y in new[] { 0.8f, 1.4f })
                 foreach (float x in new[] { -0.3f, 0.3f }) cpos.Add(new Vector3(x, y, -0.1f));
             ctris.AddRange([front, front + 3, front + 1, front, front + 2, front + 3]);
+        }
+        if (lined)
+        {
+            // The reverse of a second layer 0.1 mm before the cloth, nearer the viewer than the outside behind it.
+            int over = cpos.Count, sheet = (clothTo - clothFrom) * (Columns - 1) * 6;
+            cpos.AddRange(cpos.Take(front).Select(p => p + new Vector3(0f, 0f, 0.0001f)).ToList());
+            ctris.AddRange(ctris.Take(sheet).Chunk(3).SelectMany(t => new[] { t[0] + over, t[2] + over, t[1] + over }).ToList());
         }
         var cloth = new SyntheticModel.SurfaceMesh(Cloth, [.. cpos], [.. cpos.Select((_, i) => i < front ? Vector3.UnitZ : -Vector3.UnitZ)],
                                                    [.. cpos.Select(_ => Vector2.Zero)],
