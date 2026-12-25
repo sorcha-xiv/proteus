@@ -394,6 +394,10 @@ public static partial class SecondSkinWriter
         // (see BodyRetarget.CutLike). Null, or a mesh missing from it, draws whole.
         public Dictionary<int, HashSet<ushort>>? DrawOnly;
 
+        // Per absolute mesh index, the triangles drawn though DrawOnly leaves them out: one exactly, without the ring
+        // of triangles a corner in DrawOnly brings along.
+        public Dictionary<int, HashSet<(ushort A, ushort B, ushort C)>>? DrawAlso;
+
         // Positions, bucketed at JoinWeld, of this source's vertices that coincide with another source's — the
         // rings it is stitched to its neighbours on. A displacement pass must not move these: the part on the
         // other side of the ring is solved on its own and will not follow. Null = not measured.
