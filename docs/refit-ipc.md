@@ -95,7 +95,7 @@ The request is a JSON object; property names are case-insensitive.
 - `sourceHint` (1.3, with no `sourceSize`): how the garment's mod names its size, as the caller read it off the option
   serving the garment, or off the mod's name or description. Before 1.43 one size word (`M`, `Medium`, `XL`), anything
   else being refused; from 1.43 any text (`YAB Medium_Buff`, `sc small`), its lines tried in order. It is used when the
-  body mesh reading cannot tell its best size from another, to pick among those it cannot tell apart, and for a garment
+  body mesh reading cannot tell its best size from another, to pick among the sizes near it, and for a garment
   that draws no body skin; the message then says so. A clear reading of the skin wins over it, and a hint that names
   none of the sizes changes nothing. A Proteus older than 1.3 ignores it.
 - `outfitLegsHint` (1.43): the `sourceHint` of `outfitLegs`, as the legs' own request gives it, or null.

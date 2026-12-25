@@ -18,12 +18,12 @@ public partial class BodyRetargetTests
     /// <paramref name="grown"/>.</summary>
     private static (byte[] Model, BodyRetarget.SwapReport Report) SwapUnderCloth(int made, int laid, bool gaps = true,
                                                                                  bool drawUncut = true, byte[]? body = null,
-                                                                                 int rows = 10, byte[]? grown = null)
+                                                                                 int rows = 10, byte[]? grown = null, bool lined = false)
     {
         BodyRetarget.SwapReport report = default;
-        var author = ModelPartReader.Read(BraOverFlatSkin(hole: true, clothFrom: made, clothTo: made + rows - 1, back: true));
+        var author = ModelPartReader.Read(BraOverFlatSkin(hole: true, clothFrom: made, clothTo: made + rows - 1, back: true, lined: lined));
         var model = BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoSeenGaps: !gaps), () => BodyRetarget.Rebuild(
-            BraOverFlatSkin(hole: true, clothFrom: laid, clothTo: laid + rows - 1, back: true),
+            BraOverFlatSkin(hole: true, clothFrom: laid, clothTo: laid + rows - 1, back: true, lined: lined),
             [grown != null ? Grown(Body(), grown) : SkinTuckSheet.Resized(body ?? Body())],
             swapSkin: true, weights: null, out report, cutHidden: true, made: author, drawUncut: drawUncut));
         return (model!, report);
@@ -46,13 +46,15 @@ public partial class BodyRetargetTests
     public void A_hole_covered_still_or_open_as_made_stays_cut(int made, int laid)
         => Assert.Equal(SwapUnderCloth(made, laid, gaps: false).Model, SwapUnderCloth(made, laid).Model);
 
-    [Fact]
-    public void The_body_standing_through_cloth_that_shows_its_outside_stays_cut()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // the lining's reverse lies nearest, right before the cloth's outside
+    public void The_body_standing_through_cloth_that_shows_its_outside_stays_cut(bool lined)
     {
         // Up to 46 mm out over the hole, sloping all round: the cloth lies far enough behind it to be a gap, but faces the viewer.
         var body = Body(z: (r, c) => 0.0115f * Math.Max(0, Math.Min(Math.Min(r - 4, Rows - 1 - r), Math.Min(c, Columns - 1 - c))));
-        Assert.Equal(SwapUnderCloth(0, 0, gaps: false, rows: Rows, grown: body).Model,
-                     SwapUnderCloth(0, 0, rows: Rows, grown: body).Model);
+        Assert.Equal(SwapUnderCloth(0, 0, gaps: false, rows: Rows, grown: body, lined: lined).Model,
+                     SwapUnderCloth(0, 0, rows: Rows, grown: body, lined: lined).Model);
     }
 
     [Fact]
