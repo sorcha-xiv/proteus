@@ -48,15 +48,18 @@ internal static partial class SingleRefit
     /// first (<see cref="SizeNames.Named"/>). Used when the body mesh cannot tell its best size from another, to pick
     /// among those it cannot tell apart, and for a garment that draws no body skin; a clear reading wins over it, and a
     /// hint naming none of the sizes changes nothing.</param>
-    /// <param name="OutfitTop">An accessory, or a glove with no body skin: the chest model worn with it, whose own body mesh
-    /// tells the chest size it was made on, as <paramref name="OutfitLegs"/> tells the legs.</param>
+    /// <param name="OutfitTop">An accessory, a glove with no body skin, or a legs garment with a <paramref name="TargetTop"/>:
+    /// the chest model worn with it, whose own body mesh tells the chest size it was made on, as
+    /// <paramref name="OutfitLegs"/> tells the legs.</param>
     /// <param name="OutfitLegsHint">The <paramref name="SourceHint"/> of <paramref name="OutfitLegs"/>, as their own request
     /// gives it: a small chest's word is no small butt's.</param>
+    /// <param name="TargetTop">A legs garment: the chest size of the target body its waistband moves onto (<see cref="Waist"/>);
+    /// null leaves it to the legs body's edge.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
                                    Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
                                    string? OutfitLegs = null, string? SourceHint = null, string? OutfitTop = null,
-                                   string? OutfitLegsHint = null);
+                                   string? OutfitLegsHint = null, string? TargetTop = null);
 
     /// <summary>The refitted model, or null and why not. A refit's message names the sizes it went from and onto.</summary>
     internal sealed record Outcome(byte[]? Model, string Message)
@@ -92,7 +95,10 @@ internal static partial class SingleRefit
         if (!IsFullPath(r.SourceBody) || !Directory.Exists(r.SourceBody)) return "The source body must be the full path of a mod folder.";
         if (!IsFullPath(r.TargetBody) || !Directory.Exists(r.TargetBody)) return "The target body must be the full path of a mod folder.";
         if (r.TargetLegs != null && r.Slot != "_top" && !accessory) return "Target legs are for a _top garment or an accessory only.";
-        if (r.OutfitTop != null && !accessory && r.Slot != "_glv") return "An outfit top is for a glove or an accessory only.";
+        if (r.TargetTop != null && r.Slot != "_dwn") return "A target top is for a _dwn garment only.";
+        if (r.TargetTop is { Length: 0 } || (r.TargetTop is null && r.OutfitTop != null && r.Slot == "_dwn"))
+            return "An outfit top needs a target top beside legs, and a target top, when given, must not be empty.";
+        if (r.OutfitTop != null && !accessory && r.Slot is not ("_glv" or "_dwn")) return "An outfit top is for a glove, a _dwn garment or an accessory only.";
         if (accessory && r.SourceSize != null) return "An accessory's sizes are read off the outfit's models or its own place; name no source size.";
         if (r.OutfitTop != null && (!IsFullPath(r.OutfitTop) || !r.OutfitTop.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
                                     || !File.Exists(r.OutfitTop)))
@@ -103,6 +109,27 @@ internal static partial class SingleRefit
         if (r.OutfitLegs != null && (!IsFullPath(r.OutfitLegs) || !r.OutfitLegs.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
                                      || !File.Exists(r.OutfitLegs)))
             return "The outfit legs must be the full path of an existing .mdl file.";
+        return null;
+    }
+
+    /// <summary>Why a model with a mesh drawing vertices past its own count is not refitted, null for a sound one. The format
+    /// holds that count in 16 bits, so a mesh exported with more keeps the remainder: 79,108 reads as 13,572. Read off the
+    /// file, since <see cref="ModelPartReader"/> leaves such triangles out.</summary>
+    internal static string? OverfullMesh(ModelParts model, byte[] bytes)
+    {
+        var file = SecondSkinWriter.Parse(bytes);
+        foreach (var span in model.MeshSpans)
+        {
+            int mesh = file.MeshStart + span.Mesh * 36;
+            int first = BitConverter.ToUInt16(bytes, mesh + 10), count = BitConverter.ToUInt16(bytes, mesh + 12);
+            for (int s = 0; s < count && file.SubmeshStart + (first + s + 1) * 16 is var end && end <= bytes.Length; s++)
+            {
+                long from = file.Ib + BitConverter.ToUInt32(bytes, end - 16) * 2L, corners = BitConverter.ToUInt32(bytes, end - 12);
+                for (long at = from; at < Math.Min(from + corners * 2, bytes.Length - 1); at += 2)
+                    if (BitConverter.ToUInt16(bytes, (int)at) >= span.Count)
+                        return $"The garment's mesh {span.Mesh} draws vertices past the {span.Count} it declares: a mesh holds 65,535 at most.";
+            }
+        }
         return null;
     }
 
@@ -136,6 +163,7 @@ internal static partial class SingleRefit
         var garmentBytes = File.ReadAllBytes(request.Garment);
         if (ModelPartReader.Read(garmentBytes) is not { } garment)
             return new Outcome(null, "The garment could not be read as a model.");
+        if (OverfullMesh(garment, garmentBytes) is { } overfull) return new Outcome(null, overfull);
         if (AutoRefitDecisions.IsAccessory(slot) && request.OutfitTop == null && request.OutfitLegs == null)
             return RunPiercings(request, src, dst, garment, garmentBytes, male, race, uvRemap, log, cancel);
         if (AutoRefitDecisions.IsAccessory(slot))
@@ -183,6 +211,14 @@ internal static partial class SingleRefit
             pairs[0] = pair = BodyRetarget.JoinWaist(pair, File.ReadAllBytes(dst.PathOf(legsTo)), log);
             hips = Hips(request, src, dst, garment, garmentBytes, legsTo, male, race, uvRemap, pairs);
             times.Lap("hips");
+            cancel.ThrowIfCancellationRequested();
+        }
+        if (request.TargetTop is { } topRel)
+        {
+            if (Find(dst, "_top", topRel, request.TargetSelected) is not { } topTo)
+                return new Outcome(null, $"The target body has no _top size \"{topRel}\".");
+            hips = Waist(request, src, dst, garment, garmentBytes, topTo, male, race, uvRemap, pairs);
+            times.Lap("waist");
             cancel.ThrowIfCancellationRequested();
         }
         var outfit = pairs.Count > 1 && request.TargetLegs is { } legsBeneath ? LegsBeneath(request, legsBeneath, uvRemap, cancel, kept) : null;
@@ -417,7 +453,8 @@ internal static partial class SingleRefit
     {
         if (over.OutfitLegs is not { } legs || BodyRetarget.Tuned.NoOutfitOrder) return null;
         var fit = Run(new Request(legs, "_dwn", over.Race, over.SourceBody, null, over.SourceSelected, over.TargetBody, size,
-                                  over.TargetSelected, SourceHint: over.OutfitLegsHint), uvRemap, cancel: cancel, kept: kept);
+                                  over.TargetSelected, SourceHint: over.OutfitLegsHint, OutfitTop: over.Slot == "_top" ? over.Garment : null,
+                                  TargetTop: over.Slot == "_top" ? over.TargetSize : null), uvRemap, cancel: cancel, kept: kept);
         return fit.Model is { } model && ModelPartReader.Read(File.ReadAllBytes(legs)) is { } authored
                && ModelPartReader.Read(model) is { } refitted ? new(authored, refitted) : null;
     }
