@@ -1480,7 +1480,7 @@ internal static partial class BodyRetarget
         var deep = deepClear && clearBody && ownSlotSwapped ? DeepClearTest(pairs, garmentSlot) : null;
         var free = keepShape is { Count: > 0 } ? (Vec3[])nodeDelta.Clone() : null;
         var stage = ShapeAndPush(garment, pairs, garmentSlot, ownSlotSwapped, sets, snapped, nodeDelta, keepShape,
-                                 before, clearBody, deep);
+                                 before, clearBody, deep, ease: pressesSkin);
         var kept = keepShape;
         if (free != null && stage.Shapes != null && Array.Exists(stage.Shapes, s => s.Released))
         {
@@ -1488,7 +1488,7 @@ internal static partial class BodyRetarget
             kept = keepShape!.Where((_, k) => !judged[k].Released).ToList();
             Array.Copy(free, nodeDelta, nodeDelta.Length);
             stage = ShapeAndPush(garment, pairs, garmentSlot, ownSlotSwapped, sets, snapped, nodeDelta, kept, before,
-                                 clearBody, deep) with { Shapes = judged };
+                                 clearBody, deep, ease: pressesSkin) with { Shapes = judged };
         }
 
         CloseTuckedEdges(sets, nodeDelta);
@@ -1936,10 +1936,12 @@ internal static partial class BodyRetarget
     /// piece judged: how much deeper the whole move left it in the drawn skin than the push-out's own answer (see
     /// <see cref="ReleaseSink"/>). Without <paramref name="before"/> there is no push-out and nothing is judged.
     /// </summary>
+    /// <param name="ease">Bring cloth the push carried too far off the body back toward it (see <see cref="EaseBack"/>):
+    /// the refit IPC.</param>
     private static ShapeStage ShapeAndPush(ModelParts garment, IReadOnlyList<SlotPair> pairs, string? garmentSlot,
                                            bool ownSlotSwapped, Sets sets, bool[] snapped, Vec3[] nodeDelta,
                                            IReadOnlyList<IReadOnlyCollection<int>>? keepShape, TargetBody? before,
-                                           bool clearBody, Func<int, BodySurface.Hit, float, bool>? deep = null)
+                                           bool clearBody, Func<int, BodySurface.Hit, float, bool>? deep, bool ease)
     {
         bool keeping = keepShape is { Count: > 0 };
 
@@ -1982,6 +1984,7 @@ internal static partial class BodyRetarget
         int pushed = PushOut(sets, pushable, before, after, nodeDelta, clearBody, out float worstPush,
                              out var faceCheck, out var pushedBy, pushSnapped ? snapped : null, deep,
                              out var deepNodes, out float deepWorst, out int openEdgeFitted);
+        if (ease && !clearBody) EaseBack(sets, pushable, before, after, pushStart, nodeDelta);
         int[]? deepAt = null;
         if (deepNodes.Count > 0)
         {
