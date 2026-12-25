@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 42), g.VersionFunc!());
+        Assert.Equal((1, 43), g.VersionFunc!());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RefitIpcProviderTests : IDisposable
 
         Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
                      g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
-        Assert.Equal((1, 42), g.VersionFunc!());
+        Assert.Equal((1, 43), g.VersionFunc!());
     }
 
     [Fact]
@@ -390,21 +390,14 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(ring with { Slot = "_xyz", OutfitTop = garment }));
     }
 
-    /// <summary>1.3's source hint is one size word: "M", "Medium" and "extra large" read as the size a label carries;
-    /// anything more is refused rather than guessed at.</summary>
+    /// <summary>A size hint is whatever words the mod uses, and only an empty one is refused.</summary>
     [Fact]
-    public void A_source_hint_is_one_size_word()
+    public void A_size_hint_is_any_words_but_none()
     {
         var top = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, "chest/small.mdl", null);
-        foreach (string hint in new[] { "M", " medium ", "XL", "Extra Large", "xs" })
-            Assert.Null(SingleRefit.Refusal(top with { SourceHint = hint }));
-        foreach (string hint in new[] { "", "Rue+ M", "Medium Large", "Buff", "MM" })
-            Assert.NotNull(SingleRefit.Refusal(top with { SourceHint = hint }));
-
-        Assert.Equal("m", SingleRefit.SizeWord("Medium"));
-        Assert.Equal("xl", SingleRefit.SizeWord("extra-large"));
-        Assert.Contains("m", SingleRefit.SizeWords("None · Yiggle - Buff - Medium"));
-        Assert.DoesNotContain("s", SingleRefit.SizeWords("None · Yiggle - Medium"));
-        Assert.Equal(["l"], SingleRefit.SizeWords("Disabled · L"));
+        foreach (string hint in new[] { "M", "YAB Medium_Buff", "Dress\nChest size" })
+            Assert.Null(SingleRefit.Refusal(top with { SourceHint = hint, OutfitLegsHint = hint }));
+        Assert.NotNull(SingleRefit.Refusal(top with { SourceHint = "" }));
+        Assert.NotNull(SingleRefit.Refusal(top with { OutfitLegsHint = " " }));
     }
 }
