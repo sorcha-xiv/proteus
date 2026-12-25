@@ -254,8 +254,10 @@ internal static class RefitCorpus
             // The body mods themselves, and the fits Sorcha installed from these garments.
             if (mod is "Rue+" or "RUEXB+" || mod.Contains(" on RueXB+", StringComparison.OrdinalIgnoreCase)) continue;
             var described = new Lazy<(bool Rue, string? Hint)>(() => DescribedRue(dir));
+            // In the order of Windows' separators on every system: '/' sorts elsewhere among the names, and the PCs sharing
+            // a run must count the same places.
             foreach (var path in Directory.EnumerateFiles(dir, $"c0201e*{slot}.mdl", SearchOption.AllDirectories)
-                                          .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+                                          .OrderBy(p => p.Replace('/', '\\'), StringComparer.OrdinalIgnoreCase))
             {
                 string rel = Path.GetRelativePath(dir, path).Replace('\\', '/');
                 string lower = rel.ToLowerInvariant();
