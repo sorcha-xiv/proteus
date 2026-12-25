@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Proteus.Services;
 
 namespace Proteus.Tests;
 
@@ -74,7 +75,7 @@ internal static class ModOutfits
             string[] texts = [option.Name, option.Group, mod, description];
             string text = texts.FirstOrDefault(t => Named(t).Length > 0) ?? "";
             string? body = Named(text) is [var only] ? only : null;
-            return new Served(file.Set, file.Slot, Path.GetFullPath(Path.Combine(dir, file.File)), option, body, Hint(body, texts));
+            return new Served(file.Set, file.Slot, Path.GetFullPath(BodySizeCatalog.ResolveCaseInsensitive(dir, file.File)), option, body, Hint(body, texts));
         })).Where(s => File.Exists(s.File)).ToList();
 
         // What the mod draws with a garment: its default piece, of the same item first; never one named for another body.

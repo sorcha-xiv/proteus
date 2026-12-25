@@ -80,8 +80,8 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         string targetLegs = SingleRefit.Sizes(target, "_dwn", "0201").First(o => Named(o, legsName)).Rel;
         var bare = new Dictionary<string, byte[]>
         {
-            ["_top"] = File.ReadAllBytes(Path.Combine(target, chests[0].Rel)),
-            ["_dwn"] = File.ReadAllBytes(Path.Combine(target, targetLegs)),
+            ["_top"] = File.ReadAllBytes(BodySizeCatalog.ResolveCaseInsensitive(target, chests[0].Rel)),
+            ["_dwn"] = File.ReadAllBytes(BodySizeCatalog.ResolveCaseInsensitive(target, targetLegs)),
         };
         RefitCorpus.Run(new RefitCorpus.Gate<Made, Fitted>
         {
@@ -99,7 +99,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
                 string body = Path.Combine(mods, file.Outfit!.Body);
                 string? half = BareHalf(file, models[0]);
                 if (half is not null)
-                    models = [.. models, File.ReadAllBytes(SingleRefit.Sizes(body, half, "0201").Select(o => Path.Combine(body, o.Rel)).First(File.Exists))];
+                    models = [.. models, File.ReadAllBytes(SingleRefit.Sizes(body, half, "0201").Select(o => BodySizeCatalog.ResolveCaseInsensitive(body, o.Rel)).First(File.Exists))];
                 return new Made(file, models, half, Drawn(models, file));
             },
             AuthorShown = author => author.Drawn.Sum(state => state.Sum(v => v.Sum(spot => spot.Pixels))),
