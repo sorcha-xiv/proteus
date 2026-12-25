@@ -12,12 +12,17 @@ namespace Proteus.Services;
 /// </summary>
 internal static partial class SingleRefit
 {
+    /// <summary>How far over the made-on legs body cloth must rise for the chest to carry it (20 mm). Lower cloth lies on the
+    /// legs body or just past its edge, where the two bodies' shapes for the same skin differ by enough to unsettle a panty.</summary>
+    private const float WaistRise = 0.02f;
+
     /// <summary>Adds the chest pair for a legs garment's waistband to <paramref name="pairs"/> and says what it did, as the
     /// outcome's message ends. A waistband hardly tells one chest from another, so the outfit's top tells it, then the
     /// mod's words, which name the body where one folder holds two: YAB's waist lies up to 19 mm inside Rue+'s.</summary>
     private static string Waist(Request request, BodySizeCatalog src, BodySizeCatalog dst, ModelParts garment, byte[] garmentBytes,
                                 BodyOption chestTo, bool male, ushort? race, UVRemapService? uvRemap, List<BodyRetarget.SlotPair> pairs)
     {
+        if (Top(garment, FacePoke.IsCloth) - Top(pairs[0].Correspondence.Source, _ => true) < WaistRise) return "";
         var options = src.For("_top", request.Race);
         if (options.Count == 0) return " The waist follows the legs alone (the source body has no chest sizes).";
         BodyOption? chestFrom = null;
@@ -41,4 +46,8 @@ internal static partial class SingleRefit
         pairs.Add(chest with { ShapeOnly = true });
         return $" Waist from {chestFrom.FullLabel} ({how}) onto {chestTo.FullLabel}.";
     }
+
+    /// <summary>How high the drawn faces of a model's <paramref name="counted"/> parts reach, in metres.</summary>
+    private static float Top(ModelParts model, Func<ModelPart, bool> counted)
+        => model.Parts.Where(counted).SelectMany(p => p.Triangles).Select(v => model.Positions[v * 3 + 1]).DefaultIfEmpty(float.MinValue).Max();
 }
