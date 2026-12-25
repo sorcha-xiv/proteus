@@ -751,8 +751,8 @@ internal static partial class BodyRetarget
     private const float OpenHoleOff = 0.025f;
 
     /// <summary>How far before the author's skin the body may stand in a hole of <see cref="SealedHoles"/> with no cloth for
-    /// any of it to come through (35 mm): RueXB+ Puffy+Buff's nipples stand 25.3 mm out of LaRue Omoi's.</summary>
-    private const float BareHoleOff = 0.035f;
+    /// any of it to come through (45 mm): the sides of RueXB+'s breasts stand 39 mm out of a top's skin made on YAB Medium.</summary>
+    private const float BareHoleOff = 0.045f;
 
     /// <summary>How near before the body cloth must lie to hide skin that stands through more cloth behind it (5 mm; see
     /// <see cref="SealedHoles"/>).</summary>
