@@ -58,7 +58,7 @@ Version 1.39 drops Eve's nail polish too: 1.38 could name its material first, an
 Version 1.40 refits piercings that come with no outfit, such as a pack of nipple piercings and hip dermals on a ring, each carried whole.
 Version 1.41 draws bare skin that stands up to 45 mm before the garment's own; past 35 mm 1.40 left it cut.
 Version 1.42 rigs a top's waist as the legs it is asked for, where a body mod's chest and legs sizes follow different belly bones, so the skin no longer parts there as the belly moves.
-Version 1.43 reads a size the mod names in its own words, for the outfit's legs apart, and refits garments with no body skin by it or by their cloth.
+Version 1.43 reads a size the mod names in its own words, for the outfit's legs apart, and refits garments with no body skin by it or by their cloth. It also carries a high waistband onto the new chest, for legs asked for with `targetTop`.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -112,9 +112,12 @@ The request is a JSON object; property names are case-insensitive.
   and the legs' own job, asked for with an equal request within 5 seconds of it, then gives that same fit at once.
   From 1.27 a shoe brings it too, without `targetLegs`: a boot with no body skin is read by those legs, and any shoe that
   reaches the leg is kept outside them the same way, as a boot over the stockings of its outfit. An older Proteus refuses it.
-- `outfitTop` (1.16, an accessory; 1.27, a glove too): full path of the chest model worn with it, as the game draws it,
-  whose own body mesh tells the chest size it was made on. A glove uses it only when it carries no body skin. Before 1.27 a
-  glove that brings it is refused.
+- `targetTop` (1.43, `_dwn` only): the `Rel` of the target body's `_top` size the waistband moves onto. Null leaves cloth
+  above the hips to the legs body's edge, as before 1.43, and high-waisted trousers may then sink into the waist.
+- `outfitTop` (1.16, an accessory; 1.27, a glove too; 1.43, legs with `targetTop`): full path of the chest model worn with
+  it, as the game draws it, whose own body mesh tells the chest size it was made on. A glove uses it only when it carries
+  no body skin. Before 1.27 a glove that brings it is refused. For a top's `outfitLegs` to be the legs' own job too, the
+  legs name the top's `targetSize` as `targetTop` and the top itself as `outfitTop`.
 
 An accessory (1.16, `slot` one of `_nek`, `_ear`, `_wrs`, `_rir`, `_ril`) names `targetSize` as a `_top` size, and
 `targetLegs` as a `_dwn` size when it brings `outfitLegs`, and no `sourceSize`. With `outfitTop` or `outfitLegs` it is a

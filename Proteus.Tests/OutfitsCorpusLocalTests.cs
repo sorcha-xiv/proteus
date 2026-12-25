@@ -142,7 +142,8 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         => [.. Pieces(file).Select(piece => new SingleRefit.Request(piece.File, piece.Slot, "0201",
             Path.Combine(mods, file.Outfit!.Body), null, null, target, piece.Slot == "_top" ? chest : legs, null,
             TargetLegs: piece.Slot == "_top" ? legs : null, OutfitLegs: piece.Slot == "_dwn" ? null : LegsOf(file),
-            SourceHint: piece.Hint, OutfitLegsHint: piece.Slot == "_dwn" ? null : LegsHintOf(file)))];
+            SourceHint: piece.Hint, OutfitLegsHint: piece.Slot == "_dwn" ? null : LegsHintOf(file),
+            OutfitTop: piece.Slot == "_dwn" && file.Outfit.Slot == "_top" ? file.Path : null, TargetTop: piece.Slot == "_dwn" ? chest : null))];
 
     /// <summary>The outfit's legs, the garment itself where it is them.</summary>
     private static string? LegsOf(RefitCorpus.Garment file) => file.Outfit!.Slot == "_dwn" ? file.Path : file.Outfit.Legs;
