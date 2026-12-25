@@ -72,6 +72,20 @@ public class ClothRenderTests
         Assert.Equal(over, through);
     }
 
+    /// <summary>What the outfits gate counts of the skin between cloth (<see cref="OutfitsCorpusLocalTests.ThroughCloth"/>),
+    /// for a spot of skin of a half-width that far before the cloth: 4 mm is 8.5 pixels across, 1 mm is two.</summary>
+    [Theory]
+    [InlineData(0.004f, 0.002f, true)]
+    [InlineData(0.004f, 0.04f, false)]
+    [InlineData(0.001f, 0.04f, true)]
+    public void Bare_skin_that_cloth_frames_is_not_through_it_but_an_opened_seam_is(float half, float before, bool counted)
+    {
+        var view = ClothView.Draw(Squares((ClothMaterial, 0.05f, 0f, true), (SkinMaterial, half, before, true)), Front, clothBeneath: true);
+        var between = ClothView.Through(view).ToList();
+        Assert.NotEmpty(between);
+        Assert.Equal(counted ? between.Count : 0, between.Count(i => OutfitsCorpusLocalTests.ThroughCloth(view, i)));
+    }
+
     [Fact]
     public void Inspection_shows_depth_only_where_skin_breaks_through()
     {

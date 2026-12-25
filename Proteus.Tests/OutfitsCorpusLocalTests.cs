@@ -67,6 +67,12 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
 
     private static readonly (string Name, ClothView.Camera Camera)[] Views = [.. Sheets.SelectMany(s => s.Views)];
 
+    /// <summary>How far behind skin the cloth it came through may lie (30 mm): a pushed-out bust carries it no deeper.</summary>
+    private const float CloseBehind = 0.03f;
+
+    /// <summary>How far to each side, in pixels, the cloth of an opened seam lies (3, about 3 mm).</summary>
+    private const int SeamHalf = 3;
+
     private static readonly string[] Faults = ["hole", "skin through cloth", "cloth under skin"];
 
     [LocalDataFact(RefitCorpus.RueXb, LocalData.UvMaps)]
@@ -189,7 +195,18 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         var shown = ClothView.Draw(OutfitHolesLocalTests.Facing(outfit, camera.ToCamera), camera, clothBeneath: true);
         var holes = Enumerable.Range(0, all.Id.Length)
             .Where(i => all.Id[i] >= 0 && (shown.Id[i] < 0 || all.Depth[i] - shown.Depth[i] > Deep)).ToHashSet();
-        return (shown, [(holes, all), (ClothView.Through(shown).ToHashSet(), shown), (ClothRender.Over(shown).ToHashSet(), shown)]);
+        return (shown, [(holes, all), (ClothView.Through(shown).Where(i => ThroughCloth(shown, i)).ToHashSet(), shown), (ClothRender.Over(shown).ToHashSet(), shown)]);
+    }
+
+    /// <summary>Whether skin <see cref="ClothView.Through"/> found between cloth comes through it: cloth lies close behind,
+    /// or right beside it on two sides, as along a seam that opened. Bare skin a neckline frames has neither, and a bigger
+    /// bust fills more of the opening with it.</summary>
+    internal static bool ThroughCloth(ClothView.View view, int i)
+    {
+        bool Cloth(int from, int step) => Enumerable.Range(1, SeamHalf).Select(k => from + step * k)
+            .Any(j => j >= 0 && j < view.Id.Length && view.Id[j] >= 0 && view.Cloth[view.Ids[view.Id[j]].Part]);
+        return view.Depth[i] - view.ClothDepth![i] < CloseBehind
+               || Cloth(i, 1) && Cloth(i, -1) || Cloth(i, ClothView.Size) && Cloth(i, -ClothView.Size);
     }
 
     /// <summary>The largest of the spots the marked pixels make, touching side by side.</summary>
