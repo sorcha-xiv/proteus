@@ -47,10 +47,8 @@ internal static partial class SingleRefit
             string? outfit = slot == "_sho" ? request.OutfitLegs : request.OutfitTop;
             if (read.Route == Route.NoSkin && outfit == null)
                 return new Outcome(null, $"It carries no body skin to read the {reach} it was made on from; name the size.");
-            // The legs of one body's sizes often part only above the knee, and its arms not at all, so the limb takes
-            // the closest of a tie as a top's hem does.
             var (best, said) = read.Route == Route.NoSkin ? FromOutfit(outfit!, limb, request, src)
-                                                          : Settle(read.Shown, request.SourceHint, takeTie: true);
+                                                          : Settle(read.Shown, src.For(limb, request.Race), request.SourceHint);
             if (best == null)
                 return new Outcome(null, $"Could not tell which {limb} size of the source body the {reach} were made on " +
                                          $"({said}); name it.");
@@ -91,7 +89,7 @@ internal static partial class SingleRefit
     {
         byte[] bytes = System.IO.File.ReadAllBytes(outfit);
         return ModelPartReader.Read(bytes) is { } model
-            ? MadeOn(model, bytes, src.For(limb, request.Race), src, hem: false, request.SourceHint, takeTie: true)
+            ? MadeOn(model, bytes, src.For(limb, request.Race), src, limb == "_dwn" ? request.OutfitLegsHint : request.SourceHint)
             : (null, "the outfit's model could not be read");
     }
 }

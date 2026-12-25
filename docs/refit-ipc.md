@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 42)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 43)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -58,6 +58,7 @@ Version 1.39 drops Eve's nail polish too: 1.38 could name its material first, an
 Version 1.40 refits piercings that come with no outfit, such as a pack of nipple piercings and hip dermals on a ring, each carried whole.
 Version 1.41 draws bare skin that stands up to 45 mm before the garment's own; past 35 mm 1.40 left it cut.
 Version 1.42 rigs a top's waist as the legs it is asked for, where a body mod's chest and legs sizes follow different belly bones, so the skin no longer parts there as the belly moves.
+Version 1.43 reads a size the mod names in its own words, for the outfit's legs apart, and refits garments with no body skin by it or by their cloth.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -91,11 +92,13 @@ The request is a JSON object; property names are case-insensitive.
 - `sourceBody`: full path of the body mod folder the garment was made on.
 - `sourceSize`: the `Rel` of the size it was made on, or null to read it off the garment's own body mesh, as the Studio
   does. A reading below a guess is refused. For a shoe or glove (1.6), a `_dwn` or `_top` size, as `targetSize`.
-- `sourceHint` (1.3, with no `sourceSize`): one size word the garment's mod names for it (`M`, `Medium`, `XL`), as the
-  caller read it off the mod's options, name or description ("Rue+ M"). It is used only when the body mesh reading
-  cannot tell its best size from another: of the sizes it cannot tell apart, the best ranked whose name carries that
-  word is taken, and the message says so. A clear reading wins over it; a hint none of them carries is refused as
-  before. An older Proteus ignores it.
+- `sourceHint` (1.3, with no `sourceSize`): how the garment's mod names its size, as the caller read it off the option
+  serving the garment, or off the mod's name or description. Before 1.43 one size word (`M`, `Medium`, `XL`), anything
+  else being refused; from 1.43 any text (`YAB Medium_Buff`, `sc small`), its lines tried in order. It is used when the
+  body mesh reading cannot tell its best size from another, to pick among those it cannot tell apart, and for a garment
+  that draws no body skin; the message then says so. A clear reading of the skin wins over it, and a hint that names
+  none of the sizes changes nothing. A Proteus older than 1.3 ignores it.
+- `outfitLegsHint` (1.43): the `sourceHint` of `outfitLegs`, as the legs' own request gives it, or null.
 - `sourceSelected`: the source body mod's ticked options (`{ "group": ["option"] }`), or null for its defaults.
 - `targetBody`: full path of the body mod folder to refit onto; the same folder as `sourceBody` refits between its sizes.
 - `targetSize`: the `Rel` of the size to refit onto: for a shoe a `_dwn` size, for a glove a `_top` size (1.6).
