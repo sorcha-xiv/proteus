@@ -46,7 +46,7 @@ internal static partial class SingleRefit
     /// <param name="SourceHint">With no <paramref name="SourceSize"/>: how the garment's mod names its size, in its own
     /// words ("YAB Medium_Buff", "M"), read by the caller off its options, name or description, the most telling line
     /// first (<see cref="SizeNames.Named"/>). Used when the body mesh cannot tell its best size from another, to pick
-    /// among those it cannot tell apart, and for a garment that draws no body skin; a clear reading wins over it, and a
+    /// among the sizes near it, and for a garment that draws no body skin; a clear reading wins over it, and a
     /// hint naming none of the sizes changes nothing.</param>
     /// <param name="OutfitTop">An accessory, a glove with no body skin, or a legs garment with a <paramref name="TargetTop"/>:
     /// the chest model worn with it, whose own body mesh tells the chest size it was made on, as
@@ -476,7 +476,7 @@ internal static partial class SingleRefit
     /// <summary>
     /// The size a ranking of <paramref name="options"/> gives, and how it was read; null when nothing tells it. In order:
     /// with no skin to read, the size its mod names (<paramref name="hint"/>, see <see cref="Request.SourceHint"/>); a clear
-    /// reading; of the sizes it cannot tell apart, the closest its mod names ("[Pocky] Laced in Leather", made for Rue+ M,
+    /// reading; where it cannot tell sizes apart, the closest its mod names ("[Pocky] Laced in Leather", made for Rue+ M,
     /// sits 3.13 mm off Rue+ Medium and 3.26 mm off Large), else the closest when all score within <see cref="TieSpread"/>
     /// of it.
     /// </summary>
@@ -489,14 +489,19 @@ internal static partial class SingleRefit
         if (noSkin || ranking.Best is not { } best) return (null, reading);
         if (ranking.Confidence != BodySizeMatch.Confidence.Ambiguous) return (best.Option, reading);
 
+        var near = ranking.Scores.Where(s => s.Rms <= best.Rms * NamedReach).ToList();
+        var meant = SizeNames.Named(hint, near.Select(s => s.Option));
+        if (near.FirstOrDefault(s => meant.Contains(s.Option)) is { Option: { } hinted }) return (hinted, $"{reading}, named by its mod");
         var tied = BodySizeMatch.Tied(ranking).ToList();
-        var meant = SizeNames.Named(hint, tied.Select(s => s.Option));
-        if (tied.FirstOrDefault(s => meant.Contains(s.Option)) is { Option: { } hinted }) return (hinted, $"{reading}, named by its mod");
         // One name per answer: twins, one mesh rigged two ways, score alike.
         string between = string.Join(" or ", tied.GroupBy(s => MathF.Round(s.Rms * 1e5f)).Select(g => g.First().Option.Label).Take(3));
         return tied.All(s => s.Rms - best.Rms <= TieSpread)
             ? (best.Option, $"{reading}, the closest of {between}") : (null, $"{reading}: {between}");
     }
+
+    /// <summary>How much further off than the closest size (1.5 times) one its mod names may score where the reading cannot
+    /// tell: a coat's "Large" drawing little but the neck scored 3.09 mm against Small's 2.16.</summary>
+    private const float NamedReach = 1.5f;
 
     /// <summary>
     /// How far apart (0.25 mm) the sizes a garment cannot tell apart may score for the closest to be taken: shapes of one
