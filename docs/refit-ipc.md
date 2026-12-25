@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 41)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 42)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -57,6 +57,7 @@ Version 1.38 gives legs that end in bare feet the new body's skin, and drops Eve
 Version 1.39 drops Eve's nail polish too: 1.38 could name its material first, and on another body such legs were not drawn at all.
 Version 1.40 refits piercings that come with no outfit, such as a pack of nipple piercings and hip dermals on a ring, each carried whole.
 Version 1.41 draws bare skin that stands up to 45 mm before the garment's own; past 35 mm 1.40 left it cut.
+Version 1.42 rigs a top's waist as the legs it is asked for, where a body mod's chest and legs sizes follow different belly bones, so the skin no longer parts there as the belly moves.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls

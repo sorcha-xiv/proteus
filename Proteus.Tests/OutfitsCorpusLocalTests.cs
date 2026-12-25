@@ -14,7 +14,9 @@ namespace Proteus.Tests;
 /// legs and shoes refitted together onto RueXB+ Small and Puffy+Buff, Gen A, as Sorcha asks for them, and read as the game
 /// draws them, faces from their front only, from chest to thigh all round and from below. Each view counts three
 /// <see cref="Faults"/>, and a fit fails when one view shows more of one than the author's outfit does in the same view,
-/// past <see cref="Tolerance"/>. A top with two skins to switch between is read with each.
+/// past <see cref="Tolerance"/>. A top with two skins to switch between is read with each. It also
+/// fails when its top and legs, which meet at the waist, follow the bones less alike there than the author's
+/// (<see cref="WaistJoinLocalTests"/>).
 /// Where an outfit has no piece for the chest or the legs, the bare body is drawn there.
 /// <para/>
 /// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>outfits.tsv</c>, whose last column lists a fit's faults by view
@@ -221,6 +223,14 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
                       orderby more descending
                       select (More: more, Text: $"{Faults[kind]} {now.Pixels}/{was.Pixels} px, {Views[view].Name}{(state > 0 ? ", other skin" : "")}, "
                           + $"largest {now.Largest} px at {now.At.X * 1000f:F0} {now.At.Y * 1000f:F0} {now.At.Z * 1000f:F0}")).ToList();
+        if (author.File.Outfit is { Slot: "_top", Legs: not null })
+        {
+            // The views draw the models standing as made, where a waist that opens in motion is closed.
+            var (now, was) = (WaistJoinLocalTests.Apart(fit.Models[0], fit.Models[1]), WaistJoinLocalTests.Apart(author.Models[0], author.Models[1]));
+            if (now.Count > was.Count)
+                faults.Add((now.Count - was.Count, $"waist parts in motion at {now.Count}/{was.Count} places, most {now[0].Differs:F3} of the weight at "
+                    + $"{now[0].At.X * 1000f:F0} {now[0].At.Y * 1000f:F0} {now[0].At.Z * 1000f:F0}"));
+        }
         return new RefitCorpus.Reading(faults.Sum(f => f.More), author.Drawn.Sum(state => state.Sum(v => v.Sum(spot => spot.Pixels))),
             faults.Count > 0, string.Join("; ", faults.Select(f => f.Text)));
     }

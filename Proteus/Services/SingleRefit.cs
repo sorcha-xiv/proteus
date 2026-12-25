@@ -177,6 +177,7 @@ internal static partial class SingleRefit
         {
             if (Find(dst, "_dwn", legsRel, request.TargetSelected) is not { } legsTo)
                 return new Outcome(null, $"The target body has no _dwn size \"{legsRel}\".");
+            pairs[0] = pair = BodyRetarget.JoinWaist(pair, File.ReadAllBytes(dst.PathOf(legsTo)), log);
             hips = Hips(request, src, dst, garment, garmentBytes, legsTo, male, race, uvRemap, pairs);
             times.Lap("hips");
             cancel.ThrowIfCancellationRequested();
