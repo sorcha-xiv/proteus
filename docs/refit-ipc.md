@@ -112,8 +112,9 @@ The request is a JSON object; property names are case-insensitive.
   and the legs' own job, asked for with an equal request within 5 seconds of it, then gives that same fit at once.
   From 1.27 a shoe brings it too, without `targetLegs`: a boot with no body skin is read by those legs, and any shoe that
   reaches the leg is kept outside them the same way, as a boot over the stockings of its outfit. An older Proteus refuses it.
-- `targetTop` (1.43, `_dwn` only): the `Rel` of the target body's `_top` size the waistband moves onto. Null leaves cloth
-  above the hips to the legs body's edge, as before 1.43, and high-waisted trousers may then sink into the waist.
+- `targetTop` (1.43, `_dwn` only): the `Rel` of the target body's `_top` size the waistband moves onto, once it rises
+  20 mm or more over the source's legs body. Null leaves cloth above the hips to the legs body's edge, as before 1.43, and
+  high-waisted trousers may then sink into the waist.
 - `outfitTop` (1.16, an accessory; 1.27, a glove too; 1.43, legs with `targetTop`): full path of the chest model worn with
   it, as the game draws it, whose own body mesh tells the chest size it was made on. A glove uses it only when it carries
   no body skin. Before 1.27 a glove that brings it is refused. For a top's `outfitLegs` to be the legs' own job too, the
