@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 43), g.VersionFunc!());
+        Assert.Equal((1, 44), g.VersionFunc!());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RefitIpcProviderTests : IDisposable
 
         Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
                      g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
-        Assert.Equal((1, 43), g.VersionFunc!());
+        Assert.Equal((1, 44), g.VersionFunc!());
     }
 
     [Fact]
