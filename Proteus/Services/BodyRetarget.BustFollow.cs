@@ -164,7 +164,7 @@ internal static partial class BodyRetarget
         }
     }
 
-    private static bool IsBustBone(string bone) => BustTwins.ContainsKey(bone);
+    internal static bool IsBustBone(string bone) => BustTwins.ContainsKey(bone);
 
-    private static float BustShare(IEnumerable<(string Bone, float W)> weights) => weights.Where(i => IsBustBone(i.Bone)).Sum(i => i.W);
+    internal static float BustShare(IEnumerable<(string Bone, float W)> weights) => weights.Where(i => IsBustBone(i.Bone)).Sum(i => i.W);
 }
