@@ -564,7 +564,7 @@ internal static partial class BulgeSwap
     }
 
     /// <summary>Encode bone weights (bytes summing to 255, largest first) and their bone-table indices.</summary>
-    private static bool WriteWeights(byte[] o, int wAt, byte wType, int iAt, byte iType, Dictionary<string, float> w,
+    internal static bool WriteWeights(byte[] o, int wAt, byte wType, int iAt, byte iType, Dictionary<string, float> w,
                                      Func<string, int> localBone, out string reason)
     {
         reason = "";
