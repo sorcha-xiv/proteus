@@ -58,6 +58,10 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     private static readonly (string Name, float Yaw, float Below)[] Around =
         [("front", 0f, -40f), ("left", 50f, -40f), ("left behind", 130f, -20f), ("back", 180f, -40f), ("right behind", -130f, -20f), ("right", -50f, -40f)];
 
+    /// <summary>The largest bust from its sides too, where the cloth beside a breast is seen straight on: from nearer the
+    /// front the breast hides skin that comes through there. Any lower, the bare body's open wrists come into view.</summary>
+    private static readonly (string Name, float Yaw, float Below)[] Sides = [("left side", 75f, 0f), ("right side", -75f, 0f)];
+
     /// <summary>One view: a place on the body, from where, and whether the outfit is worn on the largest bust
     /// (<see cref="BonePose.WithLargestBust"/>).</summary>
     private readonly record struct Shot(string Name, ClothView.Camera Camera, bool Grown = false);
@@ -68,7 +72,8 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         ("", [.. Ring("chest", 1.22f, 0.17f), .. Ring("waist", 1.02f, 0.17f)]),
         ("-low", [.. Ring("hips", 0.86f, 0.17f), .. Ring("thighs", 0.62f, 0.17f)]),
         ("-below", [.. Ring("chest from below", 1.16f, 0.18f, below: true), .. Ring("hips from below", 0.86f, 0.18f, below: true)]),
-        ("-bust", [.. Ring("largest bust", 1.22f, 0.17f, grown: true), .. Ring("largest bust from below", 1.16f, 0.18f, below: true, grown: true)]),
+        ("-bust", [.. Ring("largest bust", 1.22f, 0.17f, grown: true), .. Ring("largest bust", 1.22f, 0.17f, grown: true, around: Sides),
+            .. Ring("largest bust from below", 1.16f, 0.18f, below: true, grown: true)]),
     ];
 
     private static readonly Shot[] Views = [.. Sheets.SelectMany(s => s.Views)];
@@ -170,8 +175,9 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         if (file.Outfit.Shoes is { } shoes) yield return ("_sho", shoes, file.Outfit.ShoesHint);
     }
 
-    private static IEnumerable<Shot> Ring(string name, float height, float half, bool below = false, bool grown = false)
-        => Around.Select(a => new Shot($"{name}, {a.Name}", new ClothView.Camera(new Vector3(0f, height, 0f), half, a.Yaw, below ? a.Below : 0f), grown));
+    private static IEnumerable<Shot> Ring(string name, float height, float half, bool below = false, bool grown = false,
+                                          (string Name, float Yaw, float Below)[]? around = null)
+        => (around ?? Around).Select(a => new Shot($"{name}, {a.Name}", new ClothView.Camera(new Vector3(0f, height, 0f), half, a.Yaw, below ? a.Below : 0f), grown));
 
     /// <summary>An outfit in one state, as made and on the largest bust.</summary>
     private sealed record State(ModelParts Standing, ModelParts Grown)
