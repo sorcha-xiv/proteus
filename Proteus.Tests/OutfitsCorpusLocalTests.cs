@@ -12,7 +12,8 @@ namespace Proteus.Tests;
 /// <summary>
 /// Every outfit installed under <c>PROTEUS_MODS</c> that was made on Eve, Gen3, Tre, Bibo+ or YAB (<see cref="ModOutfits"/>), its top,
 /// legs and shoes refitted together onto RueXB+ Small and Puffy+Buff, Gen A, as Sorcha asks for them, and read as the game
-/// draws them, faces from their front only, from chest to thigh all round and from below. Each view counts three
+/// draws them, faces from their front only, from chest to thigh all round and from below, and the chest again on the
+/// largest bust, where cloth rigged unlike the skin under it opens. Each view counts three
 /// <see cref="Faults"/>, and a fit fails when one view shows more of one than the author's outfit does in the same view,
 /// past <see cref="Tolerance"/>. A top with two skins to switch between is read with each. It also
 /// fails when its top and legs, which meet at the waist, follow the bones less alike there than the author's
@@ -21,8 +22,8 @@ namespace Proteus.Tests;
 /// <para/>
 /// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>outfits.tsv</c>, whose last column lists a fit's faults by view
 /// with where the largest spot lies on the body (mm: x to the wearer's left, y up from the floor, z forward; for a hole, the
-/// inside of the body seen through it), and three
-/// sheets per outfit (chest and waist, hips and thighs, from below): the author's above each fit, holes in magenta, other
+/// inside of the body seen through it), and four
+/// sheets per outfit (chest and waist, hips and thighs, from below, on the largest bust): the author's above each fit, holes in magenta, other
 /// faults yellow to red. <c>PROTEUS_OUTFIT_INSPECT</c>, set, also takes outfits made on Rue+ and leaves every fitted model
 /// beside the sheets, to look into one mod. <c>PROTEUS_OUTFIT_ONTO</c> fits them onto another body or size.
 /// </summary>
@@ -57,15 +58,20 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     private static readonly (string Name, float Yaw, float Below)[] Around =
         [("front", 0f, -40f), ("left", 50f, -40f), ("left behind", 130f, -20f), ("back", 180f, -40f), ("right behind", -130f, -20f), ("right", -50f, -40f)];
 
+    /// <summary>One view: a place on the body, from where, and whether the outfit is worn on the largest bust
+    /// (<see cref="BonePose.WithLargestBust"/>).</summary>
+    private readonly record struct Shot(string Name, ClothView.Camera Camera, bool Grown = false);
+
     /// <summary>The sheets, each a list of views: a place on the body from all round, level or from below.</summary>
-    private static readonly (string Name, (string Name, ClothView.Camera Camera)[] Views)[] Sheets =
+    private static readonly (string Name, Shot[] Views)[] Sheets =
     [
         ("", [.. Ring("chest", 1.22f, 0.17f), .. Ring("waist", 1.02f, 0.17f)]),
         ("-low", [.. Ring("hips", 0.86f, 0.17f), .. Ring("thighs", 0.62f, 0.17f)]),
         ("-below", [.. Ring("chest from below", 1.16f, 0.18f, below: true), .. Ring("hips from below", 0.86f, 0.18f, below: true)]),
+        ("-bust", [.. Ring("largest bust", 1.22f, 0.17f, grown: true), .. Ring("largest bust from below", 1.16f, 0.18f, below: true, grown: true)]),
     ];
 
-    private static readonly (string Name, ClothView.Camera Camera)[] Views = [.. Sheets.SelectMany(s => s.Views)];
+    private static readonly Shot[] Views = [.. Sheets.SelectMany(s => s.Views)];
 
     /// <summary>How far behind skin the cloth it came through may lie (30 mm): a pushed-out bust carries it no deeper.</summary>
     private const float CloseBehind = 0.03f;
@@ -164,27 +170,35 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         if (file.Outfit.Shoes is { } shoes) yield return ("_sho", shoes, file.Outfit.ShoesHint);
     }
 
-    private static IEnumerable<(string, ClothView.Camera)> Ring(string name, float height, float half, bool below = false)
-        => Around.Select(a => ($"{name}, {a.Name}", new ClothView.Camera(new Vector3(0f, height, 0f), half, a.Yaw, below ? a.Below : 0f)));
+    private static IEnumerable<Shot> Ring(string name, float height, float half, bool below = false, bool grown = false)
+        => Around.Select(a => new Shot($"{name}, {a.Name}", new ClothView.Camera(new Vector3(0f, height, 0f), half, a.Yaw, below ? a.Below : 0f), grown));
+
+    /// <summary>An outfit in one state, as made and on the largest bust.</summary>
+    private sealed record State(ModelParts Standing, ModelParts Grown)
+    {
+        internal ModelParts For(Shot shot) => shot.Grown ? Grown : Standing;
+    }
 
     /// <summary>The outfit's states: as the mod's default options draw it, and when its garment has two skins to switch
     /// between, with each of them.</summary>
-    private static List<ModelParts> States(IReadOnlyList<byte[]> models, RefitCorpus.Garment file)
+    private static List<State> States(IReadOnlyList<byte[]> models, RefitCorpus.Garment file)
     {
         var parts = models.Select(RefitCorpus.Read).ToList();
+        var grown = parts.Select((p, i) => BonePose.WithLargestBust(p, ModelSkinReader.Read(models[i], null, null)!)).ToList();
         // Read off the author's garment: a refit may leave out what it was switched by.
         var skins = BodyRetarget.SwitchedSkin(RefitCorpus.Read(File.ReadAllBytes(file.Path)), file.Outfit!.Slot);
-        ModelParts Without(IEnumerable<string> hidden)
+        State Without(IEnumerable<string> hidden)
         {
             var off = hidden.ToHashSet();
-            return parts.Select(p => BodyRetarget.Without(p, off)).Aggregate(CrumpleStagesLocalTests.Merge);
+            ModelParts Worn(List<ModelParts> pieces) => pieces.Select(p => BodyRetarget.Without(p, off)).Aggregate(CrumpleStagesLocalTests.Merge);
+            return new State(Worn(parts), Worn(grown));
         }
         return skins is null ? [Without(file.Outfit.Hidden)]
             : [Without(file.Outfit.Hidden.Except(skins.Covered).Union(skins.Bare)), Without(file.Outfit.Hidden.Except(skins.Bare).Union(skins.Covered))];
     }
 
     private static Spot[][][] Drawn(IReadOnlyList<byte[]> models, RefitCorpus.Garment file)
-        => [.. States(models, file).Select(state => Views.Select(v => Look(state, v.Camera).Faults
+        => [.. States(models, file).Select(state => Views.Select(v => Look(state.For(v), v.Camera).Faults
             .Select(fault => Largest(fault.Marked, fault.View)).ToArray()).ToArray())];
 
     /// <summary>One view as the game draws it, and the pixels of each of <see cref="Faults"/>. A hole is where a face turned
@@ -268,7 +282,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
         // Every state is counted; the one drawn is the one with the most past the author's, over all sizes.
         int state = Enumerable.Range(0, author.Drawn.Length).MaxBy(s => fits.OfType<Fitted>().Sum(fit => Enumerable.Range(0, Views.Length)
             .Sum(v => Faults.Select((_, kind) => Past(fit.Drawn[s][v][kind], author.Drawn[s][v][kind])).Sum())));
-        ModelParts?[] rows = [.. fits.Select(f => f?.Models).Prepend((IReadOnlyList<byte[]>)author.Models).Select(models => models is null ? null : States(models, author.File)[state])];
+        State?[] rows = [.. fits.Select(f => f?.Models).Prepend((IReadOnlyList<byte[]>)author.Models).Select(models => models is null ? null : States(models, author.File)[state])];
         foreach (var (sheet, views) in Sheets)
         {
             int width = ClothView.Size * views.Length;
@@ -277,7 +291,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
                 for (int c = 0; rows[row] is { } outfit && c < views.Length; c++)
                 {
                     int left = c * ClothView.Size, above = row * ClothView.Size;
-                    var (shown, faults) = Look(outfit, views[c].Camera);
+                    var (shown, faults) = Look(outfit.For(views[c]), views[c].Camera);
                     ClothRender.Paint(shown, faults[1].Marked.Union(faults[2].Marked).ToHashSet(), rgb, width, left, above);
                     foreach (int i in faults[0].Marked)
                     {

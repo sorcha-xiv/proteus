@@ -195,6 +195,19 @@ public class ClothRenderTests
     }
 
     [Fact]
+    public void The_largest_bust_carries_each_breast_out_from_its_own_root_and_leaves_the_chest()
+    {
+        var model = Legs().Model;
+        var skin = SyntheticSkeleton.Leaning("j_sebo_b", "j_mune_l", "iv_c_mune_r");
+        (model.Positions[3], model.Positions[4], model.Positions[5]) = (0.11f, 1.27f, 0.09f);
+        (model.Positions[6], model.Positions[7], model.Positions[8]) = (-0.11f, 1.27f, 0.09f);
+        var grown = BonePose.WithLargestBust(model, skin);
+        Assert.Equal(At(model, 0), At(grown, 0));
+        Assert.True(Vector3.Distance(At(grown, 1), new Vector3(0.12f, 1.27f, 0.10f)) < 1e-4f, At(grown, 1).ToString());
+        Assert.True(Vector3.Distance(At(grown, 2), new Vector3(-0.12f, 1.27f, 0.10f)) < 1e-4f, At(grown, 2).ToString());
+    }
+
+    [Fact]
     public void A_seated_pose_opens_the_knees()
     {
         var (model, skin, crotch) = Legs();
