@@ -307,12 +307,22 @@ internal static partial class BodyRetarget
         // Smoothed before the layers are paired, so partners still come out identical.
         if (acrossBodies && !tuned.NoWeightSmooth) SmoothWeights(model, own, result, bodyBones, held);
 
+        // A bust bone only the garment rigs stands for the body's own (see MoveLostBustBones) and is no chain of the
+        // garment's: taken for one, it was taken off cloth lying on the bust.
+        var bodyAndBust = new HashSet<string>(bodyBones, StringComparer.Ordinal);
+        bodyAndBust.UnionWith(BustTwins.Where(t => bodyBones.Contains(t.Value)).Select(t => t.Key));
+
+        // After the smoothing, which would take a little of it off again where the skin under the cloth turns from bust to
+        // ribs. Across body mods only, as the copy rule above.
+        if (crossBodyPasses && sources != null && !tuned.NoBustFollow)
+            FollowBust(model, own, wasAt, bodyAndBust, targets, [.. ownSkin ?? [], .. sources], result, held, sides);
+
         // After the smoothing, which would otherwise take cloth lying on the skin off the skin's weights again. Across body
         // mods only, as the copy rule above.
         if (crossBodyPasses && !tuned.NoSkinHug)
         {
             FollowBodyNearSkin(model, own, targets, result, held, sides, legFill);
-            DropOwnBonesNearBody(model, own, targets, result, bodyBones, held, sides, legFill);
+            DropOwnBonesNearBody(model, own, targets, result, bodyAndBust, held, sides, legFill);
             if (acrossBodies && !tuned.NoWeightSmooth) BlendShiri(model, own, result, bodyBones, held, legFill);
         }
 
@@ -622,12 +632,11 @@ internal static partial class BodyRetarget
                            : WithoutLegs(NearestAny(targets, p, side, out distance), legFill);
 
     private static (string Bone, float W)[]? NearestAny(List<(BodySurface Surface, XivLiveMesh.SkinnedMesh Skin)> targets,
-                                                       Vector3 p, int side, out float distance)
+                                                       Vector3 p, int side, out float distance, float reach = WeightReach)
     {
         BodySurface.Hit? best = null;
         XivLiveMesh.SkinnedMesh? on = null;
-        float reach = WeightReach;
-        distance = WeightReach;
+        distance = reach;
         foreach (var (surface, skin) in targets)
         {
             if (!surface.Nearest(p, reach, out var hit, side != 0 ? BodySides(skin) : null, -side)) continue;
@@ -1219,44 +1228,10 @@ internal static partial class BodyRetarget
     private static void SmoothWeights(ModelParts model, XivLiveMesh.SkinnedMesh own, (string Bone, float W)[]?[] result,
                                       IReadOnlySet<string> bodyBones, IReadOnlySet<int>? held)
     {
-        int vc = model.Positions.Length / 3;
-
         // One node per place, so a seam's split vertices smooth as one and stay identical.
-        var nodeOf = new int[vc];
-        Array.Fill(nodeOf, -1);
-        var byPlace = new Dictionary<(int, int, int), int>();
-        var members = new List<List<int>>();
-        foreach (int v in ClothVertices(model))
-        {
-            var key = ((int)MathF.Round(model.Positions[v * 3] * 1e5f), (int)MathF.Round(model.Positions[v * 3 + 1] * 1e5f),
-                       (int)MathF.Round(model.Positions[v * 3 + 2] * 1e5f));
-            if (!byPlace.TryGetValue(key, out int node))
-            {
-                byPlace[key] = node = members.Count;
-                members.Add([]);
-            }
-            nodeOf[v] = node;
-            members[node].Add(v);
-        }
+        var (members, adj) = ClothPlaces(model);
         int nodes = members.Count;
         if (nodes == 0) return;
-
-        var adj = new HashSet<int>[nodes];
-        for (int n = 0; n < nodes; n++) adj[n] = [];
-        foreach (var part in model.Parts)
-        {
-            if (part.Island >= 0 || SecondSkinWriter.IsBodySkinMaterial(part.Material)) continue;
-            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
-            {
-                int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
-                if (a < 0 || b < 0 || c < 0 || a >= vc || b >= vc || c >= vc) continue;
-                int na = nodeOf[a], nb = nodeOf[b], nc = nodeOf[c];
-                if (na < 0 || nb < 0 || nc < 0) continue;
-                if (na != nb) { adj[na].Add(nb); adj[nb].Add(na); }
-                if (nb != nc) { adj[nb].Add(nc); adj[nc].Add(nb); }
-                if (na != nc) { adj[na].Add(nc); adj[nc].Add(na); }
-            }
-        }
 
         // Per node: the whole influence list now (new where reweighted, else as authored), and whether it may move.
         var now = new List<(string Bone, float W)>[nodes];
@@ -1332,6 +1307,48 @@ internal static partial class BodyRetarget
             foreach (int v in members[n])
                 if (held == null || !held.Contains(v)) result[v] = [.. now[n]];
         }
+    }
+
+    /// <summary>The garment's cloth as places and what each is joined to: one per spot, so a texture seam's split vertices
+    /// count as one, with the vertices lying there and the places it shares a triangle's edge with.</summary>
+    private static (List<List<int>> Members, HashSet<int>[] Joined) ClothPlaces(ModelParts model)
+    {
+        int vc = model.Positions.Length / 3;
+
+        var nodeOf = new int[vc];
+        Array.Fill(nodeOf, -1);
+        var byPlace = new Dictionary<(int, int, int), int>();
+        var members = new List<List<int>>();
+        foreach (int v in ClothVertices(model))
+        {
+            var key = ((int)MathF.Round(model.Positions[v * 3] * 1e5f), (int)MathF.Round(model.Positions[v * 3 + 1] * 1e5f),
+                       (int)MathF.Round(model.Positions[v * 3 + 2] * 1e5f));
+            if (!byPlace.TryGetValue(key, out int node))
+            {
+                byPlace[key] = node = members.Count;
+                members.Add([]);
+            }
+            nodeOf[v] = node;
+            members[node].Add(v);
+        }
+        int nodes = members.Count;
+        var adj = new HashSet<int>[nodes];
+        for (int n = 0; n < nodes; n++) adj[n] = [];
+        foreach (var part in model.Parts)
+        {
+            if (part.Island >= 0 || SecondSkinWriter.IsBodySkinMaterial(part.Material)) continue;
+            for (int t = 0; t + 2 < part.Triangles.Length; t += 3)
+            {
+                int a = part.Triangles[t], b = part.Triangles[t + 1], c = part.Triangles[t + 2];
+                if (a < 0 || b < 0 || c < 0 || a >= vc || b >= vc || c >= vc) continue;
+                int na = nodeOf[a], nb = nodeOf[b], nc = nodeOf[c];
+                if (na < 0 || nb < 0 || nc < 0) continue;
+                if (na != nb) { adj[na].Add(nb); adj[nb].Add(na); }
+                if (nb != nc) { adj[nb].Add(nc); adj[nc].Add(nb); }
+                if (na != nc) { adj[na].Add(nc); adj[nc].Add(na); }
+            }
+        }
+        return (members, adj);
     }
 
     /// <summary>Summed absolute difference between two vertices' influences, by bone name.</summary>

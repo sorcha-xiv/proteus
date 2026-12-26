@@ -172,9 +172,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.43 reads a size its mod names in more than one word, for the outfit's legs apart, and takes it for a garment
     /// with no body skin, which its cloth is read for otherwise (<see cref="SizeNames"/>). It also carries the waistband of
     /// a legs garment onto the new chest (<see cref="SingleRefit.Request.TargetTop"/>).
+    /// Version 1.44 has loose cloth follow a bust larger than its author's as the skin under it does
+    /// (<see cref="BodyRetarget.FollowBust"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 43);
+    private static (int, int) ApiVersion() => (1, 44);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

@@ -23,20 +23,23 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     /// relax guard, and the cut that keeps a triangle the author's skin covers only inside).</summary>
     private static readonly BodyRetarget.Tuning Before = new(NoTuck: true, NoDeepClear: true, NoKeepStandoff: true,
                                                             NoSourceWorn: true, NoRelaxSinkGuard: true, NoCutInside: true,
-                                                            NoCopyAtSkin: true);
+                                                            NoCopyAtSkin: true, NoBustFollow: true);
 
     /// <summary>A game top with the tuck as change (a) made it: no deep clear, no open skin.</summary>
     private static readonly BodyRetarget.Tuning TuckOnly = new(NoDeepClear: true, NoOpenSkin: true, NoKeepStandoff: true,
-                                                              NoSourceWorn: true, NoRelaxSinkGuard: true, NoCopyAtSkin: true);
+                                                              NoSourceWorn: true, NoRelaxSinkGuard: true, NoCopyAtSkin: true, NoBustFollow: true);
 
     /// <summary>A game top as it was before the standoff pass: everything else on but the game chest's bra read and the
     /// relax guard, which came after (and build 1501's sag cap and pressed-skin cut: its coarse case changed).</summary>
     private static readonly BodyRetarget.Tuning NoPull = new(NoKeepStandoff: true, NoSourceWorn: true, NoRelaxSinkGuard: true,
                                                             NoCoarseSag: true, NoPressedSkinCut: true, NoKneeStandoff: true,
-                                                            NoCopyAtSkin: true);
+                                                            NoCopyAtSkin: true, NoBustFollow: true);
 
-    /// <summary>Cloth rigged as its own skin read at the cloth, as refit IPC 1.19 and before did.</summary>
-    private static readonly BodyRetarget.Tuning Pre120 = new(NoCopyAtSkin: true);
+    /// <summary>Cloth rigged as its own skin read at the cloth, as refit IPC 1.19 and before did, and left behind a bust that grew.</summary>
+    private static readonly BodyRetarget.Tuning Pre120 = new(NoCopyAtSkin: true, NoBustFollow: true);
+
+    /// <summary>Loose cloth left behind a bust that grew, as refit IPC 1.43 and before did.</summary>
+    private static readonly BodyRetarget.Tuning Pre144 = new(NoBustFollow: true);
 
     /// <summary>The coarse-face sag cap and the pressed-skin cut (build 1501) off: what a case pinned before them needs.</summary>
     private static readonly BodyRetarget.Tuning Pre1501 = new(NoCoarseSag: true, NoPressedSkinCut: true, NoKneeStandoff: true);
@@ -127,8 +130,8 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     public void Studio_cut_on_a_grown_bust_plans_as_before()
     {
         var (bytes, garment, pair, pieces) = GrownBust();
-        var plan = BodyRetarget.Plan(garment, bytes, [pair], "_top", held: NoneHeld, replaceSkin: true, acrossBodies: true,
-                                     clearBody: false, cutHidden: true, keepShape: pieces);
+        var plan = BodyRetarget.WithTuning(Pre144, () => BodyRetarget.Plan(garment, bytes, [pair], "_top", held: NoneHeld,
+            replaceSkin: true, acrossBodies: true, clearBody: false, cutHidden: true, keepShape: pieces));
         Pinned(plan.Model, GrownStudioCut);
     }
 
@@ -138,7 +141,7 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     public void A_mods_garment_on_a_grown_bust_plans_as_before()
     {
         var (bytes, garment, pair, _) = GrownBust();
-        var plan = RefitCore.PlanRefit(garment, bytes, [pair], "_top", across: true, gameGear: false, out _);
+        var plan = BodyRetarget.WithTuning(Pre144, () => RefitCore.PlanRefit(garment, bytes, [pair], "_top", across: true, gameGear: false, out _));
         Pinned(plan.Model, GrownModGarment);
     }
 
@@ -148,7 +151,7 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     public void An_accessory_over_a_grown_bust_plans_as_before()
     {
         var (bytes, garment, pair, _) = GrownBust();
-        var plan = RefitCore.PlanAccessoryRefit(garment, bytes, [pair], "_top", across: true, out _);
+        var plan = BodyRetarget.WithTuning(Pre144, () => RefitCore.PlanAccessoryRefit(garment, bytes, [pair], "_top", across: true, out _));
         Pinned(plan.Model, GrownAccessory);
     }
 
@@ -159,8 +162,8 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     {
         // KeepEnds' call, a glove reaching up the arm with the chest as its limb, the body cleared as the Studio may ask.
         var (bytes, garment, pair, pieces) = GrownBust();
-        var plan = BodyRetarget.Plan(garment, bytes, [pair], "_glv", held: NoneHeld, replaceSkin: true, acrossBodies: true,
-                                     clearBody: true, cutHidden: true, keepShape: pieces, swapSlot: "_top");
+        var plan = BodyRetarget.WithTuning(Pre144, () => BodyRetarget.Plan(garment, bytes, [pair], "_glv", held: NoneHeld,
+            replaceSkin: true, acrossBodies: true, clearBody: true, cutHidden: true, keepShape: pieces, swapSlot: "_top"));
         Pinned(plan.Model, GrownKeepEnds);
     }
 
@@ -171,8 +174,8 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     {
         // The every-size refit's call (SizeSetRefit): cut, never cleared.
         var (bytes, garment, pair, _) = GrownBust();
-        var plan = BodyRetarget.Plan(garment, bytes, [pair], "_top", held: new HashSet<int>(), replaceSkin: true,
-                                     acrossBodies: true, clearBody: false, cutHidden: true, keepShape: []);
+        var plan = BodyRetarget.WithTuning(Pre144, () => BodyRetarget.Plan(garment, bytes, [pair], "_top", held: new HashSet<int>(),
+            replaceSkin: true, acrossBodies: true, clearBody: false, cutHidden: true, keepShape: []));
         Pinned(plan.Model, GrownSizeSet);
     }
 
@@ -186,7 +189,7 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
         BodyRetarget.Planned Studio() => BodyRetarget.Plan(garment, bytes, [pair], "_top", held: NoneHeld, replaceSkin: true,
                                                            acrossBodies: true, clearBody: true, cutHidden: true,
                                                            keepShape: pieces, tuckSlot: RefitCore.TuckSlot(true, "_top"));
-        Pinned(BodyRetarget.WithTuning(new BodyRetarget.Tuning(NoTuck: true), Studio).Model, GrownStudioCutAndClear);
+        Pinned(BodyRetarget.WithTuning(Pre144 with { NoTuck = true }, Studio).Model, GrownStudioCutAndClear);
     }
 
     [Fact]
@@ -370,7 +373,7 @@ public class SkinTuckGoldenTests(ITestOutputHelper output)
     public void The_Studio_cut_and_clear_tuck_is_as_change_a_made_it()
     {
         // Without the open skin only: the Studio never deep-clears whatever the knobs say, and that is left to show here.
-        var noOpen = new BodyRetarget.Tuning(NoOpenSkin: true);
+        var noOpen = Pre144 with { NoOpenSkin = true };
         var bytes = SkinTuckSheet.LooseTop();
         var garment = ModelPartReader.Read(bytes)!;
         var loose = BodyRetarget.WithTuning(noOpen, () => BodyRetarget.Plan(
