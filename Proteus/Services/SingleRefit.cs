@@ -347,6 +347,13 @@ internal static partial class SingleRefit
             delivered = delivered with { Model = seen };
             times.Lap("seen");
         }
+        // After every press: where the skin lies says which cloth it goes with.
+        if (slot == "_top" && acrossBodies && !male && variants == null && !BodyRetarget.Tuned.NoSkinPress && !BodyRetarget.Tuned.NoSkinFollow
+            && delivered.Model is { } pressed && SkinPress.FollowCloth(pressed, log) is { } follows)
+        {
+            delivered = delivered with { Model = follows };
+            times.Lap("skin follow");
+        }
         if (delivered.Model is { } finished)
         {
             delivered = delivered with { Message = delivered.Message + Showing(garment, finished, variants) };
