@@ -160,6 +160,8 @@ internal static partial class BodyRetarget
     /// <param name="NoSeenGaps">Leave cut the skin a viewer looks right at, as refit IPC 1.42 and before did (see
     /// <see cref="SeenGaps"/>).</param>
     /// <param name="EaseOver">See <see cref="EaseOverDefault"/>; refit IPC 1.42 and before never eased.</param>
+    /// <param name="NoBustFollow">Leave loose cloth behind a bust larger than the author's, as refit IPC 1.43 and before did
+    /// (see <see cref="FollowBust"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -192,7 +194,7 @@ internal static partial class BodyRetarget
                                   bool NoPressSeen = false, bool NoSealedUncut = false,
                                   bool NoAuthorSplit = false, bool NoEvenLegs = false, bool NoSqueezedSkin = false,
                                   bool NoClothRelief = false, bool NoWaistJoin = false,
-                                  bool NoSeenGaps = false, float EaseOver = EaseOverDefault);
+                                  bool NoSeenGaps = false, bool NoBustFollow = false, float EaseOver = EaseOverDefault);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
