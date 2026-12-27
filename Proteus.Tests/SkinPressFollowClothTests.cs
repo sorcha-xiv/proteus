@@ -18,7 +18,9 @@ public class SkinPressFollowClothTests
     /// when nothing followed.</summary>
     /// <param name="gap">How far the cloth lies before the skin, metres; behind it when negative.</param>
     /// <param name="body">How much wider than the plate the body it was cut from is, metres each way.</param>
-    private static (float Middle, float[] Edge, float[] Cloth)? Followed(float gap, float cloth, string bone = Bust, string other = Chest, float body = 0f)
+    /// <param name="rigs">Other weights for the cloth and the skin than the bust's and the chest's.</param>
+    private static (float Middle, float[] Edge, float[] Cloth)? Followed(float gap, float cloth, string bone = Bust, string other = Chest, float body = 0f,
+                                                                          ((string, float)[] Over, (string, float)[] Under)? rigs = null)
     {
         // Four triangles round the last point, their outer edges open; the skin's mesh holds the spine's bone at one corner.
         static SyntheticModel.SurfaceMesh Fan(string material, float z, (string, float)[] rig, (string, float)[] corner, float wider = 0f)
@@ -28,9 +30,9 @@ public class SkinPressFollowClothTests
             return new(material, pos, [.. pos.Select(_ => Vector3.UnitZ)], [.. pos.Select(p => new Vector2(p.X, p.Y))],
                        [.. pos.Select((_, v) => v == 0 ? corner : rig)], [(0u, [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4])]);
         }
-        (string, float)[] over = [(Bust, cloth), (other, 1f - cloth)];
-        (string, float)[] under = [(Bust, 0.6f), (Chest, 0.4f)];
-        byte[] model = SyntheticModel.BuildSurface([], Fan(Skin, 0f, under, [(Bust, 0.6f), (Spine, 0.4f)]), Fan(Cloth, gap, over, over));
+        (string, float)[] over = rigs?.Over ?? [(Bust, cloth), (other, 1f - cloth)];
+        (string, float)[] under = rigs?.Under ?? [(Bust, 0.6f), (Chest, 0.4f)];
+        byte[] model = SyntheticModel.BuildSurface([], Fan(Skin, 0f, under, rigs is null ? [(Bust, 0.6f), (Spine, 0.4f)] : over), Fan(Cloth, gap, over, over));
         var whole = ModelPartReader.Read(SyntheticModel.BuildSurface([], Fan(Skin, 0f, under, under, body)))!;
         if (SkinPress.FollowCloth(model, whole) is not { } after) return null;
 
@@ -75,6 +77,15 @@ public class SkinPressFollowClothTests
     {
         // The cloth's fifth of the bust, and for its skirt's four fifths the skin's own balance: 0.2 + 0.8 * 0.6.
         Assert.Equal(0.68f, Followed(0.0005f, cloth: 0.2f, other: "j_sk_f_a_l")!.Value.Middle, 2);
+    }
+
+    [Theory]
+    [InlineData(0.12f, 0.6f)]   // a gusset, rigged to both thighs: the skin keeps its own
+    [InlineData(0f, 0.12f)]     // the hip, rigged to one: it goes with the cloth
+    public void Skin_between_the_legs_keeps_its_thigh(float otherThigh, float expected)
+    {
+        ((string, float)[], (string, float)[]) rigs = ([("j_kosi", 0.88f - otherThigh), ("j_asi_a_l", 0.12f), ("j_asi_a_r", otherThigh)], [("j_kosi", 0.4f), ("j_asi_a_l", 0.6f)]);
+        Assert.Equal(expected, Followed(0.0005f, 0f, bone: "j_asi_a_l", rigs: rigs)!.Value.Middle, 2);
     }
 
     [Theory]
