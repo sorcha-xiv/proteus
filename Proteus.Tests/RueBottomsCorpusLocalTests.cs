@@ -37,6 +37,8 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
         string target = LocalData.Path(RefitCorpus.RueXb), source = LocalData.Path(RefitCorpus.Rue);
         var legs = SingleRefit.Sizes(target, "_dwn", "0201");
         bool draw = ClothRender.Folder is not null;
+        byte[] bare = System.IO.File.ReadAllBytes(BodySizeCatalog.ResolveCaseInsensitive(target, legs.First(o => o.FullLabel.EndsWith(Legs[0])).Rel));
+        var crotch = BodyRetarget.FindCrotch([(RefitCorpus.Read(bare), ModelSkinReader.Read(bare, null, null)!)]);
         RefitCorpus.Run(new RefitCorpus.Gate<Made, CrotchRender.Look>
         {
             Garments = () => RefitCorpus.Garments("_dwn"),
@@ -55,7 +57,7 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
             AuthorShown = author => author.Look.Shown.Max(),
             Requests = (file, size) => [new SingleRefit.Request(file.Path, "_dwn", "0201", source, null, null, target, size.Rel, null,
                                                                 SourceHint: file.Hint)],
-            Fit = (author, models) => Showing(models[0]!, author.Options, draw),
+            Fit = (author, models) => Showing(models[0]!, author.Options, draw, crotch),
             Read = (author, fit) =>
             {
                 // The pose that shows the most past the author's model stands for the fit.
@@ -74,12 +76,12 @@ public class RueBottomsCorpusLocalTests(ITestOutputHelper output)
 
     /// <summary>What a model shows, the most of its two switched skins drawn alone when it has them; nothing in any
     /// pose for a model without skin at the crotch.</summary>
-    internal static CrotchRender.Look Showing(byte[] bytes, BodyRetarget.SkinVariants? options, bool draw)
+    internal static CrotchRender.Look Showing(byte[] bytes, BodyRetarget.SkinVariants? options, bool draw, BodyRetarget.CrotchAnchor? at = null)
     {
         var model = RefitCorpus.Read(bytes);
-        if (options is null) return CrotchRender.Of(bytes, model, draw) ?? CrotchRender.Look.Nothing;
-        var one = CrotchRender.Of(bytes, BodyRetarget.Without(model, options.Bare), draw) ?? CrotchRender.Look.Nothing;
-        var other = CrotchRender.Of(bytes, BodyRetarget.Without(model, options.Covered), draw) ?? CrotchRender.Look.Nothing;
+        if (options is null) return CrotchRender.Of(bytes, model, draw, at) ?? CrotchRender.Look.Nothing;
+        var one = CrotchRender.Of(bytes, BodyRetarget.Without(model, options.Bare), draw, at) ?? CrotchRender.Look.Nothing;
+        var other = CrotchRender.Of(bytes, BodyRetarget.Without(model, options.Covered), draw, at) ?? CrotchRender.Look.Nothing;
         return one.Total >= other.Total ? one : other;
     }
 }
