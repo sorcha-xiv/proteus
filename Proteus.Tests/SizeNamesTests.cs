@@ -78,6 +78,14 @@ public class SizeNamesTests
         Assert.Equal("Large", Settled(Confidence.Ambiguous, false, "Small", (4, 0.0020f), (2, 0.0021f)).Size);
     }
 
+    [Theory]
+    [InlineData("YAB", "YAB Small")]
+    [InlineData("YAB Dress", "YAB Small")]
+    [InlineData("Rue+", "Small")]
+    [InlineData(null, "Small")]
+    public void Of_two_bodies_sizes_scoring_alike_the_one_on_the_named_body_is_taken(string? name, string size)
+        => Assert.Equal(size, Settled(Confidence.Ambiguous, true, name, (0, 0.0020f), (6, 0.0021f)).Size);
+
     [Fact]
     public void With_no_skin_the_name_is_taken_and_else_a_clear_reading_of_the_cloth()
     {
