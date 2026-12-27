@@ -500,6 +500,14 @@ internal static partial class SingleRefit
         var meant = SizeNames.Named(hint, near.Select(s => s.Option));
         if (near.FirstOrDefault(s => meant.Contains(s.Option)) is { Option: { } hinted }) return (hinted, $"{reading}, named by its mod");
         var tied = BodySizeMatch.Tied(ranking).ToList();
+        // Two bodies in one folder can score alike: "Valentione Emmisary Culottes YAB-fix", an even 3.3 mm off YAB's legs at the
+        // waist and 2 to 10 mm off Rue+'s, scored a hair better on Rue+.
+        if (SizeNames.Sharing(hint, [.. tied.Select(s => s.Option)]) is { Count: > 0 } own)
+        {
+            tied.RemoveAll(s => !own.Contains(s.Option));
+            best = tied[0];
+            reading += ", on the body its mod names";
+        }
         // One name per answer: twins, one mesh rigged two ways, score alike.
         string between = string.Join(" or ", tied.GroupBy(s => MathF.Round(s.Rms * 1e5f)).Select(g => g.First().Option.Label).Take(3));
         return tied.All(s => s.Rms - best.Rms <= TieSpread)
