@@ -195,16 +195,30 @@ public class ClothRenderTests
     }
 
     [Fact]
-    public void The_largest_bust_carries_each_breast_out_from_its_own_root_and_leaves_the_chest()
+    public void Worn_the_lower_spine_draws_a_side_in_from_where_the_chest_carries_it()
+    {
+        // One place on the right side of the waist, by the chest's bone, the spine's below it and a jacket's own.
+        var worn = Worn(new Vector3(-0.159f, 1.173f, 0.114f), "j_sebo_b", "j_sebo_a", "j_ex_top_a_r");
+        Assert.InRange(Vector3.Distance(worn[0], worn[1]), 0.005f, 0.03f);
+        Assert.True(worn[1].X > worn[0].X, $"{worn[0]} {worn[1]}");
+        Assert.Equal(worn[0], worn[2]);
+    }
+
+    [Fact]
+    public void Worn_the_bust_stands_out_and_a_body_mods_bust_bone_goes_with_the_games()
+    {
+        var worn = Worn(new Vector3(0.09f, 1.22f, 0.15f), "j_sebo_b", "j_mune_l", "iv_c_mune_l");
+        Assert.True(worn[1].Z > worn[0].Z + 0.01f, $"{worn[0]} {worn[1]}");
+        Assert.Equal(worn[1], worn[2]);
+    }
+
+    /// <summary>Where one place goes by each of three bones.</summary>
+    private static Vector3[] Worn(Vector3 at, string first, string second, string third)
     {
         var model = Legs().Model;
-        var skin = SyntheticSkeleton.Leaning("j_sebo_b", "j_mune_l", "iv_c_mune_r");
-        (model.Positions[3], model.Positions[4], model.Positions[5]) = (0.11f, 1.27f, 0.09f);
-        (model.Positions[6], model.Positions[7], model.Positions[8]) = (-0.11f, 1.27f, 0.09f);
-        var grown = BonePose.WithLargestBust(model, skin);
-        Assert.Equal(At(model, 0), At(grown, 0));
-        Assert.True(Vector3.Distance(At(grown, 1), new Vector3(0.12f, 1.27f, 0.10f)) < 1e-4f, At(grown, 1).ToString());
-        Assert.True(Vector3.Distance(At(grown, 2), new Vector3(-0.12f, 1.27f, 0.10f)) < 1e-4f, At(grown, 2).ToString());
+        for (int v = 0; v < 3; v++) (model.Positions[v * 3], model.Positions[v * 3 + 1], model.Positions[v * 3 + 2]) = (at.X, at.Y, at.Z);
+        var worn = BonePose.Worn(model, SyntheticSkeleton.Leaning(first, second, third));
+        return [At(worn, 0), At(worn, 1), At(worn, 2)];
     }
 
     [Fact]
