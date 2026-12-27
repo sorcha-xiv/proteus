@@ -21,6 +21,9 @@ internal sealed partial class SkinPress
     /// (3 mm): with more room than that, neither a bust scaled up by a fifth nor another race's build brings skin through.</summary>
     internal const float FollowWhole = 0.001f, FollowReach = 0.003f;
 
+    /// <summary>How much of each thigh cloth goes with where it lies between the legs (5%), so the skin there keeps its own.</summary>
+    private const float BothThighs = 0.05f;
+
     /// <summary>How near an open edge of the new body an open skin edge is that body's own, and not one the refit cut under
     /// the cloth (5 mm).</summary>
     private const float SeamReach = 0.005f;
@@ -58,6 +61,7 @@ internal sealed partial class SkinPress
             if (!cloth.Nearest(at, FollowReach, out var hit) || Vector3.Dot(hit.Point - at, normal) < 0f) continue;
             var over = MeshMath.BlendWeights([.. BodyRetarget.Influences(bones, hit.A)], hit.U, [.. BodyRetarget.Influences(bones, hit.B)], hit.V,
                                              [.. BodyRetarget.Influences(bones, hit.C)], hit.W);
+            over = KeepThighs(mine, over);
             // What the cloth has of bones the skin cannot be given stays the skin's own.
             (string Bone, float W)[] shared = [.. over.Where(i => group.All(w => held[meshOf[w]].Contains(i.Bone)))];
             float share = Math.Clamp((FollowReach - hit.Distance) / (FollowReach - FollowWhole), 0f, 1f);
@@ -69,5 +73,24 @@ internal sealed partial class SkinPress
         int changed = VertexWeights.Rewrite(written, given.GetValueOrDefault);
         log?.Invoke($"skin press: {changed} skin vertices move as the cloth over them does");
         return changed > 0 ? written : null;
+    }
+
+    /// <summary>
+    /// The cloth's weights with the skin's own share of the legs where the cloth goes with both of them. A thigh bent to sit
+    /// swings skin centimetres, not the millimetres a bust or another race's build does: beside skin a little deeper, which
+    /// keeps 0.65 of its thigh, skin gone with the gusset tore the face between them out through it on "Midnight Empress"
+    /// (190 to 270 pixels seated, 4 with its own share).
+    /// </summary>
+    private static (string Bone, float W)[] KeepThighs((string Bone, float W)[] mine, (string Bone, float W)[] over)
+    {
+        static float Thigh((string Bone, float W)[] of, int side)
+            => of.Where(i => BodyRetarget.IsLegBone(i.Bone) && BodyRetarget.BoneSide(i.Bone) == side).Sum(i => i.W);
+        float keep = Math.Clamp(MathF.Min(Thigh(over, 1), Thigh(over, -1)) / BothThighs, 0f, 1f);
+        float body = over.Where(i => !BodyRetarget.IsLegBone(i.Bone)).Sum(i => i.W);
+        if (keep == 0f || body <= 0f) return over;
+        var legs = mine.Where(i => BodyRetarget.IsLegBone(i.Bone)).ToArray();
+        float left = 1f - legs.Sum(i => i.W);
+        (string Bone, float W)[] kept = [.. over.Where(i => !BodyRetarget.IsLegBone(i.Bone)).Select(i => (i.Bone, i.W / body * left)), .. legs];
+        return MeshMath.BlendWeights(over, 1f - keep, kept, keep, [], 0f);
     }
 }
