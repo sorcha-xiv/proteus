@@ -162,7 +162,7 @@ internal static partial class BodyRetarget
     /// <param name="EaseOver">See <see cref="EaseOverDefault"/>; refit IPC 1.42 and before never eased.</param>
     /// <param name="NoBustFollow">Leave loose cloth behind a bust larger than the author's, as refit IPC 1.43 and before did
     /// (see <see cref="FollowBust"/>).</param>
-    /// <param name="NoSkinFollow">Leave skin under close cloth the bust weight of the new body, as refit IPC 1.44 and before did
+    /// <param name="NoSkinFollow">Leave skin under close cloth the weights of the new body, as refit IPC 1.44 and before did
     /// (see <see cref="SkinPress.FollowCloth"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
