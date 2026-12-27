@@ -85,6 +85,10 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     /// <summary>How far to each side, in pixels, the cloth of an opened seam lies (3, about 3 mm).</summary>
     private const int SeamHalf = 3;
 
+    /// <summary>How far out on the arm the body's open wrists start (410 mm), which the game closes with hands no outfit here
+    /// has. Seen from the side as worn, they would count as holes.</summary>
+    private const float Wrists = 0.41f;
+
     private static readonly string[] Faults = ["hole", "skin through cloth", "cloth under skin"];
 
     [LocalDataFact(RefitCorpus.RueXb, LocalData.UvMaps)]
@@ -205,17 +209,19 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     }
 
     private static Spot[][][] Drawn(IReadOnlyList<byte[]> models, RefitCorpus.Garment file)
-        => [.. States(models, file).Select(state => Views.Select(v => Look(state.For(v), v.Camera).Faults
+        => [.. States(models, file).Select(state => Views.Select(v => Look(state, v).Faults
             .Select(fault => Largest(fault.Marked, fault.View, state.Standing)).ToArray()).ToArray())];
 
     /// <summary>One view as the game draws it, and the pixels of each of <see cref="Faults"/>. A hole is where a face turned
     /// away lies nearest and nothing, or the far side of the body, shows instead.</summary>
-    private static (ClothView.View Shown, (HashSet<int> Marked, ClothView.View View)[] Faults) Look(ModelParts outfit, ClothView.Camera camera)
+    private static (ClothView.View Shown, (HashSet<int> Marked, ClothView.View View)[] Faults) Look(State state, Shot shot)
     {
+        var (outfit, camera) = (state.For(shot), shot.Camera);
         var all = ClothView.Draw(outfit, camera);
         var shown = ClothView.Draw(OutfitHolesLocalTests.Facing(outfit, camera.ToCamera), camera, clothBeneath: true);
         var holes = Enumerable.Range(0, all.Id.Length)
-            .Where(i => all.Id[i] >= 0 && (shown.Id[i] < 0 || all.Depth[i] - shown.Depth[i] > Deep)).ToHashSet();
+            .Where(i => all.Id[i] >= 0 && (shown.Id[i] < 0 || all.Depth[i] - shown.Depth[i] > Deep)
+                        && MathF.Abs(all.CentreAt(i, state.Standing).X) < Wrists).ToHashSet();
         return (shown, [(holes, all), (ClothView.Through(shown).Where(i => ThroughCloth(shown, i)).ToHashSet(), shown), (ClothRender.Over(shown).ToHashSet(), shown)]);
     }
 
@@ -299,7 +305,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
                 for (int c = 0; rows[row] is { } outfit && c < views.Length; c++)
                 {
                     int left = c * ClothView.Size, above = row * ClothView.Size;
-                    var (shown, faults) = Look(outfit.For(views[c]), views[c].Camera);
+                    var (shown, faults) = Look(outfit, views[c]);
                     ClothRender.Paint(shown, faults[1].Marked.Union(faults[2].Marked).ToHashSet(), rgb, width, left, above);
                     foreach (int i in faults[0].Marked)
                     {
