@@ -501,6 +501,31 @@ public class OpenPatchAuthoredTests
         }
     }
 
+    /// <summary>A garment that draws no skin: cloth 12 mm inside the body it was made on (a waist's lid) is its own structure
+    /// and is left, cloth 2 mm inside is still pushed out of the new body.</summary>
+    [Theory]
+    [InlineData(-0.012f, false)]
+    [InlineData(-0.002f, true)]
+    public void Without_skin_of_its_own_cloth_deep_in_the_made_on_body_is_left(float z, bool pushed)
+    {
+        byte[] legs = Top(_ => z, withSkin: false);
+        BodyRetarget.SlotPair[] pairs = [Undershot(Bust(0f), Bust(0.02f), "_dwn")];
+        var on = Refit(legs, pairs, slot: "_dwn");
+        Assert.Equal(pushed, on.NeedDirect.Any(n => n > 0f));
+    }
+
+    /// <summary>At the body's open edge too, but only straight in from it: a point beyond the edge is not inside.</summary>
+    [Fact]
+    public void Inside_the_made_on_body_is_read_straight_in_from_its_edge()
+    {
+        BodyRetarget.SlotPair[] pairs = [Undershot(BodyFrom(Edge), BodyFrom(Edge), "_dwn")];
+        var before = BodyRetarget.TargetBody.Build(pairs, "_dwn", ModelPartReader.Read(Top(_ => 0f, withSkin: false))!, before: true);
+        Assert.True(before.Inside(new Vector3(X(4), Y(Edge), -0.012f), BodyRetarget.AuthoredProbeRange));
+        Assert.False(before.Inside(new Vector3(X(4), Y(Edge), 0.012f), BodyRetarget.AuthoredProbeRange));
+        Assert.False(before.Inside(new Vector3(X(4), Y(Edge), -0.007f), BodyRetarget.AuthoredProbeRange));
+        Assert.False(before.Inside(new Vector3(X(4), Y(Edge) - 0.02f, -0.012f), BodyRetarget.AuthoredProbeRange));
+    }
+
     [Fact]
     [Trait("Plan", "AC-open-patch-authored-5")]
     [Trait("Plan", "EDGE-open-patch-authored-9")]

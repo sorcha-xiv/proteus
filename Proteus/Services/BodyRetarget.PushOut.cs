@@ -242,6 +242,32 @@ internal static partial class BodyRetarget
             standoff = Vector3.Dot(p - hit.Point, hit.Normal);
             return true;
         }
+
+        /// <summary>
+        /// Whether a point is the garment's own structure by the body it was made on: deeper inside that body than
+        /// <see cref="ClearDepth"/>, and straight in from the skin it lands on (within 30°), which holds at the body's open
+        /// edge too. Asked for cloth of a garment that draws no skin near it, whose own skin therefore cannot say. The lid
+        /// "Valentione Emmisary Culottes" closes its waist with lies 25 mm inside the hips' upper edge: read as sunk in by
+        /// the refit, it was pushed out through them and took the waistband up to 47 mm with it.
+        /// </summary>
+        public bool Inside(Vector3 p, float maxDistance)
+        {
+            bool found = false;
+            BodySurface.Hit hit = default;
+            float best = maxDistance;
+            foreach (var body in made)
+            {
+                if (!body.Nearest(p, best, out var candidate)) continue;
+                best = candidate.Distance;
+                hit = candidate;
+                found = true;
+            }
+            return found && hit.Distance > ClearDepth
+                   && Vector3.Dot(p - hit.Point, hit.Normal) < -StraightIn * hit.Distance;
+        }
+
+        /// <summary>The cosine <see cref="Inside"/> asks of a landing (30°).</summary>
+        private const float StraightIn = 0.866f;
     }
 
     /// <summary>
@@ -1066,7 +1092,14 @@ internal static partial class BodyRetarget
             }
             else
             {
-                authored[n] = float.MaxValue;   // nowhere near skin as authored, so certainly not tucked under it
+                // Nowhere near skin as authored, so not tucked under it, unless the garment draws none and the body it
+                // was made on says so (see TargetBody.Inside).
+                if (before.Inside(p0, AuthoredProbeRange))
+                {
+                    buried[n] = true;
+                    continue;
+                }
+                authored[n] = float.MaxValue;
             }
             nodes.Add(n);
         }
