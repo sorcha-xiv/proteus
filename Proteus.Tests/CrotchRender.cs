@@ -52,10 +52,13 @@ internal static class CrotchRender
     /// <summary>The look of <paramref name="model"/>, read from <paramref name="bytes"/> (a model with some parts left
     /// out keeps its file's vertices); null for a model with no skin where the thighs meet, which has nothing to
     /// show there.</summary>
-    internal static Look? Of(byte[] bytes, ModelParts model, bool draw)
+    /// <param name="at">The crotch of the body the model was fitted onto. A model's own is read off its skin's bones, and a
+    /// refit gives skin under cloth that cloth's: the views would move with them.</param>
+    internal static Look? Of(byte[] bytes, ModelParts model, bool draw, BodyRetarget.CrotchAnchor? at = null)
     {
         if (ModelSkinReader.Read(bytes, null, null) is not { } skin
-            || BodyRetarget.FindCrotch([(model, skin)]) is not { } crotch) return null;
+            || BodyRetarget.FindCrotch([(model, skin)]) is not { } own) return null;
+        var crotch = at ?? own;
         int[] shown = new int[Poses.Length], over = new int[Poses.Length];
         byte[]? strip = draw ? ClothRender.Blank(StripWidth, ClothView.Size) : null;
         for (int p = 0; p < Poses.Length; p++)
