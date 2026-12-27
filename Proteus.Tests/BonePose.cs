@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using Proteus.Services;
@@ -7,26 +10,28 @@ namespace Proteus.Tests;
 
 /// <summary>
 /// A standing model with some of its bones moved, to see what a fit does once they move: cloth and skin rigged unlike lie
-/// together standing and come apart in motion. An estimate, not the game's skeleton: joints are guessed, and each vertex
-/// follows its bones by weight, blended linearly. Two models posed alike compare; a depth read off one alone is not the
-/// game's.
+/// together standing and come apart in motion. Each vertex follows its bones by weight, blended linearly.
 /// </summary>
 internal static class BonePose
 {
-    /// <summary>The largest bust the character creator gives, as the scale of the bust bones: the game's own range is 0.8 to
-    /// 1.2 up, and as near sideways.</summary>
-    private const float LargestBust = 1.2f;
+    /// <summary>How each bone moves a Midlander woman's model when a Viera wears it: bent onto her race as the game's
+    /// deformer does (her lower spine a tenth narrower, her bust larger), standing idle as in the first frame of her race's
+    /// idle, her bust the largest the character creator gives. A bone a row, its matrix's first three columns, metres;
+    /// a skeleton mod's bones go as the game's bone they hang from.</summary>
+    private static readonly Lazy<Dictionary<string, Matrix4x4>> Viera = new(() =>
+        File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "worn-viera.tsv")).Select(line => line.Split('\t')).ToDictionary(row => row[0], row =>
+        {
+            float[] f = [.. row.Skip(1).Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
+            return new Matrix4x4(f[0], f[1], f[2], 0f, f[3], f[4], f[5], 0f, f[6], f[7], f[8], 0f, f[9], f[10], f[11], 1f);
+        }));
 
-    /// <summary>The model as worn on a character with the largest bust: every breast bone (the game's <c>j_mune</c>, a body
-    /// mod's <c>iv_c_mune</c>) scaled about the root of its breast. <paramref name="skin"/> is the same file's bone
-    /// weights.</summary>
-    internal static ModelParts WithLargestBust(ModelParts model, XivLiveMesh.SkinnedMesh skin)
-    {
-        Matrix4x4 Breast(int side) => About(new Vector3(side * 0.06f, 1.27f, 0.04f), Matrix4x4.CreateScale(LargestBust));
-        Matrix4x4 left = Breast(1), right = Breast(-1);
-        return Move(model, skin, bone => !bone.Contains("mune", StringComparison.Ordinal) ? null
-            : BodyRetarget.BoneSide(bone) switch { > 0 => left, < 0 => right, _ => null });
-    }
+    /// <summary>The model as a player sees it worn, and not as modelled: on a Viera, standing idle, with the largest bust.
+    /// The race and the stance move the spine's bones apart, which cloth and the skin right under it may follow unlike.
+    /// <paramref name="skin"/> is the same file's bone weights.</summary>
+    internal static ModelParts Worn(ModelParts model, XivLiveMesh.SkinnedMesh skin)
+        // A garment's own bones hang from its slot's part of the body.
+        => Move(model, skin, bone => Viera.Value.TryGetValue(bone, out var moved) ? moved
+            : Viera.Value[bone.Contains("_top_", StringComparison.Ordinal) ? "j_sebo_b" : "j_kosi"]);
 
     /// <summary><paramref name="turn"/> about <paramref name="pivot"/> instead of the floor.</summary>
     internal static Matrix4x4 About(Vector3 pivot, Matrix4x4 turn)

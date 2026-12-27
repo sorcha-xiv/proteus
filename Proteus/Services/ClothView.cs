@@ -62,12 +62,14 @@ internal static class ClothView
         internal bool[] Skin { get; } = [.. Parts.Select(p => SecondSkinWriter.IsBodySkinMaterial(p.Material) || BodyRetarget.IsBodyPubeMaterial(p.Material))];
         internal bool[] Cloth { get; } = [.. Parts.Select(FacePoke.IsCloth)];
 
-        /// <summary>The centre of the triangle drawn at a pixel that has one.</summary>
-        internal Vector3 CentreAt(int pixel)
+        /// <summary>The centre of the triangle drawn at a pixel that has one, on <paramref name="other"/> where given: the same
+        /// model in another pose.</summary>
+        internal Vector3 CentreAt(int pixel, ModelParts? other = null)
         {
+            var model = other ?? Model;
             var (p, t) = Ids[Id[pixel]];
             var triangles = Parts[p].Triangles;
-            return (At(Model, triangles[t * 3]) + At(Model, triangles[t * 3 + 1]) + At(Model, triangles[t * 3 + 2])) / 3f;
+            return (At(model, triangles[t * 3]) + At(model, triangles[t * 3 + 1]) + At(model, triangles[t * 3 + 2])) / 3f;
         }
     }
 
