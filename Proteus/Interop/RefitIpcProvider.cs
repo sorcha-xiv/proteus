@@ -177,8 +177,9 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.45 has skin right under cloth go no further with the bust than that cloth
     /// (<see cref="SkinPress.FollowCloth"/>). Version 1.46 has it follow all of that cloth's bones, so a race whose spine the
     /// game draws narrower, or a stance that turns it, brings no skin through, on legs too (between them the skin keeps its
-    /// own share of the thighs), and reads a garment that two
-    /// bodies of one mod fit alike on the one its mod names (<see cref="SizeNames.Sharing"/>).
+    /// own share of the thighs), reads a garment that two bodies of one mod fit alike on the one its mod names
+    /// (<see cref="SizeNames.Sharing"/>), and leaves cloth deep inside the made-on body where a garment draws no skin of its
+    /// own (<see cref="BodyRetarget.TargetBody.Inside"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
     private static (int, int) ApiVersion() => (1, 46);

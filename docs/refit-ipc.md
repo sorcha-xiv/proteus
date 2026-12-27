@@ -61,7 +61,7 @@ Version 1.42 rigs a top's waist as the legs it is asked for, where a body mod's 
 Version 1.43 reads a size the mod names in its own words, for the outfit's legs apart, and refits garments with no body skin by it or by their cloth. It also carries a high waistband onto the new chest, for legs asked for with `targetTop`, draws the new body's skin where the fit uncovers what its author had hidden, and brings loose cloth back that clearing the body had carried further off it than needed.
 Version 1.44 has loose cloth follow a bust larger than its author's as the skin under it does.
 Version 1.45 has skin right under cloth go no further with the bust than that cloth.
-Version 1.46 has skin right under the cloth of a top or legs follow all of that cloth's bones, so another race's build or a stance brings none through (between the legs it keeps its own share of the thighs), and takes the body a `sourceHint` names where two bodies of one mod score alike.
+Version 1.46 has skin right under the cloth of a top or legs follow all of that cloth's bones, so another race's build or a stance brings none through (between the legs it keeps its own share of the thighs), takes the body a `sourceHint` names where two bodies of one mod score alike, and leaves cloth its author hid deep inside the body, such as a waistband's lid, where the garment draws no skin of its own.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
