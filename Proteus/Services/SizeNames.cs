@@ -70,6 +70,20 @@ internal static class SizeNames
         return [];
     }
 
+    /// <summary>Those of <paramref name="sizes"/> that carry a word of <paramref name="name"/> the others lack, such as the
+    /// name of one of two bodies a folder holds ("YAB Watermelon Crushers" beside "Watermelon Crushers"); empty when no word
+    /// tells them apart.</summary>
+    public static IReadOnlyList<BodyOption> Sharing(string? name, IReadOnlyCollection<BodyOption> sizes)
+    {
+        var said = AnyWord.Matches(name ?? "").Select(m => m.Value.ToLowerInvariant()).Where(word => word.Length >= NameLength).ToHashSet(StringComparer.Ordinal);
+        var listed = sizes.Select(size => (Size: size, Read(size.Name, size.Slot).Others)).ToList();
+        said.RemoveWhere(word => listed.All(size => size.Others.Contains(word)));
+        return [.. listed.Where(size => size.Others.Overlaps(said)).Select(size => size.Size)];
+    }
+
+    /// <summary>The shortest word that names a body (3 letters): "A" and "B" are shapes of one.</summary>
+    private const int NameLength = 3;
+
     private static Words Read(string text, string slot)
     {
         text = text.Replace('_', ' ');

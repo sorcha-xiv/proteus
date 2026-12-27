@@ -59,6 +59,9 @@ Version 1.40 refits piercings that come with no outfit, such as a pack of nipple
 Version 1.41 draws bare skin that stands up to 45 mm before the garment's own; past 35 mm 1.40 left it cut.
 Version 1.42 rigs a top's waist as the legs it is asked for, where a body mod's chest and legs sizes follow different belly bones, so the skin no longer parts there as the belly moves.
 Version 1.43 reads a size the mod names in its own words, for the outfit's legs apart, and refits garments with no body skin by it or by their cloth. It also carries a high waistband onto the new chest, for legs asked for with `targetTop`, draws the new body's skin where the fit uncovers what its author had hidden, and brings loose cloth back that clearing the body had carried further off it than needed.
+Version 1.44 has loose cloth follow a bust larger than its author's as the skin under it does.
+Version 1.45 has skin right under cloth go no further with the bust than that cloth.
+Version 1.46 has skin right under the cloth of a top or legs follow all of that cloth's bones, so another race's build or a stance brings none through, and takes the body a `sourceHint` names where two bodies of one mod score alike.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -97,7 +100,8 @@ The request is a JSON object; property names are case-insensitive.
   else being refused; from 1.43 any text (`YAB Medium_Buff`, `sc small`), its lines tried in order. It is used when the
   body mesh reading cannot tell its best size from another, to pick among the sizes near it, and for a garment
   that draws no body skin; the message then says so. A clear reading of the skin wins over it, and a hint that names
-  none of the sizes changes nothing. A Proteus older than 1.3 ignores it.
+  none of the sizes changes nothing, except that a word only some of the tied sizes carry picks among them (1.46: `YAB`
+  for a mod that holds YAB's sizes beside Rue+'s). A Proteus older than 1.3 ignores it.
 - `outfitLegsHint` (1.43): the `sourceHint` of `outfitLegs`, as the legs' own request gives it, or null.
 - `sourceSelected`: the source body mod's ticked options (`{ "group": ["option"] }`), or null for its defaults.
 - `targetBody`: full path of the body mod folder to refit onto; the same folder as `sourceBody` refits between its sizes.

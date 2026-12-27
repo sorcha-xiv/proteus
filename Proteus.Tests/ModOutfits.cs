@@ -46,8 +46,8 @@ internal static class ModOutfits
     private sealed record Served(string Set, string Slot, string File, Option From, string? Body)
     {
         /// <summary>How the option serving it names its size: its name, then its group's, each after the body's
-        /// (<see cref="SizeNames.Named"/>).</summary>
-        public string? Hint => From.Name.Length == 0 ? null : $"{Body} {From.Name}\n{Body} {From.Group}";
+        /// (<see cref="SizeNames.Named"/>); the body's name alone where no option serves it.</summary>
+        public string? Hint => From.Name.Length == 0 ? Body : $"{Body} {From.Name}\n{Body} {From.Group}";
     }
 
     /// <summary>One option, or the mod's default data (no names): whether it is on by default, whether it is the only one
