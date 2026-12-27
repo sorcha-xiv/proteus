@@ -348,8 +348,8 @@ internal static partial class SingleRefit
             times.Lap("seen");
         }
         // After every press: where the skin lies says which cloth it goes with.
-        if (slot == "_top" && acrossBodies && !male && variants == null && !BodyRetarget.Tuned.NoSkinPress && !BodyRetarget.Tuned.NoSkinFollow
-            && delivered.Model is { } pressed && SkinPress.FollowCloth(pressed, log) is { } follows)
+        if (slot is "_top" or "_dwn" && acrossBodies && !male && variants == null && !BodyRetarget.Tuned.NoSkinPress && !BodyRetarget.Tuned.NoSkinFollow
+            && delivered.Model is { } pressed && SkinPress.FollowCloth(pressed, pair.Target, log) is { } follows)
         {
             delivered = delivered with { Model = follows };
             times.Lap("skin follow");
