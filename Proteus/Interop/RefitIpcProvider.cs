@@ -175,10 +175,11 @@ public sealed class RefitIpcProvider : IDisposable
     /// Version 1.44 has loose cloth follow a bust larger than its author's as the skin under it does
     /// (<see cref="BodyRetarget.FollowBust"/>).
     /// Version 1.45 has skin right under cloth go no further with the bust than that cloth
-    /// (<see cref="SkinPress.FollowCloth"/>).
+    /// (<see cref="SkinPress.FollowCloth"/>). Version 1.46 has it follow all of that cloth's bones, so a race whose spine the
+    /// game draws narrower, or a stance that turns it, brings no skin through.
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 45);
+    private static (int, int) ApiVersion() => (1, 46);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>
