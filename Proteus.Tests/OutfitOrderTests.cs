@@ -174,6 +174,21 @@ public class OutfitOrderTests
         Assert.All(run.Delta, d => Assert.Equal(default, d));
     }
 
+    /// <summary>A tunic's lid over its trousers' lid, both deep in the waist, where neither is seen: nothing moves. Just
+    /// under the skin, where a body's edge or a gap can show it, the order is still kept.</summary>
+    [Theory]
+    [InlineData(-0.010f, false)]
+    [InlineData(-0.005f, true)]
+    public void Cloth_the_author_hid_deep_in_the_body_asks_nothing(float height, bool lifted)
+    {
+        var tunic = Sheets(ClothMaterial, 21, height);
+        var outfit = new BodyRetarget.Outfit(Sheets(ClothMaterial, 21, height - 0.0025f), Sheets(ClothMaterial, 21, 0.005f));
+
+        var run = Keep(tunic, outfit);
+
+        Assert.Equal(lifted, run.Moved > 0);
+    }
+
     [Fact]
     [Trait("Plan", "EDGE-outfit-fit-2")]
     public void Held_and_kept_shape_nodes_never_move()
