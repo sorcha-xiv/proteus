@@ -34,6 +34,7 @@ internal static class ModOutfits
         ("Rue+", "Rue+", Word(@"\brue\b")),
         ("RueXB+", null, Word(@"\brue ?xb")),
         ("Bibo+", "[HS] Bibo+ (Bibo+ Base Install)", Word(@"\bbibo")),
+        ("Bimbo+", "[HS] Rox+", Word(@"\bbimbo\b|\brox\+")),
         ("YAB", "The Basics _ Rue+ & YAB+", Word(@"\byab\b|\byet another body")), ("Lavabod", null, Word(@"\blavabod")),
         ("LaRue", null, Word(@"\blarue\b")), ("Neolithe", null, Word(@"\bneolithe")), ("TBSE", null, Word(@"\btbse|\bthe body se\b")),
     ];
@@ -54,8 +55,8 @@ internal static class ModOutfits
     /// its group can have on, and what it switches.</summary>
     private sealed record Option(string Group, string Name, bool On, bool Alone, JsonElement Data);
 
-    /// <summary>Every outfit this run takes, once per top's content, by mod. Those made on Rue+ come only with
-    /// <paramref name="rue"/>: the tops and bottoms gates cover their pieces.</summary>
+    /// <summary>Every outfit this run takes, once per top's content, by mod, whose body mod is installed. Those made on Rue+
+    /// come only with <paramref name="rue"/>: the tops and bottoms gates cover their pieces.</summary>
     internal static IEnumerable<RefitCorpus.Garment> All(string mods, bool rue)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -66,7 +67,7 @@ internal static class ModOutfits
                 || Bodies.Any(b => string.Equals(b.Folder, mod, StringComparison.OrdinalIgnoreCase)) || mod == "RUEXB+") continue;
             using var json = JsonDocument.Parse(File.ReadAllBytes(meta));
             foreach (var garment in Of(dir, mod, json.RootElement))
-                if ((rue || garment.Outfit!.Body != "Rue+") && RefitCorpus.Asked(mod, garment.Rel)
+                if ((rue || garment.Outfit!.Body != "Rue+") && Directory.Exists(Path.Combine(mods, garment.Outfit!.Body)) && RefitCorpus.Asked(mod, garment.Rel)
                     && seen.Add(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(garment.Path))))) yield return garment;
         }
     }
