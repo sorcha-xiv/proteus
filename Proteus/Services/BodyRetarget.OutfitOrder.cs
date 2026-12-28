@@ -297,7 +297,9 @@ internal static partial class BodyRetarget
     /// highest in that cell), against the margin now (<c>m1</c>, on the new body against the piece as refitted). A
     /// sample short of <c>min(m0, gap)</c> asks for the difference, at the point of the skin under it. A sample the
     /// author had touching the piece or under it asks nothing (<see cref="LayerOrderTouching"/>), and nor does one with
-    /// no piece in its cell on either body. A face wider than a cell is sampled across too, and asks for its largest
+    /// no piece in its cell on either body, nor one the author hid deeper in the body than <see cref="ClearDepth"/>, where
+    /// neither piece is seen: the lid across "Isle Shepherd's" tunic asked for up to 31 mm over the lid of its trousers, and
+    /// buckled the waist over the hips. A face wider than a cell is sampled across too, and asks for its largest
     /// shortfall at its three corners: only they move, and a lift between them reaches the middle in part.
     /// </summary>
     private static List<(Vector3 At, float Need)> OutfitNeeds(Sets sets, Vec3[] nodeDelta, bool[] movable,
@@ -312,7 +314,9 @@ internal static partial class BodyRetarget
             hit = default;
             if (!NearestOf(source, authored, out var was)) return 0f;
             if (!below.TryGetValue(OutfitCellOf(was.Point), out float hSrc)) return 0f;
-            float m0 = Vector3.Dot(authored - was.Point, was.Normal) - hSrc;
+            float h0 = Vector3.Dot(authored - was.Point, was.Normal);
+            if (h0 < -ClearDepth) return 0f;
+            float m0 = h0 - hSrc;
             if (m0 <= LayerOrderTouching) return 0f;
             if (!NearestOf(target, placed, out hit)) return 0f;
             if (!now.TryGetValue(OutfitCellOf(hit.Point), out float hTgt)) return 0f;
