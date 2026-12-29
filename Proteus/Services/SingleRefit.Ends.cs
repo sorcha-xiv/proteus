@@ -44,7 +44,7 @@ internal static partial class SingleRefit
             var read = KeepEnds.StudioLimb(reading, garment, bones, request.Race, request.SourceBody, src);
             if (read.Route == Route.SkinOnly)
                 return new Outcome(null, $"It reaches no {reach}, so it keeps its own shape: nothing to refit.");
-            string? outfit = slot == "_sho" ? request.OutfitLegs : request.OutfitTop;
+            string? outfit = slot == "_sho" ? request.LegsOfBody : request.OutfitTop;
             if (read.Route == Route.NoSkin && outfit == null)
                 return new Outcome(null, $"It carries no body skin to read the {reach} it was made on from; name the size.");
             var (best, said) = read.Route == Route.NoSkin ? FromOutfit(outfit!, limb, request, src)

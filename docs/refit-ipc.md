@@ -11,7 +11,7 @@ any Proteus. It serves the same labels and versions with `SorchaRefit.` in place
 
 | Label | Kind | Arguments | Returns |
 |---|---|---|---|
-| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 43)` |
+| `Proteus.Refit.ApiVersion` | Func | none | `(int Major, int Minor)`, now `(1, 47)` |
 | `Proteus.Refit.ListSizes` | Func | `string bodyFolder, string slot, string race` | `List<(string Rel, string Group, string Section, string Name)>` |
 | `Proteus.Refit.Start` | Func | `string requestJson` | `(int Job, string Message)` |
 | `Proteus.Refit.Result` | Func | `int job` | `(string State, string Message, byte[]? Model)` |
@@ -62,6 +62,7 @@ Version 1.43 reads a size the mod names in its own words, for the outfit's legs 
 Version 1.44 has loose cloth follow a bust larger than its author's as the skin under it does.
 Version 1.45 has skin right under cloth go no further with the bust than that cloth.
 Version 1.46 has skin right under the cloth of a top or legs follow all of that cloth's bones, so another race's build or a stance brings none through (between the legs it keeps its own share of the thighs), takes the body a `sourceHint` names where two bodies of one mod score alike, and leaves cloth its author hid deep inside the body, such as a waistband's lid, where the garment draws no skin of its own.
+Version 1.47 clears faces drawn 100 mm across, leaves the fine cloth of bottoms smooth over the belly, keeps a loose piece such as a scarf in front of the cloth under it, takes the size a `sourceHint` names for skin its author reshaped, and takes `outfitLegsBody`.
 Callers can record the version with each model and refit it when the minor increases.
 
 ## Calls
@@ -116,6 +117,9 @@ The request is a JSON object; property names are case-insensitive.
   and the legs' own job, asked for with an equal request within 5 seconds of it, then gives that same fit at once.
   From 1.27 a shoe brings it too, without `targetLegs`: a boot with no body skin is read by those legs, and any shoe that
   reaches the leg is kept outside them the same way, as a boot over the stockings of its outfit. An older Proteus refuses it.
+- `outfitLegsBody` (1.47, with `outfitLegs`): full path of the body mod folder those legs were made on, or null when it is
+  `sourceBody`. A pack can put a top made on one body over legs made on another. Such legs are refitted from their own body
+  and tell nothing of the hips the top was made on. Their own job then brings no `outfitTop`.
 - `targetTop` (1.43, `_dwn` only): the `Rel` of the target body's `_top` size the waistband moves onto, once it rises
   20 mm or more over the source's legs body. Null leaves cloth above the hips to the legs body's edge, as before 1.43, and
   high-waisted trousers may then sink into the waist.

@@ -1547,7 +1547,9 @@ internal static partial class BodyRetarget
                 var isHip = HipTest(pairs);
                 pushed += LiftUnderbust(faceCheck, drawn, nodeDelta, pushedBy, ref worstPush, stay, isBreast, isHip);
             }
-            pushed += ClearFaces(faceCheck, nodeDelta, pushedBy, ref worstPush, stay, pressed, garmentSlot == "_dwn");
+            pushed += ClearFaces(faceCheck, nodeDelta, pushedBy, ref worstPush, stay, pressed, garmentSlot == "_dwn",
+                                 pressed != null && garmentSlot == "_dwn" && !Tuned.NoBellyLeave ? BellyTest(pairs, garmentSlot) : null,
+                                 wide: pressesSkin && !Tuned.NoWideFaces);
         }
         Stage("face-settle");
 
@@ -1623,6 +1625,11 @@ internal static partial class BodyRetarget
             Stage("shared-seam");
         }
 
+        if (pressesSkin && garmentSlot == "_top" && layered != null && !Tuned.NoKeepInFront)
+        {
+            KeepInFront(garment, sets, nodeDelta, stay, layered);
+            Stage("in-front");
+        }
         if (covered != null) KeepLayerOrder(sets, covered, nodeDelta, stay, layered!, drawn, floor: LayerFloorFor(clearBody),
                                              rootedCover: faceCheck?.RootedNode);
         Stage("layer-order");

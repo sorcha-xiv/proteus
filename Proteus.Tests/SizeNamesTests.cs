@@ -65,6 +65,16 @@ public class SizeNamesTests
     public void A_clear_reading_of_the_skin_wins_over_the_name()
         => Assert.Equal("Small", Settled(Confidence.Likely, false, "Large", (0, 0.001f), (4, 0.004f)).Size);
 
+    /// <summary>Skin its author reshaped lies close to no size (2.3 mm), so a size near it that the mod names is the one.</summary>
+    [Fact]
+    public void Of_skin_its_author_reshaped_the_named_size_is_taken_when_it_is_near()
+    {
+        Assert.Equal("Medium", Settled(Confidence.Likely, false, "Medium", (4, 0.0023f), (2, 0.0028f)).Size);
+        Assert.Equal("Large", Settled(Confidence.Likely, false, "Small", (4, 0.0023f), (2, 0.0028f)).Size);
+        Assert.Equal("Large", Settled(Confidence.Likely, false, "Medium", (4, 0.0012f), (2, 0.0014f)).Size);
+        Assert.Equal("Large", Settled(Confidence.Likely, false, null, (4, 0.0023f), (2, 0.0028f)).Size);
+    }
+
     [Fact]
     public void Of_sizes_the_skin_cannot_tell_apart_the_named_one_is_taken_and_else_only_a_close_tie()
     {

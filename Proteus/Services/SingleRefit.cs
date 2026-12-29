@@ -55,11 +55,18 @@ internal static partial class SingleRefit
     /// gives it: a small chest's word is no small butt's.</param>
     /// <param name="TargetTop">A legs garment: the chest size of the target body its waistband moves onto (<see cref="Waist"/>);
     /// null leaves it to the legs body's edge.</param>
+    /// <param name="OutfitLegsBody">The body mod folder <paramref name="OutfitLegs"/> were made on, null when it is
+    /// <paramref name="SourceBody"/>. A pack can put a top made on one body over legs made on another ("Frilly Bikini": TF3
+    /// over Tre); such legs are refitted from their own, and say nothing of the hips the top was made on.</param>
     internal sealed record Request(string Garment, string Slot, string Race, string SourceBody, string? SourceSize,
                                    Dictionary<string, List<string>>? SourceSelected, string TargetBody, string TargetSize,
                                    Dictionary<string, List<string>>? TargetSelected, string? TargetLegs = null,
                                    string? OutfitLegs = null, string? SourceHint = null, string? OutfitTop = null,
-                                   string? OutfitLegsHint = null, string? TargetTop = null);
+                                   string? OutfitLegsHint = null, string? TargetTop = null, string? OutfitLegsBody = null)
+    {
+        /// <summary><see cref="OutfitLegs"/> when they were made on the garment's own body, for what they tell of it.</summary>
+        internal string? LegsOfBody => OutfitLegsBody is null || SameFolder(OutfitLegsBody, SourceBody) ? OutfitLegs : null;
+    }
 
     /// <summary>The refitted model, or null and why not. A refit's message names the sizes it went from and onto.</summary>
     internal sealed record Outcome(byte[]? Model, string Message)
@@ -109,6 +116,8 @@ internal static partial class SingleRefit
         if (r.OutfitLegs != null && (!IsFullPath(r.OutfitLegs) || !r.OutfitLegs.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)
                                      || !File.Exists(r.OutfitLegs)))
             return "The outfit legs must be the full path of an existing .mdl file.";
+        if (r.OutfitLegsBody != null && (r.OutfitLegs == null || !IsFullPath(r.OutfitLegsBody) || !Directory.Exists(r.OutfitLegsBody)))
+            return "The outfit legs' body needs outfit legs, and must be the full path of a mod folder.";
         return null;
     }
 
@@ -421,7 +430,7 @@ internal static partial class SingleRefit
         var options = src.For("_dwn", request.Race);
         BodyOption? legsFrom = null;
         string how = "the source body has no legs sizes";
-        if (options.Count > 0 && request.OutfitLegs is { } outfitLegs
+        if (options.Count > 0 && request.LegsOfBody is { } outfitLegs
             && File.ReadAllBytes(outfitLegs) is var legsBytes && ModelPartReader.Read(legsBytes) is { } legs)
         {
             (legsFrom, how) = MadeOn(legs, legsBytes, options, src, request.OutfitLegsHint);
@@ -459,8 +468,10 @@ internal static partial class SingleRefit
                                                     KeptLegs? kept)
     {
         if (over.OutfitLegs is not { } legs || BodyRetarget.Tuned.NoOutfitOrder) return null;
-        var fit = Run(new Request(legs, "_dwn", over.Race, over.SourceBody, null, over.SourceSelected, over.TargetBody, size,
-                                  over.TargetSelected, SourceHint: over.OutfitLegsHint, OutfitTop: over.Slot == "_top" ? over.Garment : null,
+        bool own = over.LegsOfBody != null;
+        var fit = Run(new Request(legs, "_dwn", over.Race, own ? over.SourceBody : over.OutfitLegsBody!, null, own ? over.SourceSelected : null,
+                                  over.TargetBody, size, over.TargetSelected, SourceHint: over.OutfitLegsHint,
+                                  OutfitTop: over.Slot == "_top" && own ? over.Garment : null,
                                   TargetTop: over.Slot == "_top" ? over.TargetSize : null), uvRemap, cancel: cancel, kept: kept);
         return fit.Model is { } model && ModelPartReader.Read(File.ReadAllBytes(legs)) is { } authored
                && ModelPartReader.Read(model) is { } refitted ? new(authored, refitted) : null;
@@ -494,9 +505,17 @@ internal static partial class SingleRefit
         string reading = ranking.FromCloth ? $"by its cloth, {ranking.Confidence}" : ranking.Confidence.ToString();
         if ((noSkin || ranking.FromCloth) && SizeNames.Named(hint, options) is [var named, ..]) return (named, $"{reading}, named by its mod");
         if (noSkin || ranking.Best is not { } best) return (null, reading);
-        if (ranking.Confidence != BodySizeMatch.Confidence.Ambiguous) return (best.Option, reading);
-
         var near = ranking.Scores.Where(s => s.Rms <= best.Rms * NamedReach).ToList();
+        if (ranking.Confidence != BodySizeMatch.Confidence.Ambiguous)
+        {
+            // Skin the author reshaped lies on no size where the sizes part, and the rest of it lies on them all alike.
+            var alike = ranking.Confidence == BodySizeMatch.Confidence.Likely && !ranking.FromCloth && best.Rms >= ReshapedRms
+                ? near.Where(s => s.HitRate >= best.HitRate).ToList() : [];
+            var called = SizeNames.Named(hint, alike.Select(s => s.Option));
+            return called.Count == 0 || called.Contains(best.Option) ? (best.Option, reading)
+                : (alike.First(s => called.Contains(s.Option)).Option, $"{reading}, named by its mod");
+        }
+
         var meant = SizeNames.Named(hint, near.Select(s => s.Option));
         if (near.FirstOrDefault(s => meant.Contains(s.Option)) is { Option: { } hinted }) return (hinted, $"{reading}, named by its mod");
         var tied = BodySizeMatch.Tied(ranking).ToList();
@@ -517,6 +536,11 @@ internal static partial class SingleRefit
     /// <summary>How much further off than the closest size (1.5 times) one its mod names may score where the reading cannot
     /// tell: a coat's "Large" drawing little but the neck scored 3.09 mm against Small's 2.16.</summary>
     private const float NamedReach = 1.5f;
+
+    /// <summary>How far off its closest size (1.5 mm) skin lies that its author reshaped: "The Basics"' Rue+ Medium bra, its
+    /// breasts pressed, lies 2.84 mm off Medium and 2.32 mm off Large, the rest of its skin on both. Skin left as the body
+    /// mod made it lies within a few tenths.</summary>
+    internal const float ReshapedRms = 0.0015f;
 
     /// <summary>
     /// How far apart (0.25 mm) the sizes a garment cannot tell apart may score for the closest to be taken: shapes of one

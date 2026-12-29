@@ -12,7 +12,8 @@ namespace Proteus.Tests;
 
 /// <summary>
 /// What lies at one spot of an outfit's fit, to tell why a fault the outfits gate lists is there: <c>PROTEUS_OUTFIT_SPOT</c>
-/// is the spot as that list gives it (mm: "48 1141 100"), <c>PROTEUS_CORPUS_MODS</c> names the garment and
+/// is the spot as that list gives it (mm: "48 1141 100"; faults lie on the fit and creases on the garment as made, so cloth is read
+/// that lies there on either), <c>PROTEUS_CORPUS_MODS</c> names the garment and
 /// <c>PROTEUS_OUTFIT_ONTO</c> the body, as for the gate. It prints how far the cloth ending there stood over its own skin as
 /// authored, after each stage of the solve and in the finished model, what the refit said of its presses, the bones the cloth
 /// and the skin under it follow, the skin each piece draws against the bare bodies' and against the other piece's cloth, and
@@ -46,12 +47,26 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
         {
             output.WriteLine($"== {file.Mod} {request.Slot}");
             var runs = new List<List<(string Stage, SecondSkinWriter.Vec3[] Delta)>>();
+            var settled = new Dictionary<(int, int, int), List<string>>();
+            BodyRetarget.Sets? keptSets = null;
+            BodyRetarget.SolvedTrace.Value = (solvedOn, _) => keptSets = solvedOn;
+            BodyRetarget.FaceTrace.Value = (face, what) =>
+            {
+                if (!settled.TryGetValue(face, out var said)) settled[face] = said = [];
+                if (!said.Contains(what)) said.Add(what);
+            };
             var outcome = SingleRefit.Run(request, maps, line => output.WriteLine($"  log {line}"), trace: (stage, delta) =>
             {
                 if (stage == "transfer") runs.Add([]);
                 runs[^1].Add((stage, delta));
             });
+            BodyRetarget.FaceTrace.Value = null;
+            BodyRetarget.SolvedTrace.Value = null;
             output.WriteLine(outcome.Message);
+            var made0 = RefitCorpus.Read(File.ReadAllBytes(request.Garment));
+            var ranking = BodySizeMatch.Rank(made0, SingleRefit.Sizes(request.SourceBody, request.Slot, "0201"), o => Path.Combine(request.SourceBody, o.Rel));
+            output.WriteLine($"made on, hint \"{request.SourceHint}\", {ranking.Confidence}: "
+                + string.Join(", ", ranking.Scores.Take(6).Select(s => $"{s.Option.FullLabel} {s.Rms * 1000f:0.00} mm {s.HitRate:0.00}")));
             if (outcome.Model is not { } bytes) continue;
 
             var made = RefitCorpus.Read(File.ReadAllBytes(request.Garment));
@@ -76,14 +91,60 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
 
             var solved = runs.ElementAtOrDefault(outcome.PlanIndex);
             if (solved is null) continue;
-            var sets = BodyRetarget.Sets.From(made);
-            if (solved[^1].Delta.Length != sets.NodeCount) continue;
+            var sets = keptSets is { } solvedSets && solvedSets.NodeCount == solved[^1].Delta.Length ? solvedSets : BodyRetarget.Sets.From(made);
+            if (solved[^1].Delta.Length != sets.NodeCount || sets.NodeOf.Length != made.Positions.Length / 3)
+            {
+                output.WriteLine($"stages not read: the refit solved {solved[^1].Delta.Length} points, the garment has {sets.NodeCount}");
+                continue;
+            }
             var cloth = sets.ClothNodes.ToHashSet();
             var ends = Moved(made, sets, solved[^1].Delta);
-            int[] there = [.. Enumerable.Range(0, sets.NodeOf.Length).Where(v => cloth.Contains(sets.NodeOf[v]) && Vector3.Distance(ClothView.At(ends, v), spot) < reach)];
+            int[] there = [.. Enumerable.Range(0, sets.NodeOf.Length).Where(v => cloth.Contains(sets.NodeOf[v]) && (Vector3.Distance(ClothView.At(ends, v), spot) < reach || Vector3.Distance(ClothView.At(made, v), spot) < reach))];
+            // How much of each piece of the garment a viewer sees at each stage: one that sank under another shows less.
+            static IEnumerable<ModelPart> Cloths(ModelParts of) => of.Parts.Where(p => p.Island < 0 && FacePoke.IsCloth(p));
+            void Seen(string stage, ModelParts model) => output.WriteLine($"seen {stage,-12} " + string.Join("; ", new[] { 0f, 50f, -50f, 180f }.Select(turn =>
+            {
+                var view = ClothView.Draw(model, new ClothView.Camera(new Vector3(0f, spot.Y, 0f), ClothView.ChestHalf, turn), frontOnly: true);
+                var count = view.Id.Where(id => id >= 0).GroupBy(id => view.Parts[view.Ids[id].Part].Label).ToDictionary(g => g.Key, g => g.Count());
+                // Beside each, what shows of it drawn alone.
+                int Alone(ModelPart p) => ClothView.Draw(Only(model, p), new ClothView.Camera(new Vector3(0f, spot.Y, 0f), ClothView.ChestHalf, turn), frontOnly: true).Id.Count(id => id >= 0);
+                return $"{turn:0}: " + string.Join(" ", Cloths(model).Where(p => count.ContainsKey(p.Label)).Select(p => $"{p.Label}={count[p.Label]}/{Alone(p)}"));
+            })));
+            Seen("as made", made);
+            // How much of each breast is under cloth, level, from below and from far below.
+            foreach (var (name, model) in new[] { ("made", made), ("fit", fit) })
+                foreach (var tip in ClothView.Tips(model))
+                    output.WriteLine($"covers {name} at {tip.X * 1000f:0} {tip.Y * 1000f:0} {tip.Z * 1000f:0}: " + string.Join(", ", new[] { 0f, -30f, -60f }.Select(pitch =>
+                    {
+                        var view = ClothView.Draw(model, new ClothView.Camera(tip, BreastHalf, 0f, pitch), frontOnly: true);
+                        int[] drawn = [.. view.Id.Where(id => id >= 0)];
+                        return $"{pitch:0} deg {drawn.Count(id => view.Cloth[view.Ids[id].Part]) * 100 / Math.Max(1, drawn.Length)}%";
+                    })));
+            foreach (var (stage, delta) in solved) Seen(stage, Moved(made, sets, delta));
+            if (Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_BEHIND") is { Length: > 0 } pair && pair.Split(' ') is [var front, var back])
+                Behind(made, Moved(made, sets, solved[^1].Delta), Cloths(made).First(p => p.Label == front), Cloths(made).First(p => p.Label == back));
+            // Worn, the bust bones carry the pieces that follow them past those that do not.
+            foreach (var (name, data, model) in new[] { ("made worn", File.ReadAllBytes(request.Garment), made), ("fit worn", bytes, fit) })
+            {
+                if (ModelSkinReader.Read(data, null, null) is not { } worn) continue;
+                Seen(name, BonePose.Worn(model, worn));
+                foreach (var part in Cloths(model))
+                    output.WriteLine($"bones {name} {part.Label}: " + Bones(worn, part.Triangles.Distinct().Where(v => Vector3.Distance(ClothView.At(model, v), spot) < reach)));
+            }
+            var what = new Dictionary<string, int>();
+            foreach (var t in made.Parts.Where(FacePoke.IsCloth).SelectMany(p => p.Triangles.Chunk(3)).Where(t => Vector3.Distance(Centre(ends, t), spot) < reach || Vector3.Distance(Centre(made, t), spot) < reach))
+            {
+                int[] corners = [.. t.Select(v => sets.NodeOf[v]).Order()];
+                string said = settled.TryGetValue((corners[0], corners[1], corners[2]), out var list) ? string.Join(", ", list) : "not read";
+                what[said] = what.GetValueOrDefault(said) + 1;
+            }
+            foreach (var (said, count) in what.OrderByDescending(w => w.Value)) output.WriteLine($"faces {count}: {said}");
             output.WriteLine($"as made        {Heights(made, there)}");
             foreach (var (stage, delta) in solved)
-                output.WriteLine($"{stage,-14} {Heights(Moved(made, sets, delta), there)}");
+            {
+                var creases = Creases.Find(sets, delta) ?? [];
+                output.WriteLine($"{stage,-14} {Heights(Moved(made, sets, delta), there)}, creases {creases.Count(c => Vector3.Distance(c, spot) < reach)} of {creases.Count}");
+            }
         }
 
         // Each piece's skin against the bare bodies', whose chest and legs both draw the waist.
@@ -91,7 +152,11 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
         {
             var bare = RefitCorpus.Read(File.ReadAllBytes(Path.Combine(target, at)));
             foreach (var piece in pieces)
+            {
                 output.WriteLine($"mm, {piece.Slot} fit's skin over the bare {name}: {Heights(piece.Fit, SkinNear(piece.Fit), bare)}");
+                // Cloth that ends over a piece the garment does not draw has only the bare body under it.
+                output.WriteLine($"mm, {piece.Slot} fit's cloth over the bare {name}: {Faces(piece.Fit, spot, reach, bare)}");
+            }
             Skins($"bare {name}", bare);
             if (name == "legs")
                 output.WriteLine($"mm, bare legs over the bare chest: {Heights(bare, SkinNear(bare), RefitCorpus.Read(File.ReadAllBytes(Path.Combine(target, Size("_top", chests[0])))))}");
@@ -157,6 +222,19 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
             output.WriteLine($"rig   {bone,-20} cloth {clothSum.GetValueOrDefault(bone) / apart.Count:0.000}  skin {skinSum.GetValueOrDefault(bone) / apart.Count:0.000}");
     }
 
+    /// <summary>How far each edge of the view of a breast lies from its tip (80 mm).</summary>
+    private const float BreastHalf = 0.08f;
+
+    /// <summary>The bones the points follow, the mean weight of each, most first.</summary>
+    private static string Bones(XivLiveMesh.SkinnedMesh rig, IEnumerable<int> vertices)
+    {
+        const int K = XivLiveMesh.SkinnedMesh.MaxInfluences;
+        int[] all = [.. vertices];
+        return $"{all.Length} points, " + string.Join(", ", all.SelectMany(v => Enumerable.Range(v * K, K)).Where(k => rig.BoneWeights[k] > 0f)
+            .GroupBy(k => rig.BoneNames[rig.BoneIndices[k]]).Select(g => (Bone: g.Key, Share: g.Sum(k => rig.BoneWeights[k]) / all.Length))
+            .OrderByDescending(b => b.Share).Take(8).Select(b => $"{b.Bone} {b.Share:0.00}"));
+    }
+
     /// <summary>How far each edge of the map lies from the spot (35 mm).</summary>
     private const float MapHalf = 0.035f;
 
@@ -191,6 +269,25 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
             : $"{over.Length} points {over[0]:0.00} / {over[over.Length / 2]:0.00} / {over[^1]:0.00} mm, under {over.Count(h => h < -0.1f)}, over 1 mm under {over.Count(h => h < -1f)}";
     }
 
+    /// <summary>How far the cloth faces near the spot stand over a body at their corners, and at their lowest between them: a
+    /// face wider than the body is round can sink into it with every corner outside.</summary>
+    private static string Faces(ModelParts model, Vector3 spot, float reach, ModelParts body)
+    {
+        const int Steps = 8;
+        var skin = new BodySurface(body, BodySurface.CellFor(0.004f));
+        float Over(Vector3 p) => skin.Nearest(p, 0.05f, out var hit) ? Vector3.Dot(p - hit.Point, hit.Normal) * 1000f : float.NaN;
+        var lines = new List<string>();
+        foreach (var t in model.Parts.Where(FacePoke.IsCloth).SelectMany(p => p.Triangles.Chunk(3)).Where(t => Vector3.Distance(Centre(model, t), spot) < reach).Take(12))
+        {
+            var (a, b, c) = (ClothView.At(model, t[0]), ClothView.At(model, t[1]), ClothView.At(model, t[2]));
+            float lowest = (from i in Enumerable.Range(0, Steps + 1) from j in Enumerable.Range(0, Steps + 1 - i)
+                            select Over((a * i + b * j + c * (Steps - i - j)) / Steps)).Where(float.IsFinite).DefaultIfEmpty(float.NaN).Min();
+            lines.Add($"[{Over(a):0.0} {Over(b):0.0} {Over(c):0.0}, between {lowest:0.0}, at {a.X * 1000f:0} {a.Y * 1000f:0} {a.Z * 1000f:0} / "
+                + $"{b.X * 1000f:0} {b.Y * 1000f:0} {b.Z * 1000f:0} / {c.X * 1000f:0} {c.Y * 1000f:0} {c.Z * 1000f:0}]");
+        }
+        return lines.Count == 0 ? "nothing near" : string.Join(" ", lines);
+    }
+
     private static ModelParts Moved(ModelParts made, BodyRetarget.Sets sets, SecondSkinWriter.Vec3[] delta)
     {
         var at = (float[])made.Positions.Clone();
@@ -203,6 +300,45 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
             Min = made.Min, Max = made.Max, ShatteredSubmeshes = made.ShatteredSubmeshes,
         };
     }
+
+    /// <summary>Prints the points of one piece that ended behind another seen from the front (<c>PROTEUS_OUTFIT_BEHIND</c>, "3.1 1.1"),
+    /// deepest first: how far behind, how far before it they were made, and how far off it by its nearest face, as made and now.</summary>
+    private void Behind(ModelParts made, ModelParts now, ModelPart front, ModelPart back)
+    {
+        static float Before(ModelParts m, ModelPart piece, Vector3 p)
+        {
+            float z = float.NaN;
+            foreach (var t in piece.Triangles.Chunk(3))
+            {
+                var (a, b, c) = (ClothView.At(m, t[0]), ClothView.At(m, t[1]), ClothView.At(m, t[2]));
+                float area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+                if (MathF.Abs(area) < 1e-12f) continue;
+                float u = ((b.X - p.X) * (c.Y - p.Y) - (c.X - p.X) * (b.Y - p.Y)) / area, v = ((c.X - p.X) * (a.Y - p.Y) - (a.X - p.X) * (c.Y - p.Y)) / area;
+                if (u < 0f || v < 0f || u + v > 1f) continue;
+                float at = u * a.Z + v * b.Z + (1f - u - v) * c.Z;
+                if (!(z >= at)) z = at;
+            }
+            return (p.Z - z) * 1000f;
+        }
+        static string Near(BodySurface surface, Vector3 p) => surface.Nearest(p, 0.2f, out var hit)
+            ? $"{Vector3.Dot(p - hit.Point, hit.Normal) * 1000f:0.0} of {hit.Distance * 1000f:0.0}" : "none";
+        var (was, its) = (BodySurface.OfCloth(Only(made, back), 0.02f), BodySurface.OfCloth(Only(now, back), 0.02f));
+        var points = front.Triangles.Distinct().Where(v => ClothView.At(made, v).Z > 0f)
+            .Select(v => (V: v, Now: Before(now, back, ClothView.At(now, v)), Was: Before(made, back, ClothView.At(made, v)))).ToList();
+        var hidden = points.Where(p => p.Now < 0f && p.Was > 0f).OrderBy(p => p.Now).ToList();
+        output.WriteLine($"behind: {hidden.Count} of {points.Count} points of {front.Label} ended behind {back.Label}");
+        foreach (var p in hidden.Where((_, i) => i % Math.Max(1, hidden.Count / 25) == 0))
+        {
+            var (a, b) = (ClothView.At(made, p.V), ClothView.At(now, p.V));
+            output.WriteLine($"behind {a.X * 1000f:0} {a.Y * 1000f:0} {a.Z * 1000f:0} -> {b.X * 1000f:0} {b.Y * 1000f:0} {b.Z * 1000f:0}: {p.Was:0.0} before to {p.Now:0.0}, nearest {Near(was, a)} to {Near(its, b)}");
+        }
+    }
+
+    private static ModelParts Only(ModelParts of, ModelPart part) => new()
+    {
+        Positions = of.Positions, Normals = of.Normals, MeshSpans = of.MeshSpans, Parts = [part], AttributeNames = of.AttributeNames,
+        Min = of.Min, Max = of.Max, ShatteredSubmeshes = of.ShatteredSubmeshes,
+    };
 
     private static Vector3 Centre(ModelParts m, int[] t) => (ClothView.At(m, t[0]) + ClothView.At(m, t[1]) + ClothView.At(m, t[2])) / 3f;
 }

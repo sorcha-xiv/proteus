@@ -22,7 +22,7 @@ namespace Proteus.Tests;
 /// <para/>
 /// With <c>PROTEUS_RENDERS</c> set, the run leaves there <c>outfits.tsv</c>, whose last column lists a fit's faults by view
 /// with where the largest spot lies on the model as made, not posed (mm: x to the wearer's left, y up from the floor, z
-/// forward; for a hole, the inside of the body seen through it), and five sheets per outfit (chest and waist, hips and
+/// forward; for a hole, the inside of the body seen through it, then where it opens), and five sheets per outfit (chest and waist, hips and
 /// thighs, from below, the chest worn, waist and hips worn): the author's above each fit, holes in magenta, other
 /// faults yellow to red. <c>PROTEUS_OUTFIT_INSPECT</c>, set, also takes outfits made on Rue+ and leaves every fitted model
 /// beside the sheets, to look into one mod. <c>PROTEUS_OUTFIT_ONTO</c> fits them onto another body or size.
@@ -161,15 +161,26 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
     private sealed record Fitted(IReadOnlyList<byte[]> Models, Spot[][][] Drawn);
 
     /// <summary>One fault in one view: its pixels, and the size and place of its largest spot.</summary>
-    private readonly record struct Spot(int Pixels, int Largest, Vector3 At);
+    /// <param name="Edge">The middle of what the viewer sees right round it, nearest first: for a hole, where it opens.</param>
+    private readonly record struct Spot(int Pixels, int Largest, Vector3 At, Vector3 Edge);
 
     /// <summary>The refits that fit an outfit onto one chest size and the legs, as Sorcha asks for them, one per piece.</summary>
     internal static IReadOnlyList<SingleRefit.Request> Requests(RefitCorpus.Garment file, string mods, string target, string chest, string legs)
-        => [.. Pieces(file).Select(piece => new SingleRefit.Request(piece.File, piece.Slot, "0201",
-            Path.Combine(mods, file.Outfit!.Body), null, null, target, piece.Slot == "_top" ? chest : legs, null,
-            TargetLegs: piece.Slot == "_top" ? legs : null, OutfitLegs: piece.Slot == "_dwn" ? null : LegsOf(file),
-            SourceHint: piece.Hint, OutfitLegsHint: piece.Slot == "_dwn" ? null : LegsHintOf(file),
-            OutfitTop: piece.Slot == "_dwn" && file.Outfit.Slot == "_top" ? file.Path : null, TargetTop: piece.Slot == "_dwn" ? chest : null))];
+        => [.. Pieces(file).Select(piece =>
+        {
+            string Folder(string? body) => Path.Combine(mods, body ?? file.Outfit!.Body);
+            string own = Folder(BodyOf(file, piece.Slot)), legsBody = Folder(BodyOf(file, "_dwn"));
+            string? outfitLegs = piece.Slot == "_dwn" ? null : LegsOf(file);
+            return new SingleRefit.Request(piece.File, piece.Slot, "0201", own, null, null, target, piece.Slot == "_top" ? chest : legs, null,
+                TargetLegs: piece.Slot == "_top" ? legs : null, OutfitLegs: outfitLegs,
+                SourceHint: piece.Hint, OutfitLegsHint: piece.Slot == "_dwn" ? null : LegsHintOf(file),
+                OutfitTop: piece.Slot == "_dwn" && file.Outfit!.Slot == "_top" && own == Folder(BodyOf(file, "_top")) ? file.Path : null,
+                TargetTop: piece.Slot == "_dwn" ? chest : null, OutfitLegsBody: outfitLegs is null || legsBody == own ? null : legsBody);
+        })];
+
+    /// <summary>The body mod's folder a piece of the outfit was made on.</summary>
+    private static string? BodyOf(RefitCorpus.Garment file, string slot)
+        => slot == file.Outfit!.Slot ? file.Outfit.Body : slot == "_dwn" ? file.Outfit.LegsBody : slot == "_sho" ? file.Outfit.ShoesBody : file.Outfit.Body;
 
     /// <summary>The outfit's legs, the garment itself where it is them.</summary>
     private static string? LegsOf(RefitCorpus.Garment file) => file.Outfit!.Slot == "_dwn" ? file.Path : file.Outfit.Legs;
@@ -275,9 +286,14 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
             }
             if (spot.Count > largest.Count) largest = spot;
         }
-        return largest.Count == 0 ? default
-            : new Spot(marked.Count, largest.Count, largest.Aggregate(Vector3.Zero, (sum, i) => sum + view.CentreAt(i, standing)) / largest.Count);
+        if (largest.Count == 0) return default;
+        Vector3 Middle(IReadOnlyCollection<int> of) => of.Aggregate(Vector3.Zero, (sum, i) => sum + view.CentreAt(i, standing)) / Math.Max(1, of.Count);
+        int[] round = [.. largest.SelectMany(i => new[] { i - ClothView.Size, i + ClothView.Size, i - 1, i + 1 }).Distinct()
+            .Where(i => i >= 0 && i < view.Id.Length && view.Id[i] >= 0 && !marked.Contains(i)).OrderByDescending(i => view.Depth[i])];
+        return new Spot(marked.Count, largest.Count, Middle(largest), Middle(round[..(round.Length / 2)]));
     }
+
+    private static string Mm(Vector3 at) => $"{at.X * 1000f:F0} {at.Y * 1000f:F0} {at.Z * 1000f:F0}";
 
     /// <summary>How much more of a fault a fit's view shows than its author's, zero within the tolerance.</summary>
     private static int Past(Spot fit, Spot author)
@@ -294,7 +310,7 @@ public class OutfitsCorpusLocalTests(ITestOutputHelper output)
                       where more > 0
                       orderby more descending
                       select (More: more, Text: $"{Faults[kind]} {now.Pixels}/{was.Pixels} px, {Views[view].Name}{(state > 0 ? ", other skin" : "")}, "
-                          + $"largest {now.Largest} px at {now.At.X * 1000f:F0} {now.At.Y * 1000f:F0} {now.At.Z * 1000f:F0}")).ToList();
+                          + $"largest {now.Largest} px at {Mm(now.At)}{(kind == 0 ? $", opening at {Mm(now.Edge)}" : "")}")).ToList();
         if (author.File.Outfit is { Slot: "_top", Legs: not null })
         {
             // The views draw the models standing as made, where a waist that opens in motion is closed.

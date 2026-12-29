@@ -90,7 +90,7 @@ public sealed class RefitIpcProviderTests : IDisposable
         _ = Provider(g, Refitted, []);
 
         Assert.Equal(Labels, g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!).ToArray());
-        Assert.Equal((1, 46), g.VersionFunc!());
+        Assert.Equal((1, 47), g.VersionFunc!());
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class RefitIpcProviderTests : IDisposable
 
         Assert.Equal(Labels.Select(l => l.Replace("Proteus.Refit.", "SorchaRefit.")),
                      g.Pi.ReceivedCalls().Select(c => (string)c.GetArguments()[0]!));
-        Assert.Equal((1, 46), g.VersionFunc!());
+        Assert.Equal((1, 47), g.VersionFunc!());
     }
 
     [Fact]
@@ -354,6 +354,21 @@ public sealed class RefitIpcProviderTests : IDisposable
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "" }));
         Assert.NotNull(SingleRefit.Refusal(top with { OutfitLegs = garment }));
         Assert.NotNull(SingleRefit.Refusal(top with { TargetLegs = "legs/a.mdl", OutfitLegs = Path.Combine(root, "missing.mdl") }));
+    }
+
+    /// <summary>1.47's legs made on another body mod than the top over them: they need the legs, and tell nothing of the
+    /// body the top was made on.</summary>
+    [Fact]
+    public void Refusal_takes_a_body_for_the_outfits_legs_only_with_them()
+    {
+        var top = new SingleRefit.Request(garment, "_top", "0201", source, null, null, target, "chest/small.mdl", null, TargetLegs: "legs/a.mdl");
+        var over = top with { OutfitLegs = garment, OutfitLegsBody = target };
+        Assert.Null(SingleRefit.Refusal(over));
+        Assert.Null(over.LegsOfBody);
+        Assert.Equal(garment, (over with { OutfitLegsBody = source }).LegsOfBody);
+        Assert.Equal(garment, (over with { OutfitLegsBody = null }).LegsOfBody);
+        Assert.NotNull(SingleRefit.Refusal(top with { OutfitLegsBody = target }));
+        Assert.NotNull(SingleRefit.Refusal(over with { OutfitLegsBody = Path.Combine(root, "missing") }));
     }
 
     /// <summary>1.27's boot or glove with no skin of its own: a shoe brings the outfit's legs without target legs, its own

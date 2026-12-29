@@ -181,9 +181,13 @@ internal static class RefitCorpus
     /// <summary>What a fit bent sharply: its creases and teeth (<see cref="Creases"/>) and where the creases lie closest.</summary>
     private sealed record Bent(int Creases, int Teeth, List<(int Creases, System.Numerics.Vector3 At)> Places);
 
+    private static readonly BodyRetarget.Tuning Switches = RetargetInputs.ParseTune(Environment.GetEnvironmentVariable("PROTEUS_REFIT_TUNING"));
+
     /// <summary>One refit, its stages' timings added to <paramref name="stages"/>, with the creases and teeth of the plan
     /// it kept, of both versions of a garment that draws one of two (null when refused). With <c>PROTEUS_CORPUS_AS_MADE</c>
-    /// set every garment is worn as made instead: what a fit has to beat, a refused one above all.</summary>
+    /// set every garment is worn as made instead: what a fit has to beat, a refused one above all.
+    /// <c>PROTEUS_REFIT_TUNING</c> names <see cref="BodyRetarget.Tuning"/> switches to turn on for the run, to tell which
+    /// rule changed a fit.</summary>
     private static (SingleRefit.Outcome Outcome, Bent? Kept) Refit(
         SingleRefit.Request request, UVRemapService? maps, SingleRefit.KeptLegs legs, List<string> stages)
     {
@@ -198,11 +202,11 @@ internal static class RefitCorpus
         };
         try
         {
-            var outcome = SingleRefit.Run(request, maps, line =>
+            var outcome = BodyRetarget.WithTuning(Switches, () => SingleRefit.Run(request, maps, line =>
             {
                 if (!line.Contains(" timing (s): ", StringComparison.Ordinal)) return;
                 lock (stages) stages.Add(line);
-            }, kept: legs);
+            }, kept: legs));
             if (outcome.Model is null || solved.Count == 0) return (outcome, null);
             var first = solved[outcome.PlanIndex];
             if (outcome.OtherPlanIndex is not { } other) return (outcome, first);

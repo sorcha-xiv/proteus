@@ -180,9 +180,13 @@ public sealed class RefitIpcProvider : IDisposable
     /// own share of the thighs), reads a garment that two bodies of one mod fit alike on the one its mod names
     /// (<see cref="SizeNames.Sharing"/>), and leaves cloth deep inside the made-on body where a garment draws no skin of its
     /// own (<see cref="BodyRetarget.TargetBody.Inside"/>) and out of the order kept with the rest of the outfit.
+    /// Version 1.47 clears faces drawn 100 mm across, leaves the fine cloth of bottoms smooth over the belly
+    /// (<see cref="BodyRetarget.BellyTest"/>), keeps a scarf in front of the sweater under it (<see cref="BodyRetarget.KeepInFront"/>),
+    /// takes the size a mod names for skin its author reshaped, and refits an outfit whose legs were made on another body mod
+    /// (<see cref="SingleRefit.Request.OutfitLegsBody"/>).
     /// The minor rises with every change to the models a refit makes, so a caller can tell a model an older Proteus made
     /// and refit it.</summary>
-    private static (int, int) ApiVersion() => (1, 46);
+    private static (int, int) ApiVersion() => (1, 47);
 
     /// <summary>A body mod's sizes for a slot and race; empty when the folder is not a readable mod. Reads the mod's
     /// manifest on the caller's thread.</summary>

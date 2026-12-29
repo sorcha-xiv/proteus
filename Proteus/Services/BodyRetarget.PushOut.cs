@@ -1390,6 +1390,18 @@ internal static partial class BodyRetarget
     internal static float ClearFaceBudget(float cap)
         => cap == ClearFaceDeepest ? ClearFaceMost : cap + (ClearFaceMost - ClearFaceDeepest);
 
+    /// <summary>The furthest a corner is moved for the coarsest faces (16 mm): see <see cref="ClearFaceBudget(float, float)"/>.</summary>
+    internal const float ClearFaceWidest = 0.016f;
+
+    /// <summary>
+    /// <see cref="ClearFaceBudget(float)"/> for a face whose longest edge is <paramref name="longestEdge"/>: one so coarse that it
+    /// sags further than the face test reads (<see cref="ClearFaceSagMax"/>) may go on over the rounds by what it sags, up to
+    /// <see cref="ClearFaceWidest"/>. "Wintertide Sweater" is drawn in faces 100 mm across, and over RueXB+'s hips its hem
+    /// stopped 2.6 mm in the skin with every corner 9 mm or more off it.
+    /// </summary>
+    internal static float ClearFaceBudget(float cap, float longestEdge)
+        => MathF.Max(ClearFaceBudget(cap), cap < ClearFaceSagMax ? 0f : MathF.Min(ClearFaceWidest, longestEdge * longestEdge / (8f * ClearFaceSagRadius)));
+
     /// <summary>
     /// How far off the underside of the breast <see cref="LiftUnderbust"/> holds the cloth, whether or not the skin is
     /// through it yet (1 mm).
@@ -1503,6 +1515,25 @@ internal static partial class BodyRetarget
         var mine = OwnSkinTest(pairs, slot);
         float below = crotch.Y - LegBelowCrotch * crotch.Scale;
         return p => p.Y < below && mine(p);
+    }
+
+    /// <summary>How far over the crotch the belly starts for <see cref="BellyTest"/> (20 mm): cloth nearer it is what covers the
+    /// skin once the thighs spread, and needs the lift.</summary>
+    private const float BellyOverCrotch = 0.02f;
+
+    /// <summary>
+    /// Whether a point lies over the skin <paramref name="slot"/>'s swap draws (see <see cref="OwnSkinTest"/>) well above the
+    /// crotch: the belly, hips and seat, which no pose folds the thighs over; null when that skin has no crotch. The front of
+    /// "[Anno] Frilly Bikini"'s bottoms, drawn in 5 mm faces, came out of the push smooth and crumpled as single corners of it
+    /// were lifted off the new body's belly.
+    /// </summary>
+    internal static Func<Vector3, bool>? BellyTest(IReadOnlyList<SlotPair> pairs, string slot)
+    {
+        var own = pairs.FirstOrDefault(p => p.Slot == slot && p.Swaps);
+        if (own.TargetModel is not { } bytes || ModelSkinReader.Read(bytes, null, null) is not { } skin
+            || FindCrotch([(own.Target, skin)]) is not { } crotch) return null;
+        var mine = OwnSkinTest(pairs, slot);
+        return p => p.Y > crotch.Y + BellyOverCrotch && mine(p);
     }
 
     /// <summary>How far off the hip and upper thigh <see cref="LiftUnderbust"/> holds the cloth (3 mm).</summary>
@@ -1761,10 +1792,14 @@ internal static partial class BodyRetarget
     /// <param name="close">Leave the faces laid on that skin (<see cref="FaceCheck.LaidClose"/>) instead, whatever their
     /// size: a stocking 0.5 mm off the leg shows as a gap at its hem when each coarse face is lifted off the rounder leg,
     /// "Dragon Princess" onto RueXB+ Gen A by up to 5.3 mm.</param>
+    /// <param name="fine">With <paramref name="close"/>, where fine faces are left alone as well (<see cref="BellyTest"/>).</param>
+    /// <param name="wide">Let the corners of the coarsest faces go further (<see cref="ClearFaceBudget(float, float)"/>): the
+    /// refit IPC.</param>
     /// <returns>How many nodes it pushed that nothing before it had.</returns>
     internal static int ClearFaces(FaceCheck check, Vec3[] nodeDelta, float[] pushedBy, ref float worst,
-                                   bool[]? stay = null, Func<Vector3, bool>? pressed = null, bool close = false)
-        => ClearFaces(check, nodeDelta, pushedBy, ref worst, stay, null, out _, pressed, close);
+                                   bool[]? stay = null, Func<Vector3, bool>? pressed = null, bool close = false,
+                                   Func<Vector3, bool>? fine = null, bool wide = false)
+        => ClearFaces(check, nodeDelta, pushedBy, ref worst, stay, null, out _, pressed, close, fine, wide);
 
     /// <inheritdoc cref="ClearFaces(FaceCheck, Vec3[], float[], ref float, bool[])"/>
     /// <param name="goal">A second, opt-in pass (the knee standoff): only these faces, in every round; each asked to stand
@@ -1774,7 +1809,7 @@ internal static partial class BodyRetarget
     /// <param name="tally">With a goal, the distinct nodes the pass moved and its largest move of one.</param>
     internal static int ClearFaces(FaceCheck check, Vec3[] nodeDelta, float[] pushedBy, ref float worst,
                                    bool[]? stay, FaceGoal? goal, out KneeTally tally, Func<Vector3, bool>? pressed = null,
-                                   bool close = false)
+                                   bool close = false, Func<Vector3, bool>? fine = null, bool wide = false)
     {
         string tag = goal == null ? "" : "knee-";
         int count = pushedBy.Length;
@@ -1795,12 +1830,16 @@ internal static partial class BodyRetarget
         else for (int f = 0; f < check.Faces.Count; f++) candidates.Add(f);
         // Read once, where the pass finds the faces: it moves a corner a few millimetres at most.
         var left = new HashSet<int>();
-        if (pressed != null)
+        if (!close) fine = pressed;
+        if (pressed != null || fine != null)
             foreach (int f in candidates)
             {
                 var face = check.Faces[f];
-                if (close ? !check.LaidClose(face.A, face.B, face.C) : check.LongestEdge(face, nodeDelta) > FacePoke.MinEdge) continue;
-                if (pressed((check.At(face.A, nodeDelta) + check.At(face.B, nodeDelta) + check.At(face.C, nodeDelta)) / 3f)) left.Add(f);
+                bool laid = close && pressed != null && check.LaidClose(face.A, face.B, face.C);
+                bool small = fine != null && check.LongestEdge(face, nodeDelta) <= FacePoke.MinEdge;
+                if (!laid && !small) continue;
+                var middle = (check.At(face.A, nodeDelta) + check.At(face.B, nodeDelta) + check.At(face.C, nodeDelta)) / 3f;
+                if (laid && pressed!(middle) || small && fine!(middle)) left.Add(f);
             }
         candidates.ExceptWith(left);
 
@@ -1818,8 +1857,9 @@ internal static partial class BodyRetarget
                 {
                     (push, outward) = check.NeedAt(f, nodeDelta, SettleTolerance);
                     // How deep a face this coarse may sag: see ClearFaceCap.
-                    cap = Tuned.NoCoarseSag ? ClearFaceDeepest : ClearFaceCap(check.LongestEdge(face, nodeDelta));
-                    budget = ClearFaceBudget(cap);
+                    float longest = check.LongestEdge(face, nodeDelta);
+                    cap = Tuned.NoCoarseSag ? ClearFaceDeepest : ClearFaceCap(longest);
+                    budget = wide ? ClearFaceBudget(cap, longest) : ClearFaceBudget(cap);
                     tooDeep = push > cap;   // not sag: see ClearFaceDeepest
                 }
                 else

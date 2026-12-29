@@ -164,6 +164,10 @@ internal static partial class BodyRetarget
     /// (see <see cref="FollowBust"/>).</param>
     /// <param name="NoSkinFollow">Leave skin under close cloth the weights of the new body, as refit IPC 1.44 and before did
     /// (see <see cref="SkinPress.FollowCloth"/>).</param>
+    /// <param name="NoWideFaces">Keep the coarsest faces' corners to the budget of the rest (see
+    /// <see cref="ClearFaceBudget(float, float)"/>).</param>
+    /// <param name="NoBellyLeave">Clear fine faces over the belly too (see <see cref="BellyTest"/>).</param>
+    /// <param name="NoKeepInFront">Leave a loose piece behind the cloth pushed out from under it (see <see cref="KeepInFront"/>).</param>
     internal sealed record Tuning(bool NoFollow = false, bool NoOwnSkinWeights = false,
                                   float OwnSkinReach = OwnSkinReachDefault, float CopyReach = CopyReachDefault,
                                   float CopyTolerance = CopyToleranceDefault, bool NoGiveUp = false,
@@ -197,7 +201,8 @@ internal static partial class BodyRetarget
                                   bool NoAuthorSplit = false, bool NoEvenLegs = false, bool NoSqueezedSkin = false,
                                   bool NoClothRelief = false, bool NoWaistJoin = false,
                                   bool NoSeenGaps = false, bool NoBustFollow = false, bool NoSkinFollow = false,
-                                  float EaseOver = EaseOverDefault);
+                                  float EaseOver = EaseOverDefault, bool NoWideFaces = false,
+                                  bool NoBellyLeave = false, bool NoKeepInFront = false);
 
     /// <summary>Where the tests make the genital switches fail (see <see cref="Tuning.GenitalSwitchFault"/>).</summary>
     internal enum SwitchFault
