@@ -121,13 +121,25 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
                         return $"{pitch:0} deg {drawn.Count(id => view.Cloth[view.Ids[id].Part]) * 100 / Math.Max(1, drawn.Length)}%";
                     })));
             foreach (var (stage, delta) in solved) Seen(stage, Moved(made, sets, delta));
-            if (Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_BEHIND") is { Length: > 0 } pair && pair.Split(' ') is [var front, var back])
-                Behind(made, Moved(made, sets, solved[^1].Delta), Cloths(made).First(p => p.Label == front), Cloths(made).First(p => p.Label == back));
+            string[] pair = (Environment.GetEnvironmentVariable("PROTEUS_OUTFIT_BEHIND") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            void Stands(string name, ModelParts model)
+            {
+                if (pair.Length < 2) return;
+                string[] labels = ReferenceEquals(model.Parts, fit.Parts) && pair.Length == 4 ? pair[2..] : pair[..2];
+                if (Cloths(model).FirstOrDefault(p => p.Label == labels[0]) is { } over && Cloths(model).FirstOrDefault(p => p.Label == labels[1]) is { } under)
+                    Stand(name, model, over, under);
+                else output.WriteLine($"stands {name}: no {labels[0]} and {labels[1]} among " + string.Join(", ", Cloths(model).Select(p => $"{p.Label} {p.Material} {p.Triangles.Length / 3}")));
+            }
+            if (pair.Length >= 2)
+                Behind(made, Moved(made, sets, solved[^1].Delta), Cloths(made).First(p => p.Label == pair[0]), Cloths(made).First(p => p.Label == pair[1]));
+            Stands("made", made);
+            Stands("fit", fit);
             // Worn, the bust bones carry the pieces that follow them past those that do not.
             foreach (var (name, data, model) in new[] { ("made worn", File.ReadAllBytes(request.Garment), made), ("fit worn", bytes, fit) })
             {
                 if (ModelSkinReader.Read(data, null, null) is not { } worn) continue;
                 Seen(name, BonePose.Worn(model, worn));
+                Stands(name, BonePose.Worn(model, worn));
                 foreach (var part in Cloths(model))
                     output.WriteLine($"bones {name} {part.Label}: " + Bones(worn, part.Triangles.Distinct().Where(v => Vector3.Distance(ClothView.At(model, v), spot) < reach)));
             }
@@ -301,25 +313,43 @@ public class OutfitSpotLocalTests(ITestOutputHelper output)
         };
     }
 
+    /// <summary>How far a point lies before a piece seen from the front, in mm, negative behind it; not a number where the piece does not reach.</summary>
+    private static float Before(ModelParts m, ModelPart piece, Vector3 p)
+    {
+        float z = float.NaN;
+        foreach (var t in piece.Triangles.Chunk(3))
+        {
+            var (a, b, c) = (ClothView.At(m, t[0]), ClothView.At(m, t[1]), ClothView.At(m, t[2]));
+            float area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+            if (MathF.Abs(area) < 1e-12f) continue;
+            float u = ((b.X - p.X) * (c.Y - p.Y) - (c.X - p.X) * (b.Y - p.Y)) / area, v = ((c.X - p.X) * (a.Y - p.Y) - (a.X - p.X) * (c.Y - p.Y)) / area;
+            if (u < 0f || v < 0f || u + v > 1f) continue;
+            float at = u * a.Z + v * b.Z + (1f - u - v) * c.Z;
+            if (!(z >= at)) z = at;
+        }
+        return (p.Z - z) * 1000f;
+    }
+
+    /// <summary>Prints how far one piece stands before another over the front of the body, by height in bands of 40 mm: too far
+    /// shows from the side as a gap, below zero as the piece sunk into the other. The finished model numbers its pieces anew,
+    /// so <c>PROTEUS_OUTFIT_BEHIND</c> takes its two labels after the garment's: "3.1 1.1 2.1 1.1".</summary>
+    private void Stand(string name, ModelParts model, ModelPart front, ModelPart back)
+    {
+        var points = front.Triangles.Distinct().Select(v => ClothView.At(model, v)).Where(p => p.Z > 0f)
+            .Select(p => (At: p, Before: Before(model, back, p))).Where(p => float.IsFinite(p.Before)).ToList();
+        foreach (var band in points.GroupBy(p => (int)MathF.Floor(p.At.Y / 0.04f)).OrderByDescending(b => b.Key))
+        {
+            var order = band.OrderBy(p => p.Before).ToList();
+            string At((Vector3 At, float Before) p) => $"{p.Before:0.0} at {p.At.X * 1000f:0} {p.At.Y * 1000f:0} {p.At.Z * 1000f:0}";
+            output.WriteLine($"stands {name,-10} {band.Key * 40} mm up: {order.Count} points, behind {order.Count(p => p.Before < 0f)}, least {At(order[0])}, "
+                + $"middle {order[order.Count / 2].Before:0.0}, p90 {order[order.Count * 9 / 10].Before:0.0}, most {At(order[^1])}");
+        }
+    }
+
     /// <summary>Prints the points of one piece that ended behind another seen from the front (<c>PROTEUS_OUTFIT_BEHIND</c>, "3.1 1.1"),
     /// deepest first: how far behind, how far before it they were made, and how far off it by its nearest face, as made and now.</summary>
     private void Behind(ModelParts made, ModelParts now, ModelPart front, ModelPart back)
     {
-        static float Before(ModelParts m, ModelPart piece, Vector3 p)
-        {
-            float z = float.NaN;
-            foreach (var t in piece.Triangles.Chunk(3))
-            {
-                var (a, b, c) = (ClothView.At(m, t[0]), ClothView.At(m, t[1]), ClothView.At(m, t[2]));
-                float area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
-                if (MathF.Abs(area) < 1e-12f) continue;
-                float u = ((b.X - p.X) * (c.Y - p.Y) - (c.X - p.X) * (b.Y - p.Y)) / area, v = ((c.X - p.X) * (a.Y - p.Y) - (a.X - p.X) * (c.Y - p.Y)) / area;
-                if (u < 0f || v < 0f || u + v > 1f) continue;
-                float at = u * a.Z + v * b.Z + (1f - u - v) * c.Z;
-                if (!(z >= at)) z = at;
-            }
-            return (p.Z - z) * 1000f;
-        }
         static string Near(BodySurface surface, Vector3 p) => surface.Nearest(p, 0.2f, out var hit)
             ? $"{Vector3.Dot(p - hit.Point, hit.Normal) * 1000f:0.0} of {hit.Distance * 1000f:0.0}" : "none";
         var (was, its) = (BodySurface.OfCloth(Only(made, back), 0.02f), BodySurface.OfCloth(Only(now, back), 0.02f));
